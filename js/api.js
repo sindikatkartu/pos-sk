@@ -119,6 +119,8 @@ const API = (() => {
    */
   const HANYA_BACA = new Set([
     'absen_siap', 'daftar_absensi', 'foto_absen',
+    /* ADR-0595: "saya di toko mana?" dari halaman absen HP — hanya membaca. */
+    'absen_hp_lokasi',
     'ping', 'tarik_master', 'shift_aktif', 'daftar_shift', 'laporan_shift',
     'stok_terkini', 'kartu_stok', 'daftar_kas', 'laporan_penjualan', 'laporan_nota', 'laporan_pelanggan', 'laporan_kunjungan', 'laporan_produk',
     'laporan_diskon', 'laba_rugi', 'hpp_stok_minus', 'neraca', 'neraca_saldo', 'uji_kebenaran', 'ringkasan_dashboard',
@@ -150,7 +152,9 @@ const API = (() => {
   const BACA_LAIN = new Set(['kotak_persetujuan', 'buka_kunci', 'ekspor', 'keadaan_pulsa', 'pratinjau_pulsa',
     'rekon_bank', 'template_impor', 'baca_berkas_impor',
     /* bagian 519: absen menulis baris absensi saja — tidak ada daftar tersimpan yang memuatnya. */
-    'absen']);
+    'absen',
+    /* ADR-0595: absen dari HP dan ganti PIN absennya — sama, tidak menyentuh daftar tersimpan mana pun. */
+    'absen_hp', 'absen_hp_pin']);
 
   /**
    * JEJAK WAKTU per aksi — bahan diagnosa, bukan hiasan.
@@ -288,6 +292,9 @@ const API = (() => {
     /* bagian 519: absen membawa arahnya — masuk/pulang yang diulang
        memulangkan baris yang sudah ada, tidak menulis kedua kali. */
     'absen_siap', 'absen',
+    /* ADR-0595: cek lokasi absen HP hanya membaca. (absen_hp dan absen_hp_pin
+       TIDAK di sini: keduanya membawa PIN — lihat TIDAK_DIULANG.) */
+    'absen_hp_lokasi',
     /* bagian 520: dua bacaan menu Absensi. */
     'daftar_absensi', 'foto_absen',
     /* bagian 521: izin/sakit yang diulang dijawab "sudah" — satu petugas satu
@@ -309,6 +316,15 @@ const API = (() => {
     'batal_opname', 'batal_pembelian', 'batal_bayar_utang', 'periksa_pembelian', 'batal_permintaan', 'ubah_permintaan', 'batal_transfer', 'batal_rencana_beli',
     'buka_shift', 'buka_shift_pulsa', 'catat_cetak_ulang',
     'buka_kunci', 'catat_keluar_paksa', 'ekspor', 'ganti_cabang', 'ganti_pin',
+    /* ADR-0595: ganti PIN absen yang diulang membawa PIN lama yang sudah tidak
+       berlaku — terhitung PIN salah dan menakut-nakuti orang yang PIN-nya
+       justru sudah berganti. Absen dari HP sama-sama membawa PIN: tulisannya
+       memang aman diulang (baris yang sudah ada dipulangkan), tetapi PIN yang
+       SALAH dihitung server di tiap kiriman — satu salah ketik yang jawabannya
+       hilang di jalan terhitung tiga kali, dan salah ketik berikutnya mengunci
+       kodenya 15 menit di depan toko yang masih tutup (temuan peninjau-rilis).
+       Halaman absen menyuruh menekan tombolnya lagi; itu yang aman. */
+    'absen_hp', 'absen_hp_pin',
     'hapus_perangkat', 'hapus_shift_pulsa', 'batal_shift_pulsa', 'koreksi_shift_pulsa', 'koreksi_shift', 'koreksi_kas_shift', 'koreksi_bayar_nota', 'koreksi_absen', 'hapus_absen', 'susulan_shift_pulsa', 'rapikan_setoran_ganda', 'impor_master', 'impor_produk',
     'kirim_penjualan',
     'logout', 'nonaktifkan_produk', 'otorisasi_diskon', 'proses_permintaan',
@@ -758,6 +774,14 @@ let _pernahJawab = false;
     absenSiap:       (d) => panggil('absen_siap', d),
     /* Orangnya berdiri di depan tablet: 45 dtk untuk semua percobaan (dulu ±95, bagian 547). */
     absen:           (d) => panggil('absen', d, { total: CONFIG.ABSEN_TOTAL_MS || 45000 }),
+    /* Absen dari HP sendiri (ADR-0595): publik, dijaga kode petugas + PIN absen
+       dan lokasi toko. Dipanggil halaman absen.html, bukan layar POS. */
+    /* Batas waktu sendiri: halaman absen hanya menjalankan SATU cek lokasi pada satu waktu, dan
+       panggilan pertama sesudah halaman dimuat berbatas 120 detik lalu diulang — di jaringan yang
+       menggantung "Mencari lokasi…" bertahan bermenit-menit (temuan peninjau-rilis). */
+    absenHpLokasi:   (d) => panggil('absen_hp_lokasi', d, { total: CONFIG.ABSEN_LOKASI_TOTAL_MS || 20000 }),
+    absenHp:         (d) => panggil('absen_hp', d, { total: CONFIG.ABSEN_TOTAL_MS || 45000 }),
+    absenHpPin:      (d) => panggil('absen_hp_pin', d),
     /* Menu Absensi (bagian 520): izin absensi·lihat. */
     daftarAbsensi:   (d) => panggil('daftar_absensi', d, { timeout: 60000 }),
     fotoAbsensi:     (d) => panggil('foto_absen', d),

@@ -2465,6 +2465,10 @@ const Admin = (() => {
   const normalPeranWeb = (p) => {
     const v = String(p || '').toUpperCase();
     if (v === 'PEMASANG' || v === 'PEMBANTU') return 'PEMASANG';
+    /* Back office (ADR-0593) nilai yang SAH: tanpa baris ini ia jatuh ke
+       Penjual, form menampilkan Penjual, dan menekan Simpan mengubah perannya
+       tanpa ada yang memilih (jebakan bagian 10). */
+    if (v === 'BACK_OFFICE') return 'BACK_OFFICE';
     return 'PENJUAL';
   };
 
@@ -2705,7 +2709,13 @@ const Admin = (() => {
   let rentangTerjual = rentangBawaanTerjual();
   let terjualProduk = { qty: {}, kunci: '', dari: '', sampai: '', hari: HARI_TERLARIS };
   const kunciRentang = (r) => r.dari + '|' + r.sampai;
-  const terjualSiap = () => terjualProduk.kunci === kunciRentang(rentangTerjual);
+  /* Kuncinya rentang DAN cabang (ADR-0594): layar Produk kini bisa meminta
+     penjualan satu cabang, dan peta cabang SK02 tidak boleh terpakai diam-diam
+     untuk "semua cabang" — atau sebaliknya. `cabang` kosong = lingkup bawaan
+     server (semua cabang bagi akun lintas cabang, cabang sesi bagi yang lain);
+     itulah yang dipakai layar Stok, yang tidak ikut berubah. */
+  const kunciTerjual = (cabang) => kunciRentang(rentangTerjual) + '|' + (cabang || '');
+  const terjualSiap = (cabang) => terjualProduk.kunci === kunciTerjual(cabang);
 
   /**
    * Tarik SELURUH katalog — sekali per pembukaan layar, tanpa kata kunci.
@@ -2899,6 +2909,50 @@ const Admin = (() => {
     }
   }
 
+  /* PEMILIH CABANG LAYAR PRODUK (ADR-0594, Paket 1 butir 1.1).
+   *
+   * Sebelumnya saringan Terlaris membandingkan dua hal yang tidak sebanding:
+   * angka Terjual dijumlah server dari SEMUA cabang (bagi akun lintas cabang),
+   * sedangkan kolom Stok hanya stok cabang tempat masuk — "terjual 120 · stok 5"
+   * dibaca sebagai barang yang hampir habis padahal empat cabang menjualnya.
+   *
+   * Sekarang keduanya mengikuti SATU pemilih: '*' = semua cabang (bawaan,
+   * keputusan pemilik), atau satu cabang. Akun satu cabang tidak diberi
+   * pemilih dan tidak berubah apa pun: '' di sini berarti "seperti dulu".
+   */
+  const cabangProdukKini = () => bolehPilihCabang() ? (cabangLayar.produk || '*') : '';
+  /** Lingkup untuk produk_terjual: '' = bawaan server, selain itu satu cabang. */
+  const cabangTerjualProduk = () => { const c = cabangProdukKini(); return c === '*' ? '' : c; };
+
+  /**
+   * Kolom Stok layar Produk mengikuti pemilih cabangnya.
+   *
+   * SEMUA CABANG = stok cabang sesi dari salinan perangkat (yang paling segar)
+   * + cabang LAIN dari salinan stok semua cabang (`stok_cabang`, ditarik
+   * berkala; bisa tertinggal beberapa puluh menit). Salah satu salinan masih
+   * kosong = BELUM TAHU: kolomnya "—", bukan jumlah separuh yang terbaca
+   * sebagai jumlah seluruh toko. SKU yang tidak punya baris di salinan yang
+   * BERISI = nol (salinannya hanya memuat yang bukan nol).
+   */
+  async function timpaStokProduk(rows) {
+    const cab = cabangProdukKini();
+    if (!cab) return timpaStokPerangkat(rows);
+    if (cab !== '*') return timpaStokCabang(rows, cab);
+    const tiket = ++tiketStokCabang;
+    try {
+      const [sendiri, semua] = await Promise.all([DB.all('stok'), DB.all('stok_cabang')]);
+      if (tiket !== tiketStokCabang) return;
+      const lain = semua.filter((x) => x.cabang !== APP_STATE.cabang);
+      if (!sendiri.length || !semua.length) { rows.forEach((r) => { delete r.stok; }); return; }
+      const peta = {};
+      sendiri.concat(lain).forEach((x) => { peta[x.sku] = (peta[x.sku] || 0) + (Number(x.qty) || 0); });
+      rows.forEach((r) => { r.stok = peta[r.sku] || 0; });
+    } catch (e) {
+      rows.forEach((r) => { delete r.stok; });
+      console.warn('stok semua cabang tidak terbaca: ' + e.message);
+    }
+  }
+
   async function muatProduk() {
     rangkaProduk();
     /* Angka lembar di tombol Label & lencana Stiker dari keranjang yang
@@ -2938,7 +2992,13 @@ const Admin = (() => {
         catch (x) { console.warn('katalog tidak tersimpan: ' + x.message); }
       }
 
-      await timpaStokPerangkat(d.produk);
+      await timpaStokProduk(d.produk);
+      /* Saringan yang butuh data penjualan (Terlaris, Tidak laku) ditarik untuk
+         cabang yang sedang dipilih SEBELUM digambar: mengganti cabang memanggil
+         fungsi ini, dan tanpa ini gambarProduk() mendapati petanya milik cabang
+         lain lalu mengembalikan saringannya ke "Semua produk" (ADR-0594). */
+      const saringKini = SARING_PRODUK.find(s => s.id === saringProduk);
+      if (saringKini && saringKini.butuhTerjual) await muatTerjual(cabangTerjualProduk());
 
       turunanSiap = d.turunan_ada === true;
       if (turunanSiap) turunanDicoba = false;   /* boleh dicoba lagi nanti */
@@ -2977,9 +3037,12 @@ const Admin = (() => {
    * sistem, dan daftar produk dibuka puluhan kali sehari untuk urusan yang tidak
    * ada hubungannya dengan penjualan.
    */
-  async function muatTerjual() {
-    if (terjualSiap()) return true;
+  async function muatTerjual(cabang) {
+    if (terjualSiap(cabang)) return true;
     const minta = { dari: rentangTerjual.dari, sampai: rentangTerjual.sampai };
+    /* Satu cabang hanya bila diminta (layar Produk, ADR-0594). Tanpa `cabang`
+       server memakai lingkup bawaannya — panggilan layar Stok tidak berubah. */
+    if (cabang) minta.cabang = cabang;
     try {
       const d = await API.produkTerjual(minta);
       const qty = {};
@@ -2989,7 +3052,7 @@ const Admin = (() => {
          yang tetap menulis angkanya sendiri akan menyebut rentang yang tidak
          pernah dihitung siapa pun. */
       rentangTerjual = { dari: d.dari || minta.dari, sampai: d.sampai || minta.sampai };
-      terjualProduk = { qty, kunci: kunciRentang(rentangTerjual),
+      terjualProduk = { qty, kunci: kunciTerjual(cabang),
                         dari: rentangTerjual.dari, sampai: rentangTerjual.sampai,
                         hari: d.hari || HARI_TERLARIS };
       return true;
@@ -3031,7 +3094,7 @@ const Admin = (() => {
        "Semua produk", bukan dijalankan atas peta kosong — kalau dijalankan, ia
        menyembunyikan SELURUH katalog dan terlihat persis seperti daftar produk
        yang hilang. */
-    if (saring.butuhTerjual && !terjualSiap()) { saring = SARING_PRODUK[0]; saringProduk = ''; }
+    if (saring.butuhTerjual && !terjualSiap(cabangTerjualProduk())) { saring = SARING_PRODUK[0]; saringProduk = ''; }
     const terlihat = saringKatalog();
     const baris = terlihat.filter(saring.lolos);
     if (saring.urut) baris.sort(saring.urut);
@@ -3078,6 +3141,7 @@ const Admin = (() => {
           <div class="saringan">
             <input type="text" class="input-cari" id="cariProduk" placeholder="Cari SKU, nama, merek, tipe HP…" value="${esc(kueriProduk)}" style="max-width:300px">
             <select id="filterKategori" style="max-width:180px">${opsiKategori(d.kategori_ada, kategoriProduk)}</select>
+            ${bolehPilihCabang() ? pilihCabangHtml('produk', true) : ''}
             <select id="saringProduk" style="max-width:160px" title="Saring baris">
               ${SARING_PRODUK.map(s => `<option value="${s.id}" ${s.id === saringProduk ? 'selected' : ''}>${esc(s.label)}</option>`).join('')}
             </select>
@@ -3167,7 +3231,7 @@ const Admin = (() => {
     const pilihan = KOLOM_PRODUK.filter(k => !k.butuhModal || modal);
     const kolomAktif = pilihan.find(k => k.id === kolomProduk);
     let saring = SARING_PRODUK.find(s => s.id === saringProduk) || SARING_PRODUK[0];
-    if (saring.butuhTerjual && !terjualSiap()) saring = SARING_PRODUK[0];
+    if (saring.butuhTerjual && !terjualSiap(cabangTerjualProduk())) saring = SARING_PRODUK[0];
 
     const terlihat = saringKatalog();
     const baris = terlihat.filter(saring.lolos);
@@ -6352,7 +6416,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     if (poEd !== ed) return;   /* editor sudah ditutup/diganti */
     ed.stok = stok; ed.terjual = tj; ed.rentang = r;
     /* Qty TIDAK diisi dari saran (ADR-0587, pemilik: "bayangan aja textnya input tetap manual"):
-       saran tampil samar di kotak Qty (placeholder) dan di kolom Saran; yang memesan mengetiknya sendiri. */
+       saran tampil samar di kotak Qty (placeholder); yang memesan mengetiknya sendiri. */
     const ket = [];
     ket.push(stok ? 'Stok = saat ini, semua cabang.' : '<span class="bahaya">Stok cabang belum tersedia di perangkat ini — saran tidak tersedia.</span>');
     if (tj.galat) ket.push(`<span class="bahaya">Penjualan gagal dimuat: ${esc(tj.galat)} — saran dan pilihan per kategori tidak tersedia.</span>`);
@@ -6888,7 +6952,48 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
    * Tidak ada tombol Hapus. Baris petugas adalah rujukan klaim-klaim lama; yang
    * keluar dinonaktifkan, supaya laporan poin bulan lalu tetap bisa dibaca.
    */
-  const LABEL_PERAN_PETUGAS = { PENJUAL: 'Penjual', PEMASANG: 'Pemasang' };
+  const LABEL_PERAN_PETUGAS = { PENJUAL: 'Penjual', PEMASANG: 'Pemasang', BACK_OFFICE: 'Back office' };
+
+  /* PERAN BACK OFFICE DI FORM PETUGAS (ADR-0593, Paket 1 butir 1.2). Admin yang
+     tidak berjualan: dua centang Kemampuan kosong dan TERKUNCI, dan keterangan
+     di bawah "Kemampuan" berganti. Kalimatnya persis yang disetujui pemilik
+     30 Nov 2026; kalimat ketiga menjawab tabrakan nama dengan "ditanggung Back
+     Office" di layar Gaji — peran ini tidak menentukan siapa yang menanggung
+     gajinya. Servernya (apiSimpanPetugas) memaksa hal yang sama. */
+  const BANTU_KEMAMPUAN_PETUGAS = 'Menentukan di kolom mana namanya ditawarkan kepada kasir. ' +
+    'Orang yang bisa keduanya cukup dicentang dua-duanya — tidak perlu dua nama.';
+  const BANTU_BACK_OFFICE = 'Back office tidak ditawarkan kepada kasir dan tidak ikut pembagian poin. ' +
+    'Namanya tetap ada di Absensi dan Gaji. Siapa yang menanggung gajinya tetap diatur di slip gaji.';
+  /* PIN ABSEN DARI HP di form Petugas (ADR-0595): admin memasang PIN AWAL, petugas
+     wajib menggantinya saat absen pertama; mengisi lagi = mereset. Server hanya
+     mengirim KEADAANNYA ('', 'AWAL', 'ADA') — PIN-nya tidak terbaca siapa pun. */
+  function ketPinAbsenPetugas(p) {
+    const k = p && p.pin_absen;
+    const kunci = p && p.pin_absen_terkunci ? ' Sedang terkunci karena PIN salah berulang; mengisi PIN baru membukanya.' : '';
+    if (k === 'ADA') return 'Sudah diganti petugas. Lupa PIN? Isi 6 angka untuk mereset — petugas wajib menggantinya lagi saat absen berikutnya.' + kunci;
+    if (k === 'AWAL') return 'PIN awal sudah dipasang dan belum diganti petugas. Isi 6 angka untuk memasang PIN awal yang baru.' + kunci;
+    return 'Belum dipasang — petugas ini belum bisa absen dari HP. Isi 6 angka sebagai PIN awal; petugas wajib menggantinya saat absen pertama.';
+  }
+
+  function terapkanPeranPetugas() {
+    const pilih = $('#ptPeran'), jual = $('#ptBisaJual'), pasang = $('#ptBisaPasang');
+    if (!pilih || !jual || !pasang) return;
+    const bo = pilih.value === 'BACK_OFFICE';
+    if (bo && !jual.disabled) {
+      /* Centang yang ada diingat: kembali ke Penjual/Pemasang memulihkannya. */
+      jual.dataset.ingat = jual.checked ? '1' : '';
+      pasang.dataset.ingat = pasang.checked ? '1' : '';
+    }
+    if (bo) { jual.checked = false; pasang.checked = false; }
+    else if (jual.disabled) {
+      const j = jual.dataset.ingat === '1', ps = pasang.dataset.ingat === '1';
+      jual.checked = j || !ps;   /* tak satu pun diingat = bawaan "bisa menjual" */
+      pasang.checked = ps;
+    }
+    jual.disabled = pasang.disabled = bo;
+    const bantu = $('#ptBantuKemampuan');
+    if (bantu) bantu.textContent = bo ? BANTU_BACK_OFFICE : BANTU_KEMAMPUAN_PETUGAS;
+  }
 
   /** Bobot peran yang sedang berlaku, dibaca dari setting master. */
   function bobotSekarang() {
@@ -7017,14 +7122,18 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
           <input type="file" id="ptFoto" accept="image/*" hidden aria-label="Foto petugas"></div></div>`}
       </div>
       <label>Kemampuan</label>
-      <p class="petunjuk" style="margin-top:0">Menentukan di kolom mana namanya ditawarkan
-        kepada kasir. Orang yang bisa keduanya cukup dicentang dua-duanya — tidak perlu
-        dua nama.</p>
+      <p class="petunjuk" style="margin-top:0" id="ptBantuKemampuan">${esc(BANTU_KEMAMPUAN_PETUGAS)}</p>
+      <div class="pt-kemampuan">
       <label class="cek"><input type="checkbox" id="ptBisaJual"
         ${p ? (p.bisa_jual !== false ? 'checked' : '') : 'checked'}> Bisa <strong>menjual</strong> (muncul di kolom Pramuniaga)</label>
       <label class="cek"><input type="checkbox" id="ptBisaPasang"
         ${p?.bisa_pasang ? 'checked' : ''}> Bisa <strong>memasang</strong> (muncul di kolom Pemasang)</label>
+      </div>
       <label class="cek" style="margin-top:10px"><input type="checkbox" id="ptAktif" ${p?.aktif !== false ? 'checked' : ''}> Aktif</label>
+      ${bolehIzin('petugas', 'ubah') ? `<div class="grup" style="margin-top:10px"><label>PIN absen dari HP</label>
+        <input type="text" id="ptPinAbsen" inputmode="numeric" maxlength="6" autocomplete="off"
+               placeholder="${p && p.pin_absen ? 'kosongkan bila tidak diganti' : '6 angka'}">
+        <p class="petunjuk" style="margin-top:4px" id="ptPinAbsenKet">${esc(ketPinAbsenPetugas(p))}</p></div>` : ''}
       <p class="petunjuk"><strong>Peran utama</strong> menentukan bobot pembagian poin;
         <strong>kemampuan</strong> menentukan siapa yang boleh dipilih di layar kasir.
         Keduanya sengaja terpisah — orang yang bisa memasang belum tentu selalu berperan
@@ -7036,6 +7145,11 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
         supaya dua orang yang mengerjakan hal yang sama mendapat poin yang sama.</p>`,
       `<button class="tombol" data-tutup="1">${ikonAlat('batal')}<span>Batal</span></button>
        <button class="tombol utama" id="btnSimpanPetugas">${ikonAlat('simpan')}<span>Simpan</span></button>`);
+    /* Peran Back office mengunci dua centang Kemampuan (ADR-0593) — saat form
+       dibuka untuk petugas yang sudah Back office, dan tiap kali perannya diganti. */
+    const pilihPeran = $('#ptPeran');
+    if (pilihPeran) pilihPeran.addEventListener('change', terapkanPeranPetugas);
+    terapkanPeranPetugas();
   }
 
   /* ==================== LAPORAN PERFORMA (id layar tetap 'poin') ============
@@ -7807,7 +7921,10 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
                    22 baris. Lencana ini mengajarkan tindakan yang benar: yang salah
                    bukan barisnya, melainkan namanya — ganti nama, jangan hapus. */
                 const kembar = perangkat.filter(x => String(x.nama) === String(r.nama)).length;
-                const ini = String(r.id_perangkat) === String(APP_STATE.perangkat?.id);
+                /* Tanda "perangkat ini" dihitung server (ADR-0592): selain Owner
+                   hanya menerima id terpotong, jadi tidak bisa dibandingkan di
+                   sini. Perbandingan lama tetap untuk server yang belum mengirimnya. */
+                const ini = r.ini === true || String(r.id_perangkat) === String(APP_STATE.perangkat?.id);
                 /* MEJA-nya disisipkan sebagai baris kecil, bukan kolom baru.
                    Tabel ini sudah tujuh kolom dan yang kedelapan terdorong keluar
                    layar di tablet — keputusan yang sama diambil 16 Sep 2026 untuk
@@ -7840,6 +7957,18 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
                     ? ` <span class="lencana merah">terkunci ${kunci} menit lagi</span>` +
                       `<div class="meta-kecil">${num(r.gagal_login)}\u00d7 PIN salah</div>`
                     : '') +
+                  /* PIN SATU AKUN ditebak berulang di alat ini (ADR-0592). Dikirim
+                     server hanya kepada Owner, selama akun itu terkunci di sini dan
+                     24 jam sesudahnya. Nama akunnya ikut: "siapa yang ditebak"
+                     itulah kabarnya; login orang lain tidak lagi menghapusnya. */
+                  (r.pin_berulang || []).map(p =>
+                    /* Lencananya PENDEK, nama akunnya di baris kecil di bawahnya:
+                       lencana tidak membungkus, dan "PIN salah berulang: owner"
+                       melebarkan kolom Status sampai tombol aksi terdorong keluar
+                       tabel di tablet (terlihat di screenshot, 30 Nov 2026). */
+                    `<div><span class="lencana merah">PIN salah berulang</span>` +
+                    `<div class="meta-kecil">akun ${esc(p.akun)}${num(p.sisa) > 0 ? ` · terkunci di sini ${num(p.sisa)} menit lagi` : ''}</div>` +
+                    '</div>').join('') +
                   /* Penyimpanan awet (bagian 278), dilaporkan denyut perangkat.
                      'tidak' = peramban boleh membuang data POS di sana, dan
                      bersamanya identitas perangkat \u2014 lalu harus disetujui
@@ -8118,6 +8247,51 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
    * bila DUA saklar hidup — dicentang di sini DAN aktif di Pengaturan Sistem.
    * Tunai selalu ada (laci, kas awal, setoran bergantung padanya).
    */
+  /* TITIK LOKASI ABSEN DARI HP (ADR-0595, Paket 1 butir 1.3) — di borang Ubah cabang.
+     Cara utamanya tombol "Pakai lokasi saya sekarang" (orangnya berdiri di toko);
+     kotak Lintang/Bujur untuk mengetik atau mengoreksi. Jarak bawaan 100 m.
+     Lintang dan Bujur dikosongkan = cabang itu tidak menerima absen dari HP.
+     Aturannya di server (_bentukTitikAbsen); di sini hanya borangnya. */
+  function blokTitikAbsen(c) {
+    const t = c.titik_absen || {};
+    const a = (v) => (v === undefined || v === null) ? '' : String(v);
+    return `<label>Titik lokasi absen dari HP</label>
+      <p class="petunjuk" style="margin-top:0">Petugas hanya bisa absen dari HP bila berada dalam jarak ini dari titik toko.</p>
+      <button type="button" class="tombol" id="bLokasiSaya" style="width:100%">Pakai lokasi saya sekarang</button>
+      <div id="bLokasiPesan"></div>
+      <div class="baris2" style="margin-top:8px">
+        <div class="grup"><label>Lintang</label><input type="text" id="bLat" inputmode="decimal" autocomplete="off" value="${esc(a(t.lat))}" placeholder="-6.914744"></div>
+        <div class="grup"><label>Bujur</label><input type="text" id="bLng" inputmode="decimal" autocomplete="off" value="${esc(a(t.lng))}" placeholder="107.609810"></div>
+      </div>
+      <div class="grup"><label>Jarak yang diterima (meter)</label>
+        <input type="number" id="bJarak" min="20" max="2000" step="1" value="${esc(a(t.jarak || 100))}"></div>
+      <p class="petunjuk" style="margin-top:0">Kosongkan Lintang dan Bujur bila cabang ini tidak menerima absen dari HP.
+        Lokasi dikirim HP petugas dan bisa meleset 10–50 m di dalam ruko; bukti siapa yang hadir tetap fotonya.</p>`;
+  }
+  function pakaiLokasiSaya() {
+    const tulis = (teks, jenis) => { const w = $('#bLokasiPesan'); if (w) w.innerHTML = teks ? `<div class="pesan ${jenis} rapat">${esc(teks)}</div>` : ''; };
+    if (!navigator.geolocation) return tulis('Perangkat ini tidak bisa memberi lokasi. Ketik lintang dan bujurnya.', 'galat');
+    const b = $('#bLokasiSaya');
+    b.disabled = true;
+    tulis('Mencari lokasi perangkat ini…', 'info');
+    navigator.geolocation.getCurrentPosition((p) => {
+      b.disabled = false;
+      if (!$('#bLat')) return;   /* borangnya keburu ditutup */
+      $('#bLat').value = p.coords.latitude.toFixed(6);
+      $('#bLng').value = p.coords.longitude.toFixed(6);
+      const teliti = Math.round(p.coords.accuracy);
+      tulis('Lokasi terbaca, ketelitian ±' + teliti + ' m. Pastikan Anda sedang berada di toko, lalu tekan Simpan.',
+            teliti > 50 ? 'peringatan' : 'sukses');
+    }, (e) => {
+      b.disabled = false;
+      tulis(e && e.code === 1
+        ? 'Lokasi belum diizinkan untuk situs ini. Izinkan di pengaturan peramban, atau ketik lintang dan bujurnya.'
+        : 'Lokasi belum terbaca. Coba lagi di tempat terbuka, atau ketik lintang dan bujurnya.', 'galat');
+    }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
+  }
+  /** Alamat halaman absen HP: berkas absen.html di sebelah halaman ini. */
+  const alamatAbsenHp = () => new URL('absen.html', location.href.split('#')[0].split('?')[0]).href;
+
   function blokMetodeCabang(c) {
     const st = APP_STATE.setting || {};
     const atur = String(c.metode_bayar || '').split(',').map(s => s.trim()).filter(Boolean);
@@ -8161,6 +8335,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
         ${c ? `<div class="grup"><label>Prefix nota</label><input type="text" id="bPrefix" value="${esc(c.prefix_nota || '')}"></div>` : '<div></div>'}
       </div>
       ${c ? blokMetodeCabang(c) : ''}
+      ${c ? blokTitikAbsen(c) : ''}
       ${c ? `<label class="cek"><input type="checkbox" id="bAktif" ${c.aktif ? 'checked' : ''}> Aktif</label>`
           : '<p class="petunjuk">Pembuatan cabang membuat file spreadsheet baru di Drive — proses ini bisa memakan waktu sampai satu menit. Jangan tutup jendela.</p>'}
       <div id="pesanCabang"></div>`,
@@ -10499,7 +10674,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     mdr_qris: 'Dicatat sebagai beban di jurnal.',
     tema: 'Berlaku untuk SEMUA perangkat, bukan perangkat ini saja.',
     toko_grosir: 'Kasir di toko yang dicentang hanya menampilkan pelanggan grosir dan boleh menerima transfer; toko lain hanya pelanggan eceran, tunai & QRIS. Tidak ada yang dicentang = tidak dipisah.',
-    cabang_terima_po: 'Prapesan baru selalu dicatat diterima di cabang ini. Isi dengan kode cabang, mis. SK01. Kosong = ikut cabang yang sedang aktif.',
+    cabang_terima_po: 'Prapesan baru selalu dicatat diterima di cabang ini.',
     bank_aktif: 'Hanya rekening yang dicentang yang ditawarkan di kasir grosir, topup, pembayaran, dan transfer bank. Minimal satu.',
     teks_berjalan: 'Tampil berurutan di bilah atas layar Kasir semua toko, di tablet & PC (tidak di HP), dipisah tanda •. Warna titik = level pesannya. Semua kosong = tidak tampil.',
     absen_jam_masuk_pagi: 'Shift dihitung dari jam masuk yang terdekat.',
@@ -10858,6 +11033,20 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       return `<div class="grup set-centang"><label>${esc(label)}</label>
         <input type="hidden" data-setting="${esc(r.kunci)}" value="${esc(r.nilai)}">
         ${kisiCentang(r.kunci, opsi, dipilih)}${bantu}</div>`;
+    }
+    /* CABANG PENERIMA PRAPESAN (ADR-0590): pilihan cabang aktif, bukan kotak ketik — kode
+       salah ketik dulu baru ketahuan saat prapesan disimpan. Nilai tersimpan yang tidak ada
+       di daftar TETAP tergambar terpilih dan bertanda: kalau dibuang, membuka layar ini lalu
+       menekan Simpan mengganti cabang penerima tanpa ada yang memilihnya. Kodenya dipajang
+       APA ADANYA (tidak dikapitalkan): server mencocokkannya persis. */
+    if (r.kunci === 'cabang_terima_po') {
+      const kini = String(r.nilai || '').trim();
+      const kode = daftarKodeCabang().map(k => String(k));
+      const opsi = [['', 'Ikut cabang yang sedang aktif']].concat(kode.map(k => [k, k]));
+      if (kini && !kode.includes(kini)) opsi.push([kini, kini + ' — bukan cabang aktif']);
+      return `<div class="grup"><label>${esc(label)}</label>
+        <select data-setting="${esc(r.kunci)}">${opsi.map(([v, t]) =>
+          `<option value="${esc(v)}"${v === kini ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>${bantu}</div>`;
     }
     if (SETTING_JAM.includes(r.kunci)) {
       return `<div class="grup"><label>${esc(label)}</label>
@@ -15497,8 +15686,10 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
                 ${daftarKodeCabang().map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join('')}
               </select></div>
           </div>
-          <p class="petunjuk">Kehadiran petugas yang dicatat lewat tombol <strong>Absen</strong> di tablet toko.
+          <p class="petunjuk">Kehadiran petugas yang dicatat lewat tombol <strong>Absen</strong> di tablet toko, atau dari HP petugas sendiri.
              Foto saat absen ada di kolom <strong>Aksi</strong> tiap baris.</p>
+          <p class="petunjuk">Alamat absen dari HP untuk dibagikan ke petugas: <strong id="alamatAbsenHp">${esc(alamatAbsenHp())}</strong>
+            <button type="button" class="tombol kecil" id="btnSalinAlamatAbsen">Salin alamat</button></p>
           <div id="ringkasAbsen"></div></div>
         <div id="hasilAbsen"></div>`;
       $('#wadahPeriodeAbsen').innerHTML = Periode.html(PERIODE_ABSEN);
@@ -15547,6 +15738,16 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     l.push(r.status === 'TERLAMBAT'
       ? `<span class="lencana kuning">terlambat ${esc(lamaAbsen(r.terlambat_menit))}</span>`
       : '<span class="lencana hijau">tepat waktu</span>');
+    /* Absen dari HP sendiri (ADR-0595): disahkan otomatis bila hari itu ada penjualan
+       yang diklaim atas namanya. Yang tidak tersahkan TETAP hadir — tandanya untuk
+       ditinjau admin lewat fotonya. `disahkan` null = klaimnya gagal terbaca: tidak
+       ditulis apa-apa, layar tidak menuduh. */
+    if (r.hp) {
+      l.push('<span class="lencana">dari HP</span>');
+      if (r.disahkan === false) {
+        l.push('<span class="lencana kuning" title="Hari itu belum ada penjualan yang diklaim atas namanya. Periksa fotonya di kolom Aksi.">belum disahkan</span>');
+      }
+    }
     if (r.pulang_awal) {
       l.push(`<span class="lencana kuning">pulang awal</span>`);
       l.push(r.nama_pengganti
@@ -15827,7 +16028,8 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     perangkat: ['Perangkat', () => $('#isiPerangkat')?._perangkat, 'id_perangkat', (r) => [['Nama', teksRinci(r.nama)], ['Kode', teksRinci(r.kode)], ['Cabang', teksRinci(r.cabang)], ['Meja', teksRinci(r.lini)],
       ['Status', esc(kodeRapi(r.status))], ['Pemilik', pemilikPerangkat(r, $('#isiPerangkat')._user || [])], ['Boleh absen', yaTidak(r.absen)],
       ['Didaftarkan', r.dibuat ? esc(waktuTampil(r.dibuat)) : '—'], ['Terakhir masuk', r.login_terakhir ? esc(waktuTampil(r.login_terakhir)) : '—'],
-      ['Terakhir sinkron', r.terakhir_sinkron ? esc(waktuTampil(r.terakhir_sinkron)) : '—'], ['PIN salah', esc(String(r.gagal_login || 0))]]],
+      ['Terakhir sinkron', r.terakhir_sinkron ? esc(waktuTampil(r.terakhir_sinkron)) : '—'], ['PIN salah', esc(String(r.gagal_login || 0))],
+      ...((r.pin_berulang || []).length ? [['PIN salah berulang', esc(r.pin_berulang.map((p) => p.akun).join(', '))]] : [])]],
     cabang: ['Cabang', () => $('#isiCabang')?._rows, 'kode_cabang', (r) => [['Kode', teksRinci(r.kode_cabang)], ['Nama', teksRinci(r.nama)], ['Alamat', teksRinci(r.alamat)], ['Telepon', teksRinci(r.telepon)],
       ['Prefix nota', teksRinci(r.prefix_nota)], ['Metode bayar', r.metode_bayar ? esc(String(r.metode_bayar).split(',').map((m) => labelMetode(m.trim())).join(', ')) : 'bawaan toko'], aktifRinci(r.aktif)]],
     lini: ['Meja', () => $('#isiCabang')?._lini, 'kode_lini', (r) => [['Kode', teksRinci(r.kode_lini)], ['Nama', teksRinci(r.nama)], ['Urutan', esc(String(r.urutan))], aktifRinci(r.aktif)]],
@@ -16848,6 +17050,8 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
             kode: nilai('ptKode') || undefined, nama: nilai('ptNama'),
             peran_utama: nilai('ptPeran'), telepon: nilai('ptTelepon'),
             bisa_jual: centang('ptBisaJual'), bisa_pasang: centang('ptBisaPasang'),
+            /* PIN awal absen HP (ADR-0595): kosong = tidak diubah. */
+            pin_absen: nilai('ptPinAbsen') || undefined,
             cabang: nilai('ptCabang'), aktif: centang('ptAktif')
           });
           // Daftar petugas ikut turun lewat tarik_master, jadi layar kasir di
@@ -16969,6 +17173,14 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       if (d.rinciHutangJam)        return bukaRinciHutangJam(d.rinciHutangJam);
       /* --- izin/sakit, koreksi, batal (bagian 521) --- */
       if (t.id === 'btnIzinAbsen') return formIzinAbsen();
+      /* ADR-0595: titik absen di borang Cabang, dan alamat halaman absen HP. */
+      if (t.id === 'bLokasiSaya') return pakaiLokasiSaya();
+      if (t.id === 'btnSalinAlamatAbsen') {
+        const alamat = alamatAbsenHp();
+        try { await navigator.clipboard.writeText(alamat); toast('Alamat absen dari HP disalin.'); }
+        catch (x) { toast('Alamat belum tersalin. Salin dari tulisan di sebelahnya: ' + alamat, 'galat'); }
+        return;
+      }
       if (d.koreksiAbsensi)        return formKoreksiAbsen(d.koreksiAbsensi);
       if (d.batalAbsensi)          return formBatalAbsen(d.batalAbsensi);
       if (d.hapusAbsensi)          return tanyaHapusAbsen(d.hapusAbsensi);
@@ -17534,7 +17746,10 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
             await API.simpanCabang({ kode_cabang: nilai('bKode'), nama: nilai('bNama'),
                                      alamat: nilai('bAlamat'), telepon: nilai('bTelepon'),
                                      prefix_nota: nilai('bPrefix'), aktif: centang('bAktif'),
-                                     metode_bayar: metodeCabangDipilih() });
+                                     metode_bayar: metodeCabangDipilih(),
+                                     /* Titik absen HP (ADR-0595): selalu dikirim dari borang ini;
+                                        lintang dan bujur kosong = titiknya dihapus (server). */
+                                     titik_absen: { lat: nilai('bLat'), lng: nilai('bLng'), jarak: nilai('bJarak') } });
           }
           await Sync.tarikMaster(true);
           await sukses('Cabang tersimpan.', 'cabang');
@@ -18576,7 +18791,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
         const s = SARING_PRODUK.find(x => x.id === saringProduk);
         if (s && s.butuhTerjual) {
           e.target.disabled = true;
-          await muatTerjual();
+          await muatTerjual(cabangTerjualProduk());
           e.target.disabled = false;
         }
         gambarProduk();
@@ -18591,7 +18806,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
         rentangTerjual = { dari: $('#terjualDari').value || rentangTerjual.dari,
                            sampai: $('#terjualSampai').value || rentangTerjual.sampai };
         e.target.disabled = true;
-        await muatTerjual();
+        await muatTerjual(cabangTerjualProduk());
         e.target.disabled = false;
         gambarProduk();
         $('#' + id)?.focus();

@@ -2343,6 +2343,28 @@ async function cocokSidikPin(username, pin) {
   return (await sidikPin(pin, s.garam)) === s.sidik;
 }
 
+/* AKUN TANPA SIDIK PIN (ADR-0592, Paket 1 butir 1.4b). Sidik di atas tersimpan
+   di perangkat, dan PIN cuma 6 angka: pemegang tablet bisa menyalinnya lalu
+   mencoba sejuta kemungkinan di luar, tanpa satu pun batas percobaan. Untuk
+   kasir risikonya diterima — tanpa sidik ia tidak bisa berjualan saat internet
+   mati. Untuk Owner dan akun yang mengawasi tanpa berjualan (tanda "mode
+   lihat" — hari ini Head Admin) tidak ada yang ditukar: mereka tidak
+   berjualan, sedangkan PIN-nya membuka semuanya. Akibat yang diterima pemilik
+   (30 Nov 2026): tanpa internet akun-akun itu tidak bisa masuk DAN tidak bisa
+   membuka kunci layar — menunggu internet, atau Keluar. Kode peran Head Admin
+   hidup di data, jadi dikenali dari tandanya, bukan dari namanya. */
+const tanpaSidikPin = (peran, flag) => String(peran || '') === 'OWNER' || !!(flag && flag.mode_lihat);
+/** Simpan sidik untuk akun yang boleh; BUANG sidik lama milik akun yang tidak
+    boleh (tersimpan sebelum aturan ini ada). `pin` kosong = tidak menyimpan. */
+async function catatSidikPin(username, pin, peran, flag) {
+  if (tanpaSidikPin(peran, flag)) {
+    const s = await DB.kvGet('sidik_pin', null);
+    if (s && s.username === String(username || '').toLowerCase()) await DB.kvSet('sidik_pin', null);
+    return;
+  }
+  if (pin) await simpanSidikPin(username, pin);
+}
+
 /* ==================== KUNCI LAYAR (bagian 406) ====================
    Pemilik 15 Okt 2026: perangkat back office yang ditinggal terbuka tidak
    boleh terbuka sampai berjam-jam. Diam 1 jam di layar mana pun KECUALI Kasir
@@ -2386,6 +2408,11 @@ const KunciLayar = (() => {
     $('#kunciLayar').hidden = true;
   }
   async function bukaOffline(pin) {
+    /* Akun tanpa sidik (ADR-0592): ditolak lebih dulu, juga bila sidik lamanya
+       masih tertinggal di perangkat ini. */
+    if (tanpaSidikPin(APP_STATE.user.peran, APP_STATE.flag)) {
+      return pesan('#kunciPesan', 'Tanpa internet, akun ini tidak bisa membuka kunci. Tunggu internet kembali, atau tekan Keluar.', 'galat');
+    }
     const gagal = (await DB.kvGet('gagal_offline', null)) || { n: 0, sampai: 0 };
     const sisa = Math.ceil((Number(gagal.sampai || 0) - Date.now()) / 60000);
     if (sisa > 0) return pesan('#kunciPesan', 'Tanpa internet — terlalu banyak PIN salah. Coba lagi dalam ' + sisa + ' menit, atau tunggu internet.', 'galat');
@@ -2524,7 +2551,7 @@ async function login(pakaiPassword = false) {
     /* Sidik PIN untuk login offline berikutnya (bagian 379). Gagal menyimpan
        sidik tidak boleh menggagalkan login — akibatnya cuma login offline
        ditolak sampai login daring berikutnya. */
-    if (!pakaiPassword) { try { await simpanSidikPin(username, kredensial.pin); } catch (e) { /* tanpa WebCrypto */ } }
+    try { await catatSidikPin(username, pakaiPassword ? '' : kredensial.pin, d.user && d.user.peran, d.flag); } catch (e) { /* tanpa WebCrypto */ }
     await DB.kvSet('cabang_terakhir', d.cabang);
     await laporkanKeluarPaksa();
     await KunciLayar.segarkan();
@@ -2542,7 +2569,10 @@ async function login(pakaiPassword = false) {
       if (sesiLama && sesiLama.user.username === username) {
         const gagal = (await DB.kvGet('gagal_offline', null)) || { n: 0, sampai: 0 };
         const sisa = Math.ceil((Number(gagal.sampai || 0) - Date.now()) / 60000);
-        const cocok = sisa > 0 || pakaiPassword ? null : await cocokSidikPin(username, kredensial.pin).catch(() => null);
+        /* Owner dan akun "mode lihat" tidak masuk tanpa internet (ADR-0592) —
+           juga bila sidik lamanya masih tertinggal di perangkat ini. */
+        const tanpa = tanpaSidikPin(sesiLama.user.peran, sesiLama.flag);
+        const cocok = sisa > 0 || pakaiPassword || tanpa ? null : await cocokSidikPin(username, kredensial.pin).catch(() => null);
         if (sisa > 0) {
           pesan('#pesanLogin', 'Offline — terlalu banyak PIN salah. Coba lagi dalam ' + sisa + ' menit, atau tunggu internet.', 'galat');
         } else if (cocok === true) {
@@ -2556,6 +2586,8 @@ async function login(pakaiPassword = false) {
           await DB.kvSet('gagal_offline', { n: n >= SIDIK_MAKS_GAGAL ? 0 : n,
             sampai: n >= SIDIK_MAKS_GAGAL ? Date.now() + SIDIK_KUNCI_MENIT * 60000 : 0 });
           pesan('#pesanLogin', 'Offline — PIN salah.', 'galat');
+        } else if (tanpa) {
+          pesan('#pesanLogin', 'Offline — akun ini hanya bisa masuk saat internet tersedia.', 'galat');
         } else {
           pesan('#pesanLogin', 'Offline — perangkat ini belum menyimpan sidik PIN untuk masuk tanpa internet. ' +
             'Masuk sekali saat internet tersedia' + (pakaiPassword ? ' (login offline hanya dengan PIN)' : '') + '.', 'galat');
@@ -2614,6 +2646,9 @@ async function mulaiSesi(d) {
   APP_STATE.flag = d.flag || {};
   APP_STATE.perangkat = d.perangkat;
   APP_STATE.diskonMaks = Number(d.flag?.diskon_maks_persen || 0);
+  /* Sidik PIN lama milik Owner / akun "mode lihat" dibuang begitu sesinya
+     dimulai — termasuk sesi tersimpan saat aplikasi dibuka (ADR-0592, 1.4b). */
+  catatSidikPin(d.user && d.user.username, '', d.user && d.user.peran, d.flag).catch(() => {});
 
   $('#layarLogin').classList.add('sembunyi');
   $('#app').classList.remove('sembunyi');
@@ -9587,7 +9622,7 @@ function pasangEvent() {
       await API.gantiPin({ pin_lama: $('#pinLama').value, pin_baru: baru });
       /* Sidik login offline ikut PIN baru (bagian 379) — PIN lama tidak boleh
          tetap membuka perangkat ini saat internet mati. */
-      try { if (APP_STATE.user && APP_STATE.user.username) await simpanSidikPin(APP_STATE.user.username, baru); } catch (e) { /* tanpa WebCrypto */ }
+      try { if (APP_STATE.user && APP_STATE.user.username) await catatSidikPin(APP_STATE.user.username, baru, APP_STATE.user.peran, APP_STATE.flag); } catch (e) { /* tanpa WebCrypto */ }
       $('#pinLama').value = ''; $('#pinBaru').value = '';
       pesan('#pesanGantiPin', 'PIN berhasil diganti.', 'sukses');
     } catch (e) { pesan('#pesanGantiPin', e.message, 'galat'); }

@@ -964,13 +964,26 @@ function urutkanOleh(arr, ambil) {
  * dropdown pemasang di layar kasir. Dari lantai toko, dropdown kosong terbaca
  * sebagai aplikasi rusak — bukan sebagai "datanya memang belum diisi".
  */
+/**
+ * Petugas "Back office" (ADR-0593): admin yang tercatat sebagai petugas supaya
+ * ada di Absensi dan Gaji, tetapi tidak berjualan. Tidak pernah ditawarkan di
+ * layar Kasir — di kolom Pramuniaga, di kolom Pemasang, maupun lewat cadangan
+ * "kembalikan semua" di bawah.
+ */
+function petugasBackOffice(p) {
+  return String((p && p.peran_utama) || '').toUpperCase() === 'BACK_OFFICE';
+}
+
 function petugasUntukPeran(daftar, peran, hariIni) {
   /* Petugas TAMU (bagian 520): petugas cabang lain yang absen di cabang ini
      turun bertanda `tamu_tanggal`. Ia hanya ditawarkan PADA tanggal itu —
      besoknya servernya menolak klaimnya, dan nota tidak boleh gagal gara-gara
      nama basi di dropdown. */
   const kini = hariIni || tanggalLokal();
-  const semua = (daftar || []).filter(p => p && (!p.tamu_tanggal || p.tamu_tanggal === kini));
+  /* Back office dibuang SEBELUM cadangan dihitung (ADR-0593): kedua centangnya
+     memang kosong, jadi tanpa ini ia muncul persis saat cadangan "semua nama"
+     bekerja — toko yang belum menandai satu pun pemasang akan ditawari adminnya. */
+  const semua = (daftar || []).filter(p => p && !petugasBackOffice(p) && (!p.tamu_tanggal || p.tamu_tanggal === kini));
   const kunci = String(peran).toUpperCase() === 'PEMASANG' ? 'bisa_pasang' : 'bisa_jual';
   // Sel Sheets bisa mengirim boolean maupun teks 'true'; keduanya diterima.
   const cocok = semua.filter(p => p && (p[kunci] === true || p[kunci] === 'true'));

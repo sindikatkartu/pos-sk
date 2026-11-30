@@ -1,0 +1,306 @@
+/**
+ * POS SINDIKAT KARTU — absen-hp.js
+ * ABSEN DARI HP SENDIRI (ADR-0595, Paket 1 butir 1.3). Halaman absen.html, BUKAN layar POS.
+ *
+ * Pemilik 30 Nov 2026: absen hanya dari tablet toko membuat semua yang menunggu di depan
+ * toko ikut tercatat terlambat bila pemegang kuncinya terlambat. Dari halaman ini petugas
+ * absen dengan HP-nya sendiri: kode petugas + PIN absen, hanya di titik lokasi cabangnya,
+ * dan fotonya diambil kamera SAAT tombol Absen masuk / Absen keluar ditekan.
+ *
+ * Halaman ini sengaja TIDAK memuat kode POS (app.js, admin.js, pos.js) dan tidak membuka
+ * database POS: HP ini milik petugas, bukan perangkat toko. Yang dipakai hanya config.js
+ * (alamat server) dan api.js (pengirimnya) — tanpa token, karena ketiga aksinya publik.
+ * Tidak ada daftar nama di sini: nama baru tampil sesudah kode dan PIN cocok.
+ *
+ * Aturan (lokasi, PIN, jam, status) seluruhnya di server (29_Absensi.gs). Yang dikerjakan
+ * di sini: meminta izin kamera dan lokasi, mengambil satu foto, mengirim, dan memajang
+ * jawabannya.
+ */
+(function () {
+  'use strict';
+  const $ = (q) => document.querySelector(q);
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const pesan = (wadah, teks, jenis) => { $(wadah).innerHTML = teks ? '<div class="pesan ' + (jenis || 'info') + '">' + esc(teks) + '</div>' : ''; };
+
+  /* Foto: kotak tengah 120×120, hitam-putih, JPEG. SALINAN PERSIS fotoAbsen() di app.js
+     (absen tablet) — halaman ini tidak memuat app.js. uji.js menuntut keduanya sama huruf
+     demi huruf: foto dari dua pintu itu ditinjau di layar yang sama. */
+  const ABSEN_SISI = 120;
+  function fotoAbsen(video) {
+    const vw = video.videoWidth, vh = video.videoHeight;
+    if (!vw || !vh) return '';
+    /* Kamera mati/terlepas: bingkai terakhirnya bisa wajah orang SEBELUMNYA (bagian 544). */
+    if (video.paused || !video.srcObject || !video.srcObject.getVideoTracks().some((t) => t.readyState === 'live')) return '';
+    const s = Math.min(vw, vh);
+    const kanvas = document.createElement('canvas');
+    kanvas.width = kanvas.height = ABSEN_SISI;
+    const g = kanvas.getContext('2d');
+    g.drawImage(video, (vw - s) / 2, (vh - s) / 2, s, s, 0, 0, ABSEN_SISI, ABSEN_SISI);
+    const img = g.getImageData(0, 0, ABSEN_SISI, ABSEN_SISI), d = img.data;
+    for (let i = 0; i < d.length; i += 4) {
+      const y = Math.round(0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]);
+      d[i] = d[i + 1] = d[i + 2] = y;
+    }
+    g.putImageData(img, 0, 0);
+    return kanvas.toDataURL('image/jpeg', 0.7).replace(/^data:image\/jpeg;base64,/, '');
+  }
+
+  let aliran = null;          // aliran kamera
+  let lok = null;             // { lat, lng, akurasi } terakhir dari HP
+  let lokDikirim = null;      // lokasi yang terakhir ditanyakan ke server
+  let sibuk = false;
+  let tunda = null;           // absen yang menunggu PIN baru / jawaban pengganti: { arah, foto }
+
+  /* ---------- Tema toko ---------- */
+  function pasangTema(tema) {
+    if (tema !== 'gelap' && tema !== 'terang') return;
+    if (tema === 'gelap') document.documentElement.dataset.tema = 'gelap';
+    else delete document.documentElement.dataset.tema;
+    try { localStorage.setItem('possk_tema', tema); } catch (e) { /* penyimpanan diblokir */ }
+  }
+
+  /* ---------- Kamera ---------- */
+  function pesanKamera(e) {
+    const n = e && e.name;
+    if (n === 'NotAllowedError' || n === 'SecurityError') {
+      return 'Kamera belum diizinkan. Ketuk ikon di kiri alamat situs → Izin → Kamera → Izinkan, lalu muat ulang halaman ini. ' +
+             'Kalau HP menulis "Situs ini tidak dapat meminta izin Anda", tutup dulu tombol atau balon yang mengambang di layar, lalu coba lagi.';
+    }
+    return 'Kamera depan tidak bisa dipakai di HP ini. Absenlah lewat tablet toko.';
+  }
+  async function nyalakanKamera() {
+    if (aliran && aliran.getVideoTracks().some((t) => t.readyState === 'live')) return true;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { pesan('#ahKameraPesan', pesanKamera(null), 'galat'); return false; }
+    try {
+      aliran = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } }, audio: false });
+      $('#ahVideo').srcObject = aliran;
+      pesan('#ahKameraPesan', '');
+      return true;
+    } catch (e) { pesan('#ahKameraPesan', pesanKamera(e), 'galat'); return false; }
+  }
+  function matikanKamera() {
+    if (aliran) aliran.getTracks().forEach((t) => t.stop());
+    aliran = null;
+  }
+
+  /* ---------- Lokasi ---------- */
+  function pesanLokasi(e) {
+    if (e && e.code === 1) {
+      return 'Lokasi belum diizinkan. Ketuk ikon di kiri alamat situs → Izin → Lokasi → Izinkan, lalu muat ulang halaman ini. Tanpa lokasi, absenlah lewat tablet toko.';
+    }
+    return 'Lokasi HP belum terbaca. Nyalakan lokasi (GPS), lalu tunggu sebentar atau muat ulang halaman ini.';
+  }
+  /** Jarak kasar dua titik, meter — hanya untuk memutuskan perlu bertanya ulang ke server atau tidak. */
+  const geser = (a, b) => !a || !b ? Infinity
+    : Math.hypot((a.lat - b.lat) * 111320, (a.lng - b.lng) * 111320 * Math.cos(a.lat * Math.PI / 180));
+  /* Rem bertanya ke server. Lokasi HP berdenyut tiap detik, dan di dalam ruko bacaannya
+     meloncat puluhan meter — syarat "bergeser" saja tidak menahan apa-apa, dan pembatas
+     server dipakai SEMUA HP bersama (temuan peninjau-rilis). Jadi:
+     - satu pertanyaan pada satu waktu: tidak ada yang baru selagi yang lama belum dijawab;
+     - jeda sesudah tiap jawaban: 10 detik bila lokasinya belum cocok, 30 detik bila sudah
+       cocok ATAU pertanyaannya gagal (bukan langsung mengulang di denyut berikutnya);
+     - saat jedanya habis lokasi TERBARU diperiksa sekali lagi — HP yang diam tidak mengirim
+       denyut baru, dan pesan "kurang teliti" tidak boleh tertinggal sesudah GPS-nya membaik;
+     - berhenti seluruhnya begitu absen tercatat (hentikanLokasi). */
+  const JEDA_LOKASI_MS = (typeof CONFIG !== 'undefined' && CONFIG.ABSEN_JEDA_LOKASI_MS) || 10000;
+  const JEDA_LOKASI_TENANG_MS = JEDA_LOKASI_MS * 3;
+  let lokBerjalan = false, lokTanyaLagi = 0, lokTimer = null, lokPantau = null, lokSelesai = false, lokTolak = false;
+  async function tanyaLokasi() {
+    if (!lok || lokBerjalan || lokSelesai || Date.now() < lokTanyaLagi) return;
+    /* Bertanya ulang hanya bila ada yang berubah. Sesudah jawaban COCOK: bergeser ≥ 15 m atau
+       ketelitian membaik jauh. Sesudah jawaban TIDAK COCOK cukup bergeser ≥ 5 m atau ketelitian
+       membaik sedikit saja: tombol absen mati selama jawaban terakhir "tidak cocok", jadi bacaan
+       yang membaik (±120 m → ±80 m pada batas toko 100 m) harus sampai ke server — jedanya yang
+       menahan seringnya, bukan ambang ini (temuan peninjau-rilis). */
+    const ambangGeser = lokTolak ? 5 : 15, ambangTeliti = lokTolak ? 0.95 : 0.6;
+    if (lokDikirim && geser(lok, lokDikirim) < ambangGeser && lok.akurasi > lokDikirim.akurasi * ambangTeliti) return;
+    const dikirim = lokDikirim = { lat: lok.lat, lng: lok.lng, akurasi: lok.akurasi };
+    let jeda = JEDA_LOKASI_TENANG_MS;
+    lokBerjalan = true;
+    try {
+      const r = await API.absenHpLokasi(dikirim);
+      if (!r.cocok) jeda = JEDA_LOKASI_MS;
+      pasangTema(r.tema);
+      lokTolak = r.cocok === false;
+      terapkanTombol();
+      if (!lokSelesai) pesan('#ahLokasi', r.pesan, r.cocok ? 'sukses' : 'galat');
+    } catch (e) {
+      lokDikirim = null;                                  // boleh ditanyakan lagi — sesudah jedanya
+      lokTolak = false;                                   // tidak ada jawaban = tidak tahu; server yang memeriksa saat absen
+      terapkanTombol();
+      if (!lokSelesai) pesan('#ahLokasi', sementara(e) ? 'Lokasi belum bisa diperiksa. Periksa internet HP ini — absen tetap bisa dicoba.'
+        : (e.message || 'Lokasi belum bisa diperiksa. Periksa internet HP ini.'), 'galat');
+    } finally {
+      lokBerjalan = false;
+      lokTanyaLagi = Date.now() + jeda;
+      clearTimeout(lokTimer);
+      if (!lokSelesai) lokTimer = setTimeout(tanyaLokasi, jeda + 50);
+    }
+  }
+  function hentikanLokasi() {
+    lokSelesai = true;
+    clearTimeout(lokTimer);
+    if (lokPantau != null && navigator.geolocation) navigator.geolocation.clearWatch(lokPantau);
+    lokPantau = null;
+  }
+  function pantauLokasi() {
+    if (!navigator.geolocation) { pesan('#ahLokasi', 'HP ini tidak bisa memberi lokasi. Absenlah lewat tablet toko.', 'galat'); return; }
+    pesan('#ahLokasi', 'Mencari lokasi HP ini…', 'info');
+    lokPantau = navigator.geolocation.watchPosition((p) => {
+      lok = { lat: p.coords.latitude, lng: p.coords.longitude, akurasi: p.coords.accuracy };
+      tanyaLokasi();
+    }, (e) => { if (!lok) pesan('#ahLokasi', pesanLokasi(e), 'galat'); },
+    { enableHighAccuracy: true, maximumAge: 10000, timeout: 30000 });
+  }
+
+  /* ---------- Borang ---------- */
+  /* Dua tombol absen mati dalam dua keadaan: selagi kiriman berjalan (sibuk), dan selama
+     jawaban lokasi TERAKHIR dari server adalah "tidak cocok" (lokTolak) — rancangan layar B
+     yang disetujui pemilik. Pertanyaan lokasi yang GAGAL tidak mematikannya: pintu itu hanya
+     keterangan, dan orang yang berdiri di depan toko yang masih terkunci tidak boleh tertahan
+     karena keterangannya tidak sampai — absennya sendiri tetap diperiksa server. */
+  function terapkanTombol() {
+    ['#ahMasuk', '#ahPulang'].forEach((q) => { $(q).disabled = sibuk || lokTolak; });
+  }
+  function kunci(ya) {
+    sibuk = ya;
+    ['#ahKode', '#ahPin', '#ahPinKirim'].forEach((q) => { const e = $(q); if (e) e.disabled = ya; });
+    terapkanTombol();
+  }
+  const tampil = (q, ya) => { $(q).hidden = !ya; };
+  /** Galat "jawaban tidak sampai" — berbeda dari penolakan server: kirimannya mungkin sudah masuk. */
+  const sementara = (e) => ['TIMEOUT', 'HTTP', 'SERVER_HTML', 'JARINGAN', 'OFFLINE'].includes(e && e.kode);
+  const pesanGagal = (e) => sementara(e)
+    ? 'Belum ada jawaban. Absen mungkin sudah tercatat. Tekan tombolnya lagi untuk memastikan.' : (e.message || 'Absen gagal.');
+
+  function lamaKata(menit) {
+    const j = Math.floor(menit / 60), m = menit % 60;
+    return (j ? j + ' jam' : '') + (j && m ? ' ' : '') + (m || !j ? m + ' menit' : '');
+  }
+
+  /** Pulang sebelum shift selesai: server bertanya siapa penggantinya (nama rekan baru keluar sesudah PIN cocok). */
+  function tanyaPengganti(g, peringatan) {
+    const calon = g.calon || [], lama = g.sisa_menit ? lamaKata(g.sisa_menit) : '';
+    const kepala = lama
+      ? '<strong>Anda pulang ' + esc(lama) + ' lebih awal.</strong> Shift ' + (g.shift === 'PAGI' ? 'pagi' : 'malam') + ' selesai ' + esc(g.selesai) + ', sekarang ' + esc(g.jam) + '.<br>' +
+        (calon.length ? 'Siapa yang menggantikan Anda sampai ' + esc(g.selesai) + '?' : 'Belum ada yang bisa menggantikan. Pengganti Anda harus absen masuk dulu.')
+      : 'Pulang sebelum shift selesai — digantikan siapa? Sisa jam shift tercatat sebagai hutang jam kepada teman yang dipilih.';
+    const butir = (atr, judul, ket) => '<button type="button" class="tombol abs-lebar abs-pilihan" ' + atr + '><span>' + esc(judul) + '</span>' + (ket ? '<small>' + esc(ket) + '</small>' : '') + '</button>';
+    $('#ahGanti').innerHTML = '<p class="petunjuk abs-tanya">' + kepala + '</p>' +
+      (peringatan ? '<div class="pesan peringatan abs-lebar">' + esc(peringatan) + '</div>' : '') +
+      calon.map((c) => butir('data-ganti="' + esc(c.kode) + '"', c.nama, lama && 'Anda berhutang ' + lama + ' kepada ' + c.nama)).join('') +
+      butir('data-ganti=""', 'Tidak digantikan', lama && 'pulang awal ' + lama + ', tanpa hutang') +
+      butir('data-kembali="1"', '← Kembali', 'belum dicatat');
+    tampil('#ahGanti', true);
+    tampil('#ahTombol', false);
+  }
+
+  function tampilHasil(r) {
+    matikanKamera();
+    hentikanLokasi();
+    const ket = r.arah === 'masuk'
+      ? (r.status === 'TERLAMBAT' ? 'Terlambat ' + r.terlambat_menit + ' menit' : 'Tepat waktu')
+      : !r.pulang_awal ? 'Selamat beristirahat'
+      : r.pengganti ? 'Digantikan ' + r.pengganti + ' · hutang jam ' + r.hutang_menit + ' menit'
+      : 'Pulang sebelum shift selesai';
+    $('#ahBorang').hidden = true;
+    $('#ahHasil').innerHTML = '<div class="abs-hasil ' + (r.status === 'TERLAMBAT' || r.pulang_awal ? 'kuning' : 'hijau') + '">' +
+      '<strong>' + esc(r.nama) + ' — ' + esc(r.arah === 'pulang' ? 'keluar' : 'masuk') + ' ' + esc(r.jam) + '</strong>' +
+      '<span>' + esc(ket) + (r.sudah ? ' · sudah tercatat sebelumnya' : '') + '</span>' +
+      '<span>Toko ' + esc(r.cabang) + (r.jarak_m != null ? ' · ' + esc(r.jarak_m) + ' m dari titik toko' : '') + '</span></div>' +
+      '<p class="petunjuk">Absen sudah tercatat. Halaman ini boleh ditutup.</p>';
+    $('#ahHasil').hidden = false;
+  }
+
+  async function kirim(arah, pengganti) {
+    if (sibuk) return;
+    pesan('#ahPesan', '');
+    const kode = $('#ahKode').value.trim(), pin = $('#ahPin').value.trim();
+    if (!kode) return pesan('#ahPesan', 'Isi kode petugas Anda.', 'galat');
+    if (!/^\d{6}$/.test(pin)) return pesan('#ahPesan', 'PIN absen 6 angka.', 'galat');
+    if (!lok) return pesan('#ahPesan', 'Lokasi HP belum terbaca. Tunggu sampai pesan lokasi di atas berubah, lalu tekan lagi.', 'galat');
+    /* Foto diambil SAAT tombol ditekan. Jawaban pengganti dan PIN baru memakai foto yang
+       sama — orangnya sudah difoto, yang menyusul hanya pertanyaannya. */
+    let foto = tunda && tunda.arah === arah ? tunda.foto : '';
+    if (!foto) {
+      if (!(await nyalakanKamera())) return;
+      foto = fotoAbsen($('#ahVideo'));
+      if (!foto) return pesan('#ahPesan', 'Kamera belum siap. Tunggu gambarnya muncul, lalu tekan lagi.', 'galat');
+    }
+    tunda = { arah, foto };
+    kunci(true);
+    tampil('#ahGanti', false);
+    tampil('#ahTombol', true);
+    pesan('#ahPesan', 'Foto sudah diambil. Jam dicatat server…', 'info');
+    try {
+      const data = { kode, pin, arah, foto, lat: lok.lat, lng: lok.lng, akurasi: lok.akurasi };
+      if (pengganti !== undefined) data.pengganti = pengganti;
+      const r = await API.absenHp(data);
+      tunda = null;
+      tampilHasil(r);
+    } catch (e) {
+      pesan('#ahPesan', '');
+      if (e.kode === 'GANTI_PIN') {
+        $('#ahPinNama').textContent = (e.detail && e.detail.nama) ? e.detail.nama + ', ini absen pertama Anda dari HP.' : 'Ini absen pertama Anda dari HP.';
+        tampil('#ahGantiPin', true);
+        tampil('#ahTombol', false);
+        $('#ahPinBaru').value = ''; $('#ahPinUlang').value = '';
+        pesan('#ahPinPesan', '');
+        kunci(false);
+        $('#ahPinBaru').focus();
+        return;
+      }
+      if (e.kode === 'PENGGANTI') { kunci(false); return tanyaPengganti(e.detail || {}, pengganti ? e.message : ''); }
+      tunda = null;
+      if (e.kode === 'AUTH' || e.kode === 'TERKUNCI') $('#ahPin').value = '';
+      pesan('#ahPesan', pesanGagal(e), 'galat');
+    } finally { if (sibuk) kunci(false); }
+  }
+
+  async function gantiPin() {
+    if (sibuk) return;
+    const baru = $('#ahPinBaru').value.trim(), ulang = $('#ahPinUlang').value.trim();
+    if (!/^\d{6}$/.test(baru)) return pesan('#ahPinPesan', 'PIN baru 6 angka.', 'galat');
+    if (baru !== ulang) return pesan('#ahPinPesan', 'Kedua PIN baru tidak sama. Ketik ulang.', 'galat');
+    kunci(true);
+    pesan('#ahPinPesan', 'Menyimpan PIN baru…', 'info');
+    try {
+      await API.absenHpPin({ kode: $('#ahKode').value.trim(), pin: $('#ahPin').value.trim(), pin_baru: baru });
+      $('#ahPin').value = baru;
+      tampil('#ahGantiPin', false);
+      tampil('#ahTombol', true);
+      kunci(false);
+      /* Absen yang tadi tertahan dilanjutkan dengan PIN baru dan foto yang sama. */
+      if (tunda) return kirim(tunda.arah);
+      pesan('#ahPesan', 'PIN absen berhasil diganti. Tekan Absen masuk atau Absen keluar.', 'sukses');
+    } catch (e) {
+      kunci(false);
+      /* Jawaban yang hilang di jalan: PIN baru MUNGKIN sudah tersimpan. Menekan Simpan lagi
+         mengirim PIN lama — kalau penggantiannya sudah masuk, itu terhitung PIN salah. Jalan
+         keluarnya ditulis di layar; "periksa dulu" tidak bisa dikerjakan petugas dari halaman
+         ini (temuan peninjau-rilis). */
+      pesan('#ahPinPesan', sementara(e)
+        ? 'Belum ada jawaban. PIN baru mungkin sudah tersimpan: tekan Batal, isi kotak PIN dengan PIN BARU, lalu tekan tombol absen lagi. Kalau ditolak, pakai PIN lama.'
+        : (e.message || 'PIN belum tersimpan.'), 'galat');
+    }
+  }
+
+  function mulai() {
+    $('#ahMasuk').addEventListener('click', () => kirim('masuk'));
+    $('#ahPulang').addEventListener('click', () => kirim('pulang'));
+    $('#ahPinKirim').addEventListener('click', gantiPin);
+    $('#ahPinBatal').addEventListener('click', () => { tunda = null; tampil('#ahGantiPin', false); tampil('#ahTombol', true); });
+    $('#ahGanti').addEventListener('click', (e) => {
+      const b = e.target.closest('button');
+      if (!b || sibuk) return;
+      if (b.dataset.kembali) { tunda = null; tampil('#ahGanti', false); tampil('#ahTombol', true); return; }
+      if (b.dataset.ganti !== undefined && tunda) kirim(tunda.arah, b.dataset.ganti);
+    });
+    /* Kode petugas huruf besar: "pt001" dan "PT001" orang yang sama (server juga menyamakannya). */
+    $('#ahKode').addEventListener('input', (e) => { e.target.value = e.target.value.toUpperCase(); });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && !$('#ahBorang').hidden) nyalakanKamera(); });
+    nyalakanKamera();
+    pantauLokasi();
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mulai); else mulai();
+})();

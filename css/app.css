@@ -3539,6 +3539,9 @@ label.cek.kartu-cek {
 .pilih-cabang-produk { display: flex; flex-wrap: wrap; gap: 4px 20px; }
 .pilih-cabang-produk label.cek { margin-bottom: 0; }
 .pilih-cabang-produk label.cek:has(input:disabled) { opacity: .55; }
+/* Form Petugas, peran Back office (ADR-0593): dua centang Kemampuan terkunci
+   dan diredupkan — pola yang sama dengan pilihan cabang produk di atas. */
+.pt-kemampuan label.cek:has(input:disabled) { opacity: .55; }
 
 /* Baris tab. Di layar sempit ia MENGGULIR MENDATAR, tidak memampatkan diri:
    lima tab yang dipaksa muat di 390px membuat judulnya patah dua baris dan tab
@@ -4858,6 +4861,32 @@ label.cek input.sakelar:focus-visible { outline: none; box-shadow: var(--cincin)
 .abs-foto-kosong { display: flex; align-items: center; justify-content: center; color: var(--teks-redup); }
 .absen-login { width: 100%; margin-top: 8px; }
 
+/* ==================== ABSEN DARI HP SENDIRI (ADR-0595) — halaman absen.html ====================
+   Satu kartu di tengah layar HP, memakai potongan gaya pop-up Absen tablet di atas
+   (.abs-kamera, .abs-aksi, .abs-hasil, .abs-grid-nama). Halamannya berdiri sendiri: tidak
+   ada sisi, kepala, maupun tirai aplikasi. */
+/* HALAMAN INI BERGULIR. Aturan dasar `html, body { height:100%; overflow:hidden }` milik
+   cangkang POS (yang bergulir adalah panel di dalamnya); di sini tidak ada panel — tanpa
+   dua aturan ini borang "PIN absen baru" dan tombolnya terpotong di bawah layar HP dan
+   tidak bisa dicapai (terlihat di screenshot, 30 Nov 2026).
+   Kelas di <html> sendiri (akar-absen), BUKAN html:has(> body…): halaman ini dibuka di HP
+   pribadi petugas, dan peramban lama yang tidak mengenal :has() membuang aturannya utuh —
+   halamannya tidak bergulir dan tombol Simpan PIN tidak terjangkau (temuan peninjau-rilis). */
+html.akar-absen { height: auto; overflow-y: auto; }
+body.halaman-absen { height: auto; overflow: visible; min-height: 100vh; min-height: 100dvh; margin: 0; padding: 16px 12px 32px; display: flex;
+  align-items: flex-start; justify-content: center; }
+.absen-hp { width: 100%; max-width: 440px; margin: 0; }
+.absen-hp h1 { font-size: var(--fs-21); margin: 0 0 14px; }
+.absen-hp input { width: 100%; }
+/* Pratinjau kamera PERSEGI — yang disimpan memang kotak tengahnya. */
+.absen-hp .abs-kamera { aspect-ratio: 1; max-width: 260px; max-height: 260px; margin: 12px auto; }
+.absen-hp #ahLokasi > .pesan, .absen-hp #ahPesan > .pesan, .absen-hp #ahPinPesan > .pesan,
+.absen-hp #ahKameraPesan > .pesan { margin: 12px 0 0; }
+.absen-hp .petunjuk { margin: 10px 0 0; }
+.absen-hp .abs-aksi .tombol { flex: 1; min-height: 52px; justify-content: center; }
+.absen-hp-pin { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--garis); }
+.absen-hp [hidden] { display: none; }
+
 /* ==================== MENU SHIFT (bagian 546) ==================== */
 #layarShift .petak-tunggal.lebar { max-width: none; }
 #kartuShift { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; column-gap: 12px; align-items: end; }
@@ -4958,6 +4987,11 @@ html[data-tema="gelap"] .kk, html[data-tema="gelap"] .kk-kaki { --kk: #c5f135; }
    kotaknya, jadi ia lebih tinggi dari kotak teks di sebelahnya. Tingginya DIKUNCI
    pada min-height yang sama; di HP aturan min-height 40/42 px tetap menang. */
 input[type=time] { height: 36px; }
+
+/* PILIHAN DI KARTU SETELAN (ADR-0590): <select> bawaan Chrome 2 px lebih tinggi dari kotak
+   teks (38 vs 36 px) — berdampingan di petak setelan, labelnya naik-turun. Dikunci seperti
+   pemilih jam di atas; di HP aturan min-height 40/42 px tetap menang. */
+.set-grup select[data-setting] { height: 36px; }
 
 /* PESAN WHATSAPP (titipan Y2-f): dua tombol + satu pilihan sebaris di atas kotak,
    pratinjau gelembung di bawahnya. */

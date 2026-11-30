@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="id" class="akar-absen">
+<head>
+<meta charset="utf-8">
+<!-- ABSEN DARI HP SENDIRI (ADR-0595, Paket 1 butir 1.3).
+     Halaman TERSENDIRI — alamatnya dibagikan pemilik ke petugas dan bisa disimpan
+     sebagai ikon di HP. Bukan layar POS: tidak memuat kode kasir maupun back
+     office, tidak membuka database POS, dan tidak punya login. Pintunya kode
+     petugas + PIN absen, dan lokasi toko (29_Absensi.gs).
+     Kebijakan keamanan isi (CSP) di bawah ini SAMA PERSIS dengan index.html
+     (dijaga uji.js): hanya skrip dari berkas situs ini, tanpa skrip di halaman. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#eeeff0">
+<title>Absen — SINDIKAT KARTU</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='96' fill='%232563eb'/%3E%3Ctext x='256' y='330' font-family='system-ui,sans-serif' font-size='200' font-weight='800' fill='white' text-anchor='middle'%3ESK%3C/text%3E%3C/svg%3E">
+<link rel="manifest" href="absen.webmanifest">
+<link rel="apple-touch-icon" sizes="180x180" href="ikon/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Absen SK">
+<link rel="stylesheet" href="css/app.min.css">
+<script src="js/tema.min.js"></script>
+</head>
+<body class="halaman-absen">
+<main class="kartu absen-hp" id="absenHp">
+  <h1>Absen dari HP</h1>
+
+  <div id="ahBorang">
+    <div class="grup"><label for="ahKode">Kode petugas</label>
+      <input type="text" id="ahKode" maxlength="20" autocomplete="username" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="mis. PT001"></div>
+    <div class="grup"><label for="ahPin">PIN absen</label>
+      <input type="password" id="ahPin" inputmode="numeric" maxlength="6" autocomplete="current-password"></div>
+
+    <div id="ahLokasi"></div>
+
+    <div class="abs-kamera"><video id="ahVideo" autoplay playsinline muted></video></div>
+    <div id="ahKameraPesan"></div>
+    <p class="petunjuk">Foto diambil saat tombol ditekan. Jam dicatat server. Nama Anda tampil sesudah kode dan PIN cocok.</p>
+    <p class="petunjuk">Absen dari HP hanya bisa di toko tempat Anda bertugas. Petugas Semua cabang boleh absen di titik toko mana pun.</p>
+
+    <div id="ahPesan"></div>
+
+    <div class="abs-aksi" id="ahTombol">
+      <button type="button" class="tombol utama" id="ahMasuk">Absen masuk</button>
+      <button type="button" class="tombol" id="ahPulang">Absen keluar</button>
+    </div>
+
+    <!-- PIN awal dari admin wajib diganti saat absen pertama. -->
+    <div id="ahGantiPin" class="absen-hp-pin" hidden>
+      <p class="petunjuk"><strong id="ahPinNama"></strong> Buat PIN absen baru yang hanya Anda yang tahu — 6 angka, jangan angka kembar atau berurutan.</p>
+      <div class="grup"><label for="ahPinBaru">PIN absen baru</label>
+        <input type="password" id="ahPinBaru" inputmode="numeric" maxlength="6" autocomplete="new-password"></div>
+      <div class="grup"><label for="ahPinUlang">Ketik sekali lagi</label>
+        <input type="password" id="ahPinUlang" inputmode="numeric" maxlength="6" autocomplete="new-password"></div>
+      <div id="ahPinPesan"></div>
+      <div class="abs-aksi">
+        <button type="button" class="tombol" id="ahPinBatal">Batal</button>
+        <button type="button" class="tombol utama" id="ahPinKirim">Simpan PIN baru</button>
+      </div>
+    </div>
+
+    <!-- Pulang sebelum shift selesai: siapa penggantinya. -->
+    <div id="ahGanti" class="abs-grid-nama" hidden></div>
+  </div>
+
+  <div id="ahHasil" hidden></div>
+</main>
+
+<script src="js/config.min.js"></script>
+<script src="js/api.min.js"></script>
+<script src="js/absen-hp.js"></script>
+</body>
+</html>
