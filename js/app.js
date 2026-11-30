@@ -1903,7 +1903,7 @@ async function kirimAbsen(pengganti) {
     $('#absIsi').innerHTML = `<div class="abs-hasil ${r.status === 'TERLAMBAT' || r.pulang_awal ? 'kuning' : 'hijau'}">
         <strong>${esc(r.nama)} — ${esc(r.arah)} ${esc(r.jam)}</strong>
         <span>${esc(ket)}${r.sudah ? ' · sudah tercatat sebelumnya' : ''}</span></div>`;
-    $('#modalUmum .aksi-modal').innerHTML = '<button type="button" class="tombol utama" data-tutup="1">OK</button>';
+    $('#modalUmum .aksi-modal').innerHTML = '<button type="button" class="tombol utama" data-tutup="1">' + ikonAksi('setujui') + '<span>OK</span></button>';
   } catch (e) {
     if (giliran !== _absenGiliran) { clearTimeout(lambat); Admin.toast(pesanAbsenGagal(e), 'galat'); return; }
     lepas();
@@ -1933,7 +1933,7 @@ async function bukaAbsen() {
       <div id="absAksi" class="abs-aksi" hidden>
         <button type="button" class="tombol" id="absGanti">← Ganti nama</button>
         <button type="button" class="tombol utama" id="absKirim"></button></div>
-    </div>`, '<button type="button" class="tombol" data-tutup="1">Batal</button>');
+    </div>`, '<button type="button" class="tombol" data-tutup="1">' + ikonAksi('batal') + '<span>Batal</span></button>');
   $('#modalUmum').classList.add('modal-absen');
   const tirai = $('#tiraiUmum');
   /* #absIsi, bukan #absVideo: sesudah berhasil videonya diganti hasil, dan
@@ -3242,8 +3242,8 @@ async function lihatStokCabangLain(sku, paksaSegar = false) {
           </tr>`;
         }).join('')}</tbody>
       </table></div>`,
-      `<button class="tombol" data-tutup="1">Tutup</button>
-       <button class="tombol utama" id="btnCekStokTerkini" data-sku="${esc(sku)}">Cek terkini</button>`);
+      `<button class="tombol" data-tutup="1">${ikonAksi('batal')}<span>Tutup</span></button>
+       <button class="tombol utama" id="btnCekStokTerkini" data-sku="${esc(sku)}">${ikonAksi('segarkan')}<span>Cek terkini</span></button>`);
   };
 
   if (paksaSegar) {
@@ -6248,8 +6248,8 @@ async function bukaDokumenPelanggan(kode) {
   /* Modal sudah ditutup / diganti selama menunggu: jangan menimpa yang lain. */
   if (!$('#dokPelangganIsi')) return;
   Admin.modal(pel.nama, `<div class="dok-pelanggan">${isiDokumenPelanggan(pel, d, false)}</div>`,
-    `<button class="tombol" id="btnCetakPelanggan">${ikonAksi('cetak')}<span>Cetak A4</span></button>` +
-    `<button class="tombol" data-tutup="1">${ikonAksi('batal')}<span>Tutup</span></button>`);
+    `<button class="tombol" data-tutup="1">${ikonAksi('batal')}<span>Tutup</span></button>` +
+    `<button class="tombol" id="btnCetakPelanggan">${ikonAksi('cetak')}<span>Cetak A4</span></button>`);
   $('#btnCetakPelanggan')?.addEventListener('click', () =>
     Struk.cetakDokumen('Pelanggan ' + pel.nama, isiDokumenPelanggan(pel, d, true)));
 }
@@ -7298,8 +7298,8 @@ function bukaDialogCetakLaporan() {
       ${bagianLaporanBoleh().map(b => `<label class="cek"><input type="checkbox" data-cetak-bagian="${b.id}"
         ${CETAK_LAP_PILIH.has(b.id) ? 'checked' : ''}> ${esc(b.judul)}</label>`).join('')}
     </div>`,
-    `<button class="tombol" data-tutup="1">Batal</button>
-     <button class="tombol utama" id="btnCetakLaporanJalan">Cetak</button>`);
+    `<button class="tombol" data-tutup="1">${ikonAksi('batal')}<span>Batal</span></button>
+     <button class="tombol utama" id="btnCetakLaporanJalan">${ikonAksi('cetak')}<span>Cetak</span></button>`);
 }
 
 /**
@@ -7678,8 +7678,8 @@ async function bukaRincianJurnal(uuid, akun) {
       <tbody>${baris}
         <tr class="tebal pisah"><td data-l="">Jumlah</td><td class="kanan" data-l="Debit">${rp(d.total_debit)}</td>
           <td class="kanan" data-l="Kredit">${rp(d.total_kredit)}</td></tr></tbody></table></div>`,
-    (bisaDok ? `<button class="tombol utama" id="btnJurnalDokumen" data-jenis="${esc(d.dokumen.jenis)}" data-uuid="${esc(d.dokumen.uuid)}" data-cabang="${esc(d.dokumen.cabang)}" data-retur="${esc(d.dokumen.retur || '')}" data-tanggal="${esc(d.dokumen.tanggal || '')}">${ikonAksi(jd[2])}<span>${jd[1]}</span></button>` : '') +
-    '<button class="tombol" data-tutup="1">' + ikonAksi('batal') + '<span>Tutup</span></button>');
+    '<button class="tombol" data-tutup="1">' + ikonAksi('batal') + '<span>Tutup</span></button>' +
+    (bisaDok ? `<button class="tombol" id="btnJurnalDokumen" data-jenis="${esc(d.dokumen.jenis)}" data-uuid="${esc(d.dokumen.uuid)}" data-cabang="${esc(d.dokumen.cabang)}" data-retur="${esc(d.dokumen.retur || '')}" data-tanggal="${esc(d.dokumen.tanggal || '')}">${ikonAksi(jd[2])}<span>${jd[1]}</span></button>` : ''));
 }
 
 /** Penampil NOTA back office (bagian 541) — baca-saja; `retur` disorot "retur ini". */
@@ -7711,7 +7711,7 @@ async function bukaRincianNota(cabang, uuid, retur) {
         esc(r.item.map(i => (i.peran === 'RETUR' ? '' : '→ ') + i.nama + ' ×' + i.qty).join(', ')) + '</span>' : ''}</td>
         <td data-l="Jenis">${esc(kodeRapi(r.jenis))}</td><td class="kanan" data-l="Nilai">${rp(r.nilai_retur)}</td></tr>`).join('')}</tbody></table></div>` : '';
   const bolehJurnal = bolehIzin('laporan_keuangan', 'lihat');
-  const tombolJurnal = bolehJurnal ? d.jurnal.map(j => `<button class="tombol${j.sumber === 'POS' ? ' utama' : ''}" data-nota-jurnal="${esc(j.uuid)}">${
+  const tombolJurnal = bolehJurnal ? d.jurnal.map(j => `<button class="tombol" data-nota-jurnal="${esc(j.uuid)}">${
     ikonAksi('jurnal')}<span>${j.sumber === 'VOID' ? 'Buka jurnal void' : 'Buka jurnal'}</span></button>`).join('') : '';
   Admin.dokumen('Nota ' + d.no_nota, `
     <p class="petunjuk" style="margin:0 0 10px">${kepala}</p>${statusVoid}
@@ -7721,7 +7721,7 @@ async function bukaRincianNota(cabang, uuid, retur) {
     <h4 style="margin:14px 0 6px">Pembayaran</h4>
     <div class="gulir-x"><table id="tabelBayarNota"><tbody>${bayar}</tbody></table></div>${returHtml}
     ${d.catatan ? '<p class="petunjuk" style="margin:10px 0 0">Catatan: ' + esc(d.catatan) + '</p>' : ''}`,
-    tombolJurnal + '<button class="tombol" data-tutup="1">' + ikonAksi('batal') + '<span>Tutup</span></button>');
+    '<button class="tombol" data-tutup="1">' + ikonAksi('batal') + '<span>Tutup</span></button>' + tombolJurnal);
 }
 
 /**

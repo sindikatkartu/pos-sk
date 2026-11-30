@@ -510,11 +510,15 @@ const Admin = (() => {
    *  (Bayar, Terima, Koreksi, borang baru) tetap bukaModal. */
   function bukaDokumen(judul, isi, aksi, cetak) {
     /* `cetak` (ADR-0584, pemilik: "semua yang berunsur dokumen beri fitur cetak"):
-       fungsi yang memulangkan HTML kertas A4. Tombol Cetak ditaruh paling kiri
-       bilah aksi; dokumen yang sudah punya tombol cetak sendiri (Transfer,
+       fungsi yang memulangkan HTML kertas A4. Tombol Cetak polos disisipkan TEPAT DI
+       KANAN tombol pertama (Tutup): jalan keluar selalu paling kiri (standar kaki
+       dialog, ADR-0589). Dokumen yang sudah punya tombol cetak sendiri (Transfer,
        Dokumen kas) tidak mengirimnya. */
     const tombolCetak = cetak ? `<button class="tombol" id="btnCetakDokumen">${ikonAlat('cetak')}<span>Cetak</span></button>` : '';
-    bukaModal(judul, isi, tombolCetak + (aksi || ('<button class="tombol" data-tutup="1">' + ikonAlat('batal') + '<span>Tutup</span></button>')));
+    const kaki = aksi || ('<button class="tombol" data-tutup="1">' + ikonAlat('batal') + '<span>Tutup</span></button>');
+    const ujung = kaki.indexOf('</button>') + 9;
+    const kakiDokumen = tombolCetak && ujung > 8 ? kaki.slice(0, ujung) + tombolCetak + kaki.slice(ujung) : tombolCetak + kaki;
+    bukaModal(judul, isi, kakiDokumen);
     $('#modalUmum')._cetak = cetak ? { judul, isi: cetak } : null;
     $('#modalUmum').classList.add('kertas');
     /* Dokumen dibuka sebagai panel geser dari kanan (ADR-0584): daftar asalnya
@@ -635,9 +639,9 @@ const Admin = (() => {
             <div class="pesan galat rapat sembunyi" id="pesanTanya"></div>` : ''}
          <div class="aksi-modal">
            <button class="tombol ${o.tanpaBatal ? 'sembunyi' : ''}" id="btnTanyaBatal"
-                   type="button">${esc(o.batal || 'Batal')}</button>
+                   type="button">${ikonAlat('batal')}<span>${esc(o.batal || 'Batal')}</span></button>
            <button class="tombol ${o.jenis === 'bahaya' ? 'bahaya' : 'utama'}"
-                   id="btnTanyaYa" type="button">${esc(o.ya || 'Ya')}</button>
+                   id="btnTanyaYa" type="button">${ikonAlat(/hapus/i.test(o.ya || '') ? 'hapus' : 'setujui')}<span>${esc(o.ya || 'Ya')}</span></button>
          </div>
        </div>`;
     tirai.classList.add('tampil');
@@ -3616,7 +3620,7 @@ const Admin = (() => {
           skala <strong>100%</strong>, header/footer dimatikan.</p>
       </div>`,
       `<button class="tombol" data-tutup="1">${ikonAlat('batal')}<span>Tutup</span></button>
-       <button class="tombol bahaya" id="btnKosongkanLabel">Kosongkan</button>
+       <button class="tombol bahaya" id="btnKosongkanLabel">${ikonAlat('kosongkan')}<span>Kosongkan</span></button>
        <button class="tombol utama" id="btnCetakLabel">${ikonAlat('cetak')}<span>Cetak</span></button>`);
 
     $('#modalUmum')._label = { ukuran: u };
@@ -5854,7 +5858,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
             <button class="tombol sukses" data-periksa-ok="${esc(d.uuid)}">${ikonAlat('setujui')}<span>Sudah diperiksa</span></button>`
          : ''}
        ${bolehBatal && !bolehPeriksa
-         ? `<button class="tombol bahaya" data-batal-pembelian="${esc(d.uuid)}">Batalkan pembelian</button>`
+         ? `<button class="tombol bahaya" data-batal-pembelian="${esc(d.uuid)}">${ikonAlat('pembatalan')}<span>Batalkan pembelian</span></button>`
          : ''}`, () => kertasPembelian(d, konteksCetak()));
   }
 
@@ -6304,27 +6308,24 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       baru: !r, cabang: cabangPO(), harga: bolehModalPO(),
       kat: new Map((kat || []).map((p) => [String(p.sku), p])), katGagal: !kat,
       baris: (r ? r.item : []).map((i) => ({ sku: i.sku, nama: i.nama, baru: !!i.baru, qty: i.qty, harga: Number(i.harga) || 0 })),
-      stok: null, terjual: null, hargaSup: {}
+      stok: null, terjual: null, hargaSup: {}, jualKurang: true   /* "Hanya yang perlu dipesan" bawaannya menyala (ADR-0588) */
     };
     const opsiSup = urutkanOleh((sup || []).filter((s) => s.aktif !== false || (r && s.kode === r.kode_supplier)), (s) => s.nama)
       .map((s) => `<option value="${esc(s.kode)}"${r && s.kode === r.kode_supplier ? ' selected' : ''}>${esc(s.nama)}</option>`).join('');
     bukaPanel(r ? 'Ubah prapesan' : 'Prapesan baru', `
-      <div class="baris3">
+      <div class="baris2">
         <div class="grup"><label>Supplier</label><select id="poSupplier"><option value="">— pilih supplier —</option>${opsiSup}</select></div>
-        ${bolehPilihCabang() ? `<div class="grup"><label>Diterima di cabang</label><select id="poCabang">
-          ${daftarKodeCabang().map((k) => `<option value="${esc(k)}"${k === (r ? r.cabang_tujuan : APP_STATE.cabang) ? ' selected' : ''}>${esc(k)}</option>`).join('')}
-        </select></div>` : ''}
         <div class="grup"><label>Penjualan periode</label>${Periode.html({ ...PERIODE_PO_ED, nilai: nilai0, nilaiDari: r ? r.dari : '', nilaiSampai: r ? r.sampai : '' })}</div>
       </div>
       <p class="petunjuk" id="poKet">Memuat stok dan penjualan…</p>
       <div class="grup"><label>Tambah produk</label>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
           <input type="text" class="input-cari" id="poCari" placeholder="Cari nama atau SKU…" autocomplete="off" style="flex:1;min-width:200px;max-width:360px">
+          <select id="poKatTambah" class="kendali-tetap" aria-label="Tambah per kategori" disabled><option value="">Per kategori…</option></select>
           <button class="tombol" id="btnPOProdukBaru">${ikonAlat('tambah')}<span>Produk baru</span></button>
-          <button class="tombol" id="btnPODariJual" aria-expanded="false" aria-controls="poDariJual">${ikonAlat('laporan')}<span>Isi dari penjualan</span></button>
         </div>
-        <div id="poHasil"></div>
-        <div id="poDariJual" hidden></div></div>
+        <label style="margin:8px 0 0;display:flex;gap:6px;align-items:center;font-weight:400"><input type="checkbox" id="poJualKurang" checked> Hanya yang perlu dipesan (saran lebih dari 0)</label>
+        <div id="poHasil"></div></div>
       <div class="gulir-x" id="poTabel"></div>
       <div class="grup" style="margin-top:10px"><label>Catatan untuk supplier</label><input type="text" id="poCatatan" value="${esc(r ? r.catatan : '')}" placeholder="Opsional"></div>
       <div class="total-baris" id="poTotal"></div>
@@ -6354,55 +6355,41 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
        saran tampil samar di kotak Qty (placeholder) dan di kolom Saran; yang memesan mengetiknya sendiri. */
     const ket = [];
     ket.push(stok ? 'Stok = saat ini, semua cabang.' : '<span class="bahaya">Stok cabang belum tersedia di perangkat ini — saran tidak tersedia.</span>');
-    if (tj.galat) ket.push(`<span class="bahaya">Penjualan gagal dimuat: ${esc(tj.galat)} — saran tidak tersedia.</span>`);
+    if (tj.galat) ket.push(`<span class="bahaya">Penjualan gagal dimuat: ${esc(tj.galat)} — saran dan pilihan per kategori tidak tersedia.</span>`);
     else ket.push(`Terjual ${esc(tglTampil(tj.dari))}–${esc(tglTampil(tj.sampai))}.` +
       ((tj.gagal || []).length ? ` <span class="bahaya">Sebagian data gagal dibaca — angka terjual TIDAK lengkap: ${esc(tj.gagal.join(' · '))}</span>` : ''));
     ket.push('Saran = terjual − stok, paling kecil 0 — tampil samar di kotak Qty. Qty diketik sendiri.');
     if ($('#poKet')) $('#poKet').innerHTML = ket.join(' ');
     gambarTabelPO();
-    gambarDariJualPO();
   }
 
-  /* ---------- Isi dari penjualan (ADR-0584) ----------
-     Pemilik 28 Nov 2026: menyusun PO dengan membuka Laporan Per produk dan Stok
-     berdampingan ("harus multitask"). Daftar ini menggabungkan keduanya di dalam
-     panel: produk TERJUAL di periode editor + stok saat ini + saran. Sejak ADR-0587
-     dua langkah: PILAH dulu (tab Produk — centang per produk, bisa disaring kategori;
-     tab Kategori — centang satu kategori = semua produk terjualnya), baru masuk DRAFT
-     dengan qty kosong. Sumbernya muatan yang SAMA dengan kolom Terjual/Stok draft
-     (ed.terjual, ed.stok) — tanpa panggilan server baru dan tanpa hitungan kedua. */
-  function gambarDariJualPO() {
-    const w = $('#poDariJual');
+  /* ---------- Tambah per kategori (ADR-0588) ----------
+     Pemilik 29 Nov 2026 atas panel "Isi dari penjualan" (ADR-0584, ADR-0587): "masih
+     berantakan… tab kategori diubah menjadi drop down menu. tidak ada tabel ceklist
+     ceklist. lsng saja draft". Satu dropdown: memilih kategori memasukkan SEMUA produk
+     terjualnya ke draft dengan qty kosong. Yang tidak jadi dipesan dibuang lewat Hapus,
+     atau tidak ikut sejak awal lewat "Hanya yang perlu dipesan" (saran > 0); baris tanpa
+     qty memang tidak tersimpan. Sumbernya muatan yang SAMA dengan kolom Terjual/Stok
+     draft (ed.terjual, ed.stok) — tanpa panggilan server baru dan tanpa hitungan kedua. */
+  function gambarKategoriPO() {
+    const w = $('#poKatTambah');
     if (!w || !poEd) return;
-    const ed = poEd;
-    w.hidden = !ed.jualBuka;
-    $('#btnPODariJual')?.setAttribute('aria-expanded', String(!!ed.jualBuka));
-    if (!ed.jualBuka) return;
-    const tj = ed.terjual;
-    if (!tj) { w.innerHTML = '<p class="petunjuk">Memuat penjualan…</p>'; return; }
-    /* Daftar dari panggilan yang GAGAL tidak digambar: daftar kosong akan terbaca "tidak ada yang laku". */
-    if (tj.galat) { w.innerHTML = `<div class="pesan galat">Penjualan gagal dimuat: ${esc(tj.galat)} — daftar tidak ditampilkan.</div>`; return; }
-    const mode = ed.jualMode === 'kategori' ? 'kategori' : 'produk';
-    const kat = [...new Set(barisJualPO().map((x) => x.kat))].sort((a, b) => a.localeCompare(b, 'id'));
-    if (ed.jualKat && !kat.includes(ed.jualKat)) ed.jualKat = '';
-    w.innerHTML = `
-      <div style="margin:10px 0 0"><span class="seg" role="group" aria-label="Pilah menurut">${[['produk', 'Produk'], ['kategori', 'Kategori']].map(([v, t]) =>
-        `<button type="button" data-po-jual-mode="${v}" class="${v === mode ? 'aktif' : ''}" aria-pressed="${v === mode}">${t}</button>`).join('')}</span></div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0 6px">
-        <input type="text" class="input-cari" id="poJualCari" placeholder="${mode === 'kategori' ? 'Cari kategori…' : 'Cari produk terjual…'}" autocomplete="off" value="${esc(ed.jualCari || '')}" style="flex:1;min-width:180px;max-width:320px">
-        ${mode === 'produk' ? `<select id="poJualKat" class="kendali-tetap" aria-label="Kategori"><option value="">Semua kategori</option>${kat.map((k) =>
-          `<option value="${esc(k)}"${k === ed.jualKat ? ' selected' : ''}>${esc(k)}</option>`).join('')}</select>` : ''}
-        <label style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" id="poJualKurang"${ed.jualKurang ? ' checked' : ''}> Hanya yang perlu dipesan</label>
-      </div>
-      <p class="petunjuk" id="poJualKet"></p>
-      <div class="gulir-x" id="poJualDaftar" style="max-height:50vh;overflow:auto"></div>
-      <div style="display:flex;justify-content:flex-end;margin-top:8px">
-        <button class="tombol utama" id="btnPOJualTambah" disabled>${ikonAlat('tambah')}<span>Masukkan ke draft</span></button>
-      </div>`;
-    isiDaftarJualPO();
+    const ed = poEd, tj = ed.terjual;
+    /* Saran butuh stok: tanpa stok saringannya tidak bisa menilai, jadi dimatikan — bukan menolak semua. */
+    const c = $('#poJualKurang');
+    if (c) { c.disabled = !ed.stok; c.checked = !!ed.jualKurang && !!ed.stok; }
+    /* Pilihan dari panggilan yang GAGAL tidak digambar: daftar kosong akan terbaca "tidak ada yang laku". */
+    const siap = !!tj && !tj.galat;
+    const kat = siap ? [...new Set(barisJualPO().map((x) => x.kat))].sort((a, b) => a.localeCompare(b, 'id')) : [];
+    w.disabled = !kat.length;
+    w.innerHTML = `<option value="">${tj && tj.galat ? 'Gagal dimuat' : !tj || kat.length ? 'Per kategori…' : 'Tidak ada penjualan'}</option>` +
+      kat.map((k) => {
+        const n = skuKategoriPO(k).length, sisa = n || skuKategoriPO(k, true).length;
+        return `<option value="${esc(k)}"${n ? '' : ' disabled'}>${esc(k)}${n ? ' (' + n + ')' : sisa ? ' — stok cukup' : ' — sudah di draft'}</option>`;
+      }).join('');
   }
 
-  /** Baris daftar terjual: terjual & stok dijumlah atas cabang tujuan editor, saran = terjual − stok. */
+  /** Baris produk terjual: terjual & stok dijumlah atas cabang editor, saran = terjual − stok. */
   function barisJualPO() {
     const ed = poEd, tj = ed.terjual, cab = ed.cabang;
     return Object.keys(tj.per || {}).map((sku) => {
@@ -6415,101 +6402,31 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     }).filter((x) => x.terjual > 0);
   }
 
-  /** SKU satu kategori yang BISA dipilih: lolos "Hanya yang perlu dipesan" dan belum ada di draft.
-      `semua` = tanpa saringan itu — dipakai saat MELEPAS centang, supaya produk yang sedang
-      tersembunyi tidak tertinggal terpilih (temuan peninjau, ADR-0587). */
+  /** SKU satu kategori yang AKAN masuk draft: belum ada di draft dan lolos "Hanya yang perlu
+      dipesan" (saran > 0), paling perlu dipesan di atas. `semua` = tanpa saringan itu — dipakai
+      untuk membedakan "stok cukup" dari "sudah di draft" di dropdown. */
   function skuKategoriPO(k, semua) {
     const ed = poEd, ada = new Set(ed.baris.map((b) => b.sku).filter(Boolean));
-    return barisJualPO().filter((x) => x.kat === k && (semua || !ed.jualKurang || (x.saran || 0) > 0))
-      .filter((x) => !ada.has(x.sku)).map((x) => x.sku);
+    const saring = !semua && ed.jualKurang && !!ed.stok;
+    return barisJualPO().filter((x) => x.kat === k && !ada.has(x.sku) && (!saring || (x.saran || 0) > 0))
+      .sort((a, b) => (b.saran || 0) - (a.saran || 0) || b.terjual - a.terjual || a.nama.localeCompare(b.nama, 'id'))
+      .map((x) => x.sku);
   }
 
-  function isiDaftarJualPO() {
-    const w = $('#poJualDaftar');
-    if (!w || !poEd || !poEd.terjual || poEd.terjual.galat) return;
-    const ed = poEd, cab = ed.cabang, tj = ed.terjual;
-    ed.jualPilih = ed.jualPilih || new Set();
-    const mode = ed.jualMode === 'kategori' ? 'kategori' : 'produk';
-    const ada = new Set(ed.baris.map((b) => b.sku).filter(Boolean));
-    const q = String(ed.jualCari || '').toLowerCase().trim();
-    const semua = barisJualPO();
-    const perlu = semua.filter((x) => !ed.jualKurang || (x.saran || 0) > 0);
-    const ket = [`${semua.length} produk terjual ${esc(tglTampil(tj.dari))}–${esc(tglTampil(tj.sampai))}`,
-      ed.stok ? 'stok saat ini' : '<span class="bahaya">stok cabang belum tersedia di perangkat ini — saran tidak tersedia</span>',
-      'cabang ' + esc(cab.join(', '))];
-    if ((tj.gagal || []).length) ket.push(`<span class="bahaya">sebagian data gagal dibaca — angka terjual TIDAK lengkap: ${esc(tj.gagal.join(' · '))}</span>`);
-    const kosong = `<p class="petunjuk">${semua.length ? 'Tidak ada yang cocok dengan saringan.' : 'Tidak ada penjualan di periode ini.'}</p>`;
-    if (mode === 'kategori') {
-      /* PILAH PER KATEGORI (ADR-0587): satu kategori biasanya satu supplier — mencentangnya
-         memilih semua produk terjualnya. Pilihan tetap disimpan per SKU (ed.jualPilih). */
-      const grup = new Map();
-      perlu.forEach((x) => { if (!grup.has(x.kat)) grup.set(x.kat, []); grup.get(x.kat).push(x); });
-      const baris = [...grup.entries()].map(([k, isi]) => {
-        const bisa = isi.filter((x) => !ada.has(x.sku)), pilih = bisa.filter((x) => ed.jualPilih.has(x.sku)).length;
-        return { k, n: isi.length, bisa: bisa.length, pilih, terjual: isi.reduce((a, x) => a + x.terjual, 0),
-          saran: ed.stok ? isi.reduce((a, x) => a + (x.saran || 0), 0) : null };
-      }).filter((g) => !q || g.k.toLowerCase().includes(q))
-        .sort((a, b) => (b.saran || 0) - (a.saran || 0) || b.terjual - a.terjual || a.k.localeCompare(b.k, 'id'));
-      if ($('#poJualKet')) $('#poJualKet').innerHTML = ket.join(' · ') + '. Langkah 1: centang kategorinya — semua produk terjual di kategori itu ikut — lalu Masukkan ke draft. Qty diisi di draft.';
-      const bisaSemua = baris.filter((g) => g.bisa);
-      w.innerHTML = baris.length ? `<table class="tabel-po">
-        <thead><tr><th><input type="checkbox" id="poJualSemua" aria-label="Centang semua kategori yang tampil"${bisaSemua.length && bisaSemua.every((g) => g.pilih === g.bisa) ? ' checked' : ''}${bisaSemua.length ? '' : ' disabled'}></th>
-          <th>Kategori</th><th class="angka">Produk</th><th class="angka">Terjual</th><th class="angka">Saran</th></tr></thead>
-        <tbody>${baris.map((g) => {
-          const catat = !g.bisa ? 'semua sudah di draft' : [g.n - g.bisa ? (g.n - g.bisa) + ' sudah di draft' : '', g.pilih && g.pilih < g.bisa ? g.pilih + ' dari ' + g.bisa + ' dipilih' : ''].filter(Boolean).join(' · ');
-          return `<tr${g.bisa ? '' : ' class="redup"'}>
-            <td><input type="checkbox" data-po-jual-kat="${esc(g.k)}" aria-label="Pilih kategori ${esc(g.k)}"${!g.bisa || g.pilih === g.bisa ? ' checked' : ''}${g.bisa ? '' : ' disabled'}></td>
-            <td data-l="Kategori">${esc(g.k)}${catat ? `<div class="meta-kecil">${esc(catat)}</div>` : ''}</td>
-            <td class="angka" data-l="Produk"><span class="jml">${g.n}</span></td>
-            <td class="angka" data-l="Terjual"><span class="jml">${g.terjual}</span></td>
-            <td class="angka" data-l="Saran"><strong>${g.saran === null ? '—' : g.saran}</strong></td></tr>`;
-        }).join('')}</tbody></table>` : kosong;
-    } else {
-      const cocok = perlu.filter((x) => (!ed.jualKat || x.kat === ed.jualKat) &&
-        (!q || (x.nama + ' ' + x.sku + ' ' + x.kategori).toLowerCase().includes(q)))
-        .sort((a, b) => (b.saran || 0) - (a.saran || 0) || b.terjual - a.terjual || a.nama.localeCompare(b.nama, 'id'));
-      const BATAS = 300, tampil = cocok.slice(0, BATAS);
-      if (cocok.length > BATAS) ket.push(`${BATAS} teratas dari ${cocok.length} — persempit lewat cari atau kategori`);
-      if ($('#poJualKet')) $('#poJualKet').innerHTML = ket.join(' · ') + '. Langkah 1: centang produknya, lalu Masukkan ke draft. Qty diisi di draft.';
-      const bisa = tampil.filter((x) => !ada.has(x.sku));
-      /* Rincian per cabang di bawah angkanya, sama dengan tabel draft (gambarTabelPO). */
-      const perCab = (peta) => cab.length > 1 ? `<div class="meta-kecil" style="white-space:nowrap">${cab.map((c) => esc(c) + ' ' + (Number((peta || {})[c]) || 0)).join('<br>')}</div>` : '';
-      w.innerHTML = tampil.length ? `<table class="tabel-po">
-        <thead><tr><th><input type="checkbox" id="poJualSemua" aria-label="Centang semua yang tampil"${bisa.length && bisa.every((x) => ed.jualPilih.has(x.sku)) ? ' checked' : ''}${bisa.length ? '' : ' disabled'}></th>
-          <th>Produk</th><th class="angka">Terjual</th><th class="angka">Stok</th><th class="angka">Saran</th></tr></thead>
-        <tbody>${tampil.map((x) => {
-          const diDraft = ada.has(x.sku);
-          return `<tr${diDraft ? ' class="redup"' : ''}>
-            <td><input type="checkbox" data-po-jual="${esc(x.sku)}" aria-label="Pilih ${esc(x.nama)}"${diDraft || ed.jualPilih.has(x.sku) ? ' checked' : ''}${diDraft ? ' disabled' : ''}></td>
-            <td data-l="Produk">${esc(x.nama)}<div class="meta-kecil">${esc(x.sku)}${x.kategori ? ' · ' + esc(x.kategori) : ''}${diDraft ? ' · sudah di draft' : ''}</div></td>
-            <td class="angka" data-l="Terjual"><span class="jml">${x.terjual}</span>${perCab((tj.per || {})[x.sku])}</td>
-            <td class="angka" data-l="Stok"><span class="jml">${x.stok === null ? '—' : x.stok}</span>${x.stok === null ? '' : perCab((ed.stok || {})[x.sku])}</td>
-            <td class="angka" data-l="Saran"><strong>${x.saran === null ? '—' : x.saran}</strong></td></tr>`;
-        }).join('')}</tbody></table>` : kosong;
-    }
-    const n = [...ed.jualPilih].filter((s) => !ada.has(s)).length;
-    const t = $('#btnPOJualTambah');
-    if (t) { t.disabled = !n; t.querySelector('span').textContent = n ? `Masukkan ke draft (${n})` : 'Masukkan ke draft'; }
-  }
-
-  /** Langkah 2: yang dipilah masuk draft dengan QTY KOSONG — saran hanya bayangan di kotaknya (ADR-0587). */
-  function tambahDariJualPO() {
+  /** Kategori dipilih → produknya masuk draft dengan QTY KOSONG; saran hanya bayangan di kotaknya (ADR-0587). */
+  function tambahKategoriPO(k) {
     const ed = poEd;
-    if (!ed || !ed.jualPilih || !ed.terjual) return;
-    const info = ed.terjual.info || {};
-    const ada = new Set(ed.baris.map((b) => b.sku).filter(Boolean));
-    const awal = ed.baris.length;
-    let n = 0;
-    [...ed.jualPilih].forEach((sku) => {
-      if (ada.has(sku)) return;
-      const p = ed.kat.get(sku) || {};
-      const b = { sku, nama: String(p.nama || (info[sku] || {}).nama || sku), baru: false, qty: '', harga: 0 };
+    if (!ed || !k || !ed.terjual || ed.terjual.galat) return;
+    const info = ed.terjual.info || {}, awal = ed.baris.length;
+    const sku = skuKategoriPO(k);
+    sku.forEach((s) => {
+      const p = ed.kat.get(s) || {};
+      const b = { sku: s, nama: String(p.nama || (info[s] || {}).nama || s), baru: false, qty: '', harga: 0 };
       b.harga = hargaAwalPO(b);
-      ed.baris.push(b); ada.add(sku); n++;
+      ed.baris.push(b);
     });
-    ed.jualPilih.clear();
     gambarTabelPO();
-    if (n) { toast(n + ' produk masuk draft — isi qty-nya di tabel.', 'info'); $(`[data-po-qty="${awal}"]`)?.focus(); }
+    if (sku.length) { toast(sku.length + ' produk ' + k + ' masuk draft — isi qty-nya di tabel.', 'info'); $(`[data-po-qty="${awal}"]`)?.focus(); }
   }
 
   async function isiDariSupplierPO() {
@@ -6551,7 +6468,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     const sel = (peta, kosong) => kosong ? '<span class="redup">—</span>'
       : `<strong>${jumlahPO(peta, cab)}</strong>` + (cab.length > 1 ? `<div class="meta-kecil" style="white-space:nowrap">${cab.map((c) => esc(c) + ' ' + (Number((peta || {})[c]) || 0)).join('<br>')}</div>` : '');
     w.innerHTML = ed.baris.length ? `<table class="tabel-po">
-      <thead><tr><th>Produk</th><th class="angka">Stok</th><th class="angka">Terjual</th><th class="angka">Saran</th>
+      <thead><tr><th>Produk</th><th class="angka">Stok</th><th class="angka">Terjual</th>
         <th class="angka">Qty</th>${ed.harga ? '<th class="angka">Harga</th><th class="angka">Nilai</th>' : ''}<th></th></tr></thead>
       <tbody>${ed.baris.map((b, i) => {
         const s = saranPO(b);
@@ -6561,15 +6478,14 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
             : `${esc(b.nama)}<div class="meta-kecil">${esc(b.sku)}</div>`}</td>
           <td class="angka" data-l="Stok">${b.baru ? '—' : sel((ed.stok || {})[b.sku], !ed.stok)}</td>
           <td class="angka" data-l="Terjual">${b.baru ? '—' : sel(((ed.terjual || {}).per || {})[b.sku], !(ed.terjual && ed.terjual.per))}</td>
-          <td class="angka" data-l="Saran">${s === null ? '—' : s}</td>
-          <td class="angka" data-l="Qty"><input type="number" min="0" data-po-qty="${i}" value="${b.qty === '' || b.qty == null ? '' : esc(b.qty)}" placeholder="${s === null ? '' : s}" aria-label="Qty ${esc(b.nama)}${s === null ? '' : ', saran ' + s}" style="width:80px"></td>
-          ${ed.harga ? `<td class="angka" data-l="Harga"><input type="text" inputmode="numeric" class="uang" data-po-harga="${i}" value="${b.harga ? ribuan(b.harga) : ''}" style="width:110px"></td>
+          <td class="angka" data-l="Qty"><input type="number" min="0" data-po-qty="${i}" value="${b.qty === '' || b.qty == null ? '' : esc(b.qty)}" placeholder="${s === null ? '' : s}" aria-label="Qty ${esc(b.nama)}${s === null ? '' : ', saran ' + s}"></td>
+          ${ed.harga ? `<td class="angka" data-l="Harga"><input type="text" inputmode="numeric" class="uang" data-po-harga="${i}" value="${b.harga ? ribuan(b.harga) : ''}"></td>
           <td class="angka" data-l="Nilai" data-po-nilai="${i}">${rp((Number(b.qty) || 0) * (Number(b.harga) || 0))}</td>` : ''}
           <td>${tombolBaris('bahaya', 'Hapus', IKON.hapus, `data-po-hapus="${i}"`)}</td></tr>`;
       }).join('')}</tbody></table>`
-      : '<p class="petunjuk">Belum ada barang. Pilih supplier untuk mengisi produk langganannya, atau tambahkan lewat cari / Produk baru.</p>';
+      : '<p class="petunjuk">Belum ada barang. Pilih supplier untuk mengisi produk langganannya, atau tambahkan lewat cari, per kategori, atau Produk baru.</p>';
     hitungTotalPO();
-    isiDaftarJualPO();   /* tanda "sudah di draft" ikut baris yang ditambah/dihapus */
+    gambarKategoriPO();   /* jumlah per kategori & tanda "sudah di draft" ikut baris yang ditambah/dihapus */
   }
 
   function hitungTotalPO() {
@@ -6622,7 +6538,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     tombol.forEach((b) => { if (b) b.disabled = true; });
     try {
       await API.simpanRencanaBeli({
-        uuid: poEd.uuid, kode_supplier: kode, cabang_tujuan: $('#poCabang')?.value || APP_STATE.cabang,
+        uuid: poEd.uuid, kode_supplier: kode, cabang_tujuan: APP_STATE.cabang,   /* petunjuk saja: server menetapkannya dari setelan cabang_terima_po (ADR-0588) */
         dari: r.dari || '', sampai: r.sampai || '', catatan: $('#poCatatan')?.value || '',
         item: isi.map((b) => ({ sku: b.baru ? '' : b.sku, nama: String(b.nama || '').trim(), qty: Number(b.qty), harga: Number(b.harga) || 0, baru: !!b.baru }))
       });
@@ -6754,9 +6670,6 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     if (!poEd) return;
     if (t.closest('#btnPOProdukBaru')) { poEd.baris.push({ sku: '', nama: '', baru: true, qty: 1, harga: 0 }); gambarTabelPO(); return void $(`[data-po-nama="${poEd.baris.length - 1}"]`)?.focus(); }
     if ((u = a('data-po-tambah'))) return void tambahProdukPO(u);
-    if (t.closest('#btnPODariJual')) { poEd.jualBuka = !poEd.jualBuka; return void gambarDariJualPO(); }
-    if ((u = a('data-po-jual-mode'))) { poEd.jualMode = u; poEd.jualCari = ''; return void gambarDariJualPO(); }
-    if (t.closest('#btnPOJualTambah')) return void tambahDariJualPO();
     if ((u = a('data-po-hapus')) !== null && u !== undefined) { poEd.baris.splice(Number(u), 1); return void gambarTabelPO(); }
     if (t.closest('#btnPOSimpan')) return void simpanPO(false);
     if (t.closest('#btnPOPesan')) return void simpanPO(true);
@@ -6765,7 +6678,6 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     const t = e.target;
     if (!poEd || !t.dataset) return;
     if (t.id === 'poCari') return cariProdukPO(t.value);
-    if (t.id === 'poJualCari') { poEd.jualCari = t.value; return isiDaftarJualPO(); }
     if (t.dataset.poQty !== undefined) {
       const b = poEd.baris[Number(t.dataset.poQty)]; if (!b) return;
       b.qty = t.value === '' ? '' : Number(t.value);
@@ -6783,30 +6695,11 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
   });
   document.addEventListener('change', (e) => {
     if (e.target.id === 'poSupplier' && poEd) isiDariSupplierPO();
-    if (e.target.id === 'poCabang' && poEd) gambarTabelPO();
-    /* Isi dari penjualan (ADR-0584): pilihan disimpan per SKU, jadi tetap tercentang walau saringan berganti. */
     if (!poEd) return;
     const t = e.target;
-    if (t.id === 'poJualKurang') { poEd.jualKurang = t.checked; return isiDaftarJualPO(); }
-    if (t.id === 'poJualKat') { poEd.jualKat = t.value; return isiDaftarJualPO(); }
-    if (t.dataset && t.dataset.poJualKat !== undefined) {
-      poEd.jualPilih = poEd.jualPilih || new Set();
-      skuKategoriPO(t.dataset.poJualKat, !t.checked).forEach((sku) => { if (t.checked) poEd.jualPilih.add(sku); else poEd.jualPilih.delete(sku); });
-      return isiDaftarJualPO();
-    }
-    if (t.dataset && t.dataset.poJual !== undefined) {
-      poEd.jualPilih = poEd.jualPilih || new Set();
-      if (t.checked) poEd.jualPilih.add(t.dataset.poJual); else poEd.jualPilih.delete(t.dataset.poJual);
-      return isiDaftarJualPO();
-    }
-    if (t.id === 'poJualSemua') {
-      poEd.jualPilih = poEd.jualPilih || new Set();
-      $('#poJualDaftar').querySelectorAll('input[data-po-jual]:not(:disabled), input[data-po-jual-kat]:not(:disabled)').forEach((c) => {
-        const sku = c.dataset.poJualKat !== undefined ? skuKategoriPO(c.dataset.poJualKat, !t.checked) : [c.dataset.poJual];
-        sku.forEach((k) => { if (t.checked) poEd.jualPilih.add(k); else poEd.jualPilih.delete(k); });
-      });
-      return isiDaftarJualPO();
-    }
+    if (t.id === 'poJualKurang') { poEd.jualKurang = t.checked; return gambarKategoriPO(); }
+    /* Tambah per kategori (ADR-0588): pilihan langsung jadi baris draft; dropdown kembali ke judulnya. */
+    if (t.id === 'poKatTambah') { const k = t.value; t.value = ''; return tambahKategoriPO(k); }
   });
 
   /** PO yang sudah dipesan/diterima/dibatalkan: dibaca saja, aksinya di bawah. */
@@ -7120,7 +7013,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
         </select></div>
         ${!bolehIzin('petugas', 'ubah') ? '' : `<div class="grup"><label>Foto</label><div class="pt-foto">${avatarPetugas(p?.kode || '', 'besar')}
           <button type="button" class="tombol" id="ptFotoPilih">${ikonAlat('tambah')}<span>Pilih</span></button>
-          <button type="button" class="tombol" id="ptFotoHapus">${ikonAlat('hapus')}<span>Hapus</span></button>
+          <button type="button" class="tombol bahaya" id="ptFotoHapus">${ikonAlat('hapus')}<span>Hapus</span></button>
           <input type="file" id="ptFoto" accept="image/*" hidden aria-label="Foto petugas"></div></div>`}
       </div>
       <label>Kemampuan</label>
@@ -7588,7 +7481,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
         ${opsi.map(([v, t]) => `<option value="${v}">${esc(t)}</option>`).join('')}</select></div>
       <div class="kendali-tetap"><label>Nominal</label>
         <input type="text" inputmode="numeric" class="uang" data-bagian-jumlah value="${ribuan(jumlah || 0)}"></div>
-      ${bolehHapus ? `<div class="aksi"><button type="button" class="tombol kecil" data-hapus-bagian title="Hapus baris ini">${ikonAlat('batal')}<span>Hapus</span></button></div>` : ''}
+      ${bolehHapus ? `<div class="aksi"><button type="button" class="tombol kecil bahaya" data-hapus-bagian title="Hapus baris ini">${ikonAlat('hapus')}<span>Hapus</span></button></div>` : ''}
     </div>`;
   const htmlBagianBayar = (id, opsi, jumlah) => `
     <div class="bagian-bayar" id="${id}" data-opsi='${esc(JSON.stringify(opsi))}'>${barisBagianBayar(opsi, jumlah, false)}</div>
@@ -8055,7 +7948,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
              <p class="petunjuk">PIN dipakai kasir untuk masuk cepat. Password dipakai peran manajerial. Pengguna baru wajib mengganti PIN saat pertama masuk.</p>`}
       <div id="pesanUser"></div>`,
       `<button class="tombol" data-tutup="1">${ikonAlat('batal')}<span>Batal</span></button>
-       <button class="tombol utama" id="btnSimpanUser" ${u ? `data-id="${esc(u.id_user)}"` : ''}>Simpan</button>`);
+       <button class="tombol utama" id="btnSimpanUser" ${u ? `data-id="${esc(u.id_user)}"` : ''}>${ikonAlat('simpan')}<span>Simpan</span></button>`);
   }
 
   /** Editor matriks hak akses — inti dari "menu muncul sesuai peran". */
@@ -8852,8 +8745,8 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
          kalau isinya benar.</p>`;
 
     bukaModal('Periksa dulu — belum disimpan', isi,
-      '<button class="tombol utama" data-simpanacc="1">Simpan</button>' +
-      '<button class="tombol" data-tutup="1">Batal</button>');
+      '<button class="tombol" data-tutup="1">' + ikonAlat('batal') + '<span>Batal</span></button>' +
+      '<button class="tombol utama" data-simpanacc="1">' + ikonAlat('simpan') + '<span>Simpan</span></button>');
   }
 
   /**
@@ -10584,6 +10477,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     mdr_qris: 'Potongan QRIS', auto_jurnal: 'Posting jurnal otomatis',
     klaim_petugas_wajib: 'Wajib klaim petugas',
     toko_grosir: 'Toko grosir',
+    cabang_terima_po: 'Cabang penerima prapesan',
     bank_aktif: 'Rekening bank aktif',
     teks_berjalan: 'Pesan', teks_berjalan_warna: 'Warna',
     teks_berjalan_tebal: 'Huruf tebal',
@@ -10605,6 +10499,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     mdr_qris: 'Dicatat sebagai beban di jurnal.',
     tema: 'Berlaku untuk SEMUA perangkat, bukan perangkat ini saja.',
     toko_grosir: 'Kasir di toko yang dicentang hanya menampilkan pelanggan grosir dan boleh menerima transfer; toko lain hanya pelanggan eceran, tunai & QRIS. Tidak ada yang dicentang = tidak dipisah.',
+    cabang_terima_po: 'Prapesan baru selalu dicatat diterima di cabang ini. Isi dengan kode cabang, mis. SK01. Kosong = ikut cabang yang sedang aktif.',
     bank_aktif: 'Hanya rekening yang dicentang yang ditawarkan di kasir grosir, topup, pembayaran, dan transfer bank. Minimal satu.',
     teks_berjalan: 'Tampil berurutan di bilah atas layar Kasir semua toko, di tablet & PC (tidak di HP), dipisah tanda •. Warna titik = level pesannya. Semua kosong = tidak tampil.',
     absen_jam_masuk_pagi: 'Shift dihitung dari jam masuk yang terdekat.',
@@ -10751,7 +10646,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       kunci: ['wa_draft_kepala', 'wa_draft_kaki'] },
     { judul: 'Penjualan & stok', ikon: 'stok',
       ket: 'Aturan yang dipakai kasir saat melayani.',
-      kunci: ['izinkan_stok_minus', 'klaim_petugas_wajib', 'mdr_qris', 'toko_grosir', 'bank_aktif'] },
+      kunci: ['izinkan_stok_minus', 'klaim_petugas_wajib', 'mdr_qris', 'cabang_terima_po', 'toko_grosir', 'bank_aktif'] },
     { judul: 'Tampilan', ikon: 'tampilan',
       ket: 'Berlaku untuk semua perangkat yang masuk.',
       kunci: ['tema'] },
@@ -11459,7 +11354,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
         { judul: 'Selisih', angka: true, render: i => i.selisih ? `<span class="stok-kritis">${i.selisih}</span>` : '—' }
       ], t.item, { dataAttr: (i) => atributKartuStok(i.sku, APP_STATE.flag?.akses_lintas_cabang ? t.cabang_asal : APP_STATE.cabang) })}`,
       `<button class="tombol" data-tutup="1">${ikonAlat('batal')}<span>Tutup</span></button>
-       ${luar ? '' : `<button class="tombol utama" data-cetak-transfer="${esc(uuid)}">Cetak</button>`}`);
+       ${luar ? '' : `<button class="tombol" data-cetak-transfer="${esc(uuid)}">${ikonAlat('cetak')}<span>Cetak</span></button>`}`);
   }
 
   /**
@@ -12398,9 +12293,9 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
 
          Letaknya paling kiri, bukan setelah tombol merah: jalan keluar harus
          berada di tempat mata mencarinya, dan yang menghancurkan tidak boleh. */
-      `<button class="tombol" id="btnTutupHitung">Tutup</button>
-       <button class="tombol bahaya" data-batal-opname="${esc(d.uuid)}">Batalkan stok opname</button>
-       <button class="tombol" id="btnSimpanHitungan" data-uuid="${esc(d.uuid)}">Simpan sementara</button>
+      `<button class="tombol" id="btnTutupHitung">${ikonAlat('batal')}<span>Tutup</span></button>
+       <button class="tombol bahaya" data-batal-opname="${esc(d.uuid)}">${ikonAlat('pembatalan')}<span>Batalkan stok opname</span></button>
+       <button class="tombol" id="btnSimpanHitungan" data-uuid="${esc(d.uuid)}">${ikonAlat('simpan')}<span>Simpan sementara</span></button>
        <button class="tombol utama" id="btnSelesaiHitung" data-uuid="${esc(d.uuid)}">${ikonAlat('setujui')}<span>Selesai menghitung</span></button>`);
     siapkanPindai();
   }
@@ -12597,11 +12492,10 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       <div id="pesanReview"></div>`,
       d.status === 'POSTED' || d.status === 'DIBATALKAN'
         ? ('<button class="tombol" data-tutup="1">' + ikonAlat('batal') + '<span>Tutup</span></button>')
-        : `<button class="tombol" data-tutup="1">Nanti dulu</button>
+        : `<button class="tombol" data-tutup="1">${ikonAlat('batal')}<span>Nanti dulu</span></button>
            ${bolehIzin('opname', 'hapus')
-             ? `<button class="tombol bahaya" data-batal-opname="${esc(d.uuid)}">Batalkan stok opname</button>` : ''}
-           ${d.boleh_posting ? `<button class="tombol sukses" id="btnPostingOpname" data-uuid="${esc(d.uuid)}">
-             Posting &amp; sesuaikan stok</button>` : ''}`, () => kertasOpname(d, konteksCetak()));
+             ? `<button class="tombol bahaya" data-batal-opname="${esc(d.uuid)}">${ikonAlat('pembatalan')}<span>Batalkan stok opname</span></button>` : ''}
+           ${d.boleh_posting ? `<button class="tombol sukses" id="btnPostingOpname" data-uuid="${esc(d.uuid)}">${ikonAlat('setujui')}<span>Posting &amp; sesuaikan stok</span></button>` : ''}`, () => kertasOpname(d, konteksCetak()));
     /* Batalkan di layar REVIEW (bagian 386, titipan sesi data bagian 383):
        server sudah membolehkan membatalkan opname yang belum diposting, tapi
        tombolnya dulu hanya ada di layar menghitung (DRAFT). Cabang dengan
@@ -12965,7 +12859,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
           ${d.tambahan_bayar ? `<tr class="tebal"><td>PELANGGAN MENAMBAH BAYAR</td>
             <td class="angka" style="font-size:var(--fs-21);color:var(--sukses)">${rp(d.tambahan_bayar)}</td></tr>` : ''}
         </table>`,
-        '<button class="tombol utama" data-tutup="1" id="btnSelesaiRetur">Selesai</button>');
+        '<button class="tombol utama" data-tutup="1" id="btnSelesaiRetur">' + ikonAlat('setujui') + '<span>Selesai</span></button>');
     } catch (e) {
       $('#pesanRetur').innerHTML = `<div class="pesan galat">${esc(e.message)}</div>`;
       btn.disabled = false;
@@ -13917,7 +13811,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       </div>
       <label>Keterangan<input type="text" id="bonusKet" maxlength="120" autocomplete="off" placeholder="mis. tukar 5.000 poin"></label>`,
       `<button class="tombol" data-tutup="1">${ikonAlat('batal')}<span>Batal</span></button>
-       <button class="tombol utama" id="btnSimpanBonus" data-kode="${esc(kode)}"><span>Catat redeem</span></button>`);
+       <button class="tombol utama" id="btnSimpanBonus" data-kode="${esc(kode)}">${ikonAlat('simpan')}<span>Catat redeem</span></button>`);
   }
 
   async function simpanRedeemBonus(btn) {
@@ -14307,8 +14201,8 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
   function bukaBorangAset(kode) {
     const a = kode ? (asetData.aset || []).filter((x) => x.kode === kode)[0] : null;
     bukaModal(kode ? (a && a.dimuka ? 'Ubah biaya dibayar di muka' : 'Ubah aset') : 'Aset tetap baru', borangAset(a),
-      `<button class="tombol" data-tutup="1">Batal</button>
-       <button class="tombol utama" data-simpan-aset="${esc(kode || '')}">Simpan</button>`);
+      `<button class="tombol" data-tutup="1">${ikonAlat('batal')}<span>Batal</span></button>
+       <button class="tombol utama" data-simpan-aset="${esc(kode || '')}">${ikonAlat('simpan')}<span>Simpan</span></button>`);
     isiBebanAset();
     /* Daftar akunnya diisi SESUDAH modalnya ada di DOM, dan berganti tiap
        jawabannya berganti: akun lawan sebuah pembelian tunai adalah kas,
@@ -14470,8 +14364,8 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     const a = (asetData.aset || []).filter((x) => x.kode === kode)[0];
     if (!a) return;
     bukaModal('Lepas aset', borangLepas(a),
-      `<button class="tombol" data-tutup="1">Batal</button>
-       <button class="tombol utama" data-lepas-simpan="${esc(kode)}">Lanjut</button>`);
+      `<button class="tombol" data-tutup="1">${ikonAlat('batal')}<span>Batal</span></button>
+       <button class="tombol utama" data-lepas-simpan="${esc(kode)}">${ikonAlat('kirim')}<span>Lanjut</span></button>`);
     const coa = await DB.kvGet('coa', []);
     const kas = (coa || []).filter((c) =>
       (c.transaksi === true || String(c.transaksi) === 'true') &&
@@ -14755,7 +14649,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
         <tfoot><tr><th colspan="2">Total</th><th class="kanan">${rp(d.total)}</th><th></th></tr></tfoot>
       </table></div>`,
       `<button class="tombol" data-tutup="1">${ikonAlat('batal')}<span>Tutup</span></button>
-       ${d.no && !luar ? `<button class="tombol utama" data-cetak-dok-kas="${esc(d.id)}">Cetak</button>` : ''}`,
+       ${d.no && !luar ? `<button class="tombol" data-cetak-dok-kas="${esc(d.id)}">${ikonAlat('cetak')}<span>Cetak</span></button>` : ''}`,
       /* Dibuka dari LUAR layar Kas (kartu stok, jurnal): dokumennya tidak ada di daftar
          yang dibaca cetakDokKas — dicetak dari objek yang sudah di tangan (ADR-0584). */
       d.no && luar ? () => dokumenKasA4(d, konteksCetak()) : undefined);
@@ -15771,11 +15665,11 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     const r = ((absenData && absenData.baris) || []).find((x) => x.id === id);
     if (!r) return;
     bukaModal('Foto absen — ' + r.nama, `<p class="petunjuk">Mengambil foto…</p>`,
-      `<button class="tombol" data-tutup="1">Tutup</button>`);
+      `<button class="tombol" data-tutup="1">${ikonAlat('batal')}<span>Tutup</span></button>`);
     let f;
     try { f = await API.fotoAbsensi({ id }); }
     catch (e) { return bukaModal('Foto absen — ' + r.nama, `<div class="pesan galat">${esc(e.message || e)}</div>`,
-      `<button class="tombol" data-tutup="1">Tutup</button>`); }
+      `<button class="tombol" data-tutup="1">${ikonAlat('batal')}<span>Tutup</span></button>`); }
     const satu = (judul, jam, data) => `<figure class="abs-foto">
         ${data ? `<img src="data:image/jpeg;base64,${esc(data)}" alt="${esc(judul + ' ' + r.nama)}" width="120" height="120">`
                : '<div class="abs-foto-kosong">belum ada</div>'}
@@ -15783,7 +15677,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     bukaModal('Foto absen — ' + r.nama, `
       <p class="petunjuk">${esc(tglTampil(r.tanggal))} · ${esc(r.cabang)}</p>
       <div class="abs-foto-baris">${satu('Masuk', r.masuk, f.foto_masuk)}${satu('Pulang', r.pulang, f.foto_pulang)}</div>`,
-      `<button class="tombol" data-tutup="1">Tutup</button>`);
+      `<button class="tombol" data-tutup="1">${ikonAlat('batal')}<span>Tutup</span></button>`);
   }
 
   /* ---- izin/sakit, koreksi, batal (bagian 521) ---- */
@@ -15817,8 +15711,8 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     ${String(APP_STATE.user?.peran || '') !== 'OWNER' ? `<p class="petunjuk">Catatan ini diajukan ke Owner dulu. Selama menunggu, petugasnya
        <strong>masih bisa absen di tablet</strong> — kalau ia absen, pengajuan ini ditolak. Tanggalnya harus masih dalam
        batas saat disahkan, bukan hanya saat diajukan.</p>` : ''}`,
-    `<button class="tombol" data-tutup="1">Batal</button>
-     <button class="tombol utama" id="btnSimpanIzinAbsen">Simpan</button>`);
+    `<button class="tombol" data-tutup="1">${ikonAlat('batal')}<span>Batal</span></button>
+     <button class="tombol utama" id="btnSimpanIzinAbsen">${ikonAlat('simpan')}<span>Simpan</span></button>`);
   }
 
   async function simpanIzinAbsen() {
@@ -15858,8 +15752,8 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     </div>
     <p class="petunjuk">Foto asli tetap tersimpan. Baris ini akan bertanda <strong>dikoreksi</strong>, dan hutang jam
        dihitung ulang dari jam yang baru.</p>`,
-    `<button class="tombol" data-tutup="1">Batal</button>
-     <button class="tombol utama" id="btnSimpanKoreksiAbsen" data-id="${esc(id)}">Simpan</button>`);
+    `<button class="tombol" data-tutup="1">${ikonAlat('batal')}<span>Batal</span></button>
+     <button class="tombol utama" id="btnSimpanKoreksiAbsen" data-id="${esc(id)}">${ikonAlat('simpan')}<span>Simpan</span></button>`);
   }
 
   async function simpanKoreksiAbsen(id) {
@@ -15888,8 +15782,8 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     </div>
     <p class="petunjuk">Catatan ini <strong>tidak dihapus</strong>: tetap tampil bertanda dibatalkan, tetapi tidak
        dihitung hadir. Owner bisa menghapusnya sesudah dibatalkan. Petugasnya bisa absen ulang untuk tanggal itu di tablet toko.</p>`,
-    `<button class="tombol" data-tutup="1">Tutup</button>
-     <button class="tombol bahaya" id="btnSimpanBatalAbsen" data-id="${esc(id)}">Ya, batalkan</button>`);
+    `<button class="tombol" data-tutup="1">${ikonAlat('batal')}<span>Tutup</span></button>
+     <button class="tombol bahaya" id="btnSimpanBatalAbsen" data-id="${esc(id)}">${ikonAlat('pembatalan')}<span>Ya, batalkan</span></button>`);
   }
 
   /** Hapus permanen catatan yang sudah dibatalkan — Owner (bagian 553). */
@@ -16029,8 +15923,8 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
         s.status === 'DIBAYAR' && ['Dibayar', esc(tglTampil(s.tanggal_bayar)) + ' · ' + t(s.akun_kas)],
         s.catatan && ['Catatan', esc(s.catatan)]]),
         /* Cetak slip (ADR-0584): jalur cetakSlip yang sama dengan tombol di daftar — hanya slip DIBAYAR. */
-        (s.status === 'DIBAYAR' ? `<button class="tombol" data-cetak-slip="${esc(s.id_slip)}">${ikonAlat('cetak')}<span>Cetak</span></button>` : '') +
-        '<button class="tombol" data-tutup="1">' + ikonAlat('batal') + '<span>Tutup</span></button>');
+        '<button class="tombol" data-tutup="1">' + ikonAlat('batal') + '<span>Tutup</span></button>' +
+        (s.status === 'DIBAYAR' ? `<button class="tombol" data-cetak-slip="${esc(s.id_slip)}">${ikonAlat('cetak')}<span>Cetak</span></button>` : ''));
     }
     if (jenis === 'absen' || jenis === 'absen_petugas') {
       const hariIni = tanggalLokal(), semua = (absenData && absenData.baris) || [];
@@ -16065,7 +15959,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       <p>${h.menit ? `<strong>${esc(h.nama_dari)}</strong> berhutang <strong>${esc(lamaAbsen(h.menit))}</strong> kepada ${esc(h.nama_ke)}.`
                    : 'Keduanya sudah impas.'}</p>
       ${tabel(kolom, h.rinci, { kosong: 'Tidak ada rincian.' })}`,
-      `<button class="tombol" data-tutup="1">Tutup</button>`);
+      `<button class="tombol" data-tutup="1">${ikonAlat('batal')}<span>Tutup</span></button>`);
   }
 
   /* ==================== GAJI & KASBON (bagian 250) ====================
@@ -16285,8 +16179,8 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       <label>Catatan</label>
       <input type="text" id="gj_catatan" value="${esc(s.catatan || '')}" maxlength="200">
     </div>`,
-    `<button class="tombol" data-tutup="1">Batal</button>
-     <button class="tombol utama" data-simpan-slip="${esc(s.id_slip)}">Simpan</button>`);
+    `<button class="tombol" data-tutup="1">${ikonAlat('batal')}<span>Batal</span></button>
+     <button class="tombol utama" data-simpan-slip="${esc(s.id_slip)}">${ikonAlat('simpan')}<span>Simpan</span></button>`);
     isiSaldoPoinSlip(s);
   }
 
@@ -16354,7 +16248,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       <p class="petunjuk">Dicatat Dr 6-1100 Beban Gaji / Cr akun di atas${s.potongan_kasbon
         ? ', dan potongan kasbonnya Dr 6-1100 / Cr 1-1310' : ''}. Slip yang sudah dibayar tidak bisa diubah lagi.</p>
     </div>`,
-    `<button class="tombol" data-tutup="1">Batal</button>
+    `<button class="tombol" data-tutup="1">${ikonAlat('batal')}<span>Batal</span></button>
      <button class="tombol utama" data-bayar-simpan="${esc(s.id_slip)}">${ikonAlat('bayar')}<span>Bayar</span></button>`);
   }
 
@@ -16485,8 +16379,8 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       <label>Keterangan</label>
       <input type="text" id="kbKet" maxlength="120" placeholder="mis. keperluan keluarga">
     </div>`,
-    `<button class="tombol" data-tutup="1">Batal</button>
-     <button class="tombol utama" id="btnSimpanKasbon" data-uuid="${esc(crypto.randomUUID ? crypto.randomUUID() : Date.now() + '-' + Math.random().toString(36).slice(2))}">Simpan</button>`);
+    `<button class="tombol" data-tutup="1">${ikonAlat('batal')}<span>Batal</span></button>
+     <button class="tombol utama" id="btnSimpanKasbon" data-uuid="${esc(crypto.randomUUID ? crypto.randomUUID() : Date.now() + '-' + Math.random().toString(36).slice(2))}">${ikonAlat('simpan')}<span>Simpan</span></button>`);
     /* Petugas bercabang tetap: server memakai cabangnya sendiri dan mengabaikan
        pilihan ini — jadi tidak ditanyakan (bagian 329). */
     const aturCabangKasbon = () => {
@@ -17167,7 +17061,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
                 <tr><td>Password</td><td><strong>${esc(r.password)}</strong></td></tr>
               </table>
               <p class="petunjuk">Pengguna wajib mengganti PIN saat pertama kali masuk.</p>`,
-              '<button class="tombol utama" data-tutup="1">Sudah dicatat</button>');
+              '<button class="tombol utama" data-tutup="1">' + ikonAlat('setujui') + '<span>Sudah dicatat</span></button>');
             await muat('pengguna');
           } else {
             await sukses('Pengguna tersimpan.', 'pengguna');
@@ -17189,7 +17083,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
             <table>
               <tr><td>PIN baru</td><td><strong style="font-size:var(--fs-21)">${esc(r.pin)}</strong></td></tr>
               <tr><td>Password baru</td><td><strong>${esc(r.password)}</strong></td></tr>
-            </table>`, '<button class="tombol utama" data-tutup="1">Sudah dicatat</button>');
+            </table>`, '<button class="tombol utama" data-tutup="1">' + ikonAlat('setujui') + '<span>Sudah dicatat</span></button>');
         } catch (x) { toast(x.message, 'galat'); }
         return;
       }
@@ -17316,8 +17210,8 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
           </select>
           <p class="petunjuk">Nota yang sudah terlanjur dibuat <strong>tidak berubah</strong> —
              mejanya dibekukan pada notanya saat ia lahir.</p>`,
-          `<button class="tombol" data-tutup="1">Batal</button>
-           <button class="tombol utama" id="btnSimpanMeja">Simpan meja</button>`);
+          `<button class="tombol" data-tutup="1">${ikonAlat('batal')}<span>Batal</span></button>
+           <button class="tombol utama" id="btnSimpanMeja">${ikonAlat('simpan')}<span>Simpan meja</span></button>`);
         $('#btnSimpanMeja').addEventListener('click', async () => {
           const lini = $('#selMejaPerangkat').value;
           tutupModal();
@@ -18131,7 +18025,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
               <tr><td>Selisih ke Selisih Persediaan</td><td class="angka">${rp(r.selisih_nilai)}</td></tr>
               <tr><td>Penyelesaian</td><td class="angka">${r.penyelesaian === 'POTONG_UTANG' ? 'potong utang' : 'uang kembali'}</td></tr>
             </table>`,
-            '<button class="tombol utama" data-tutup="1" id="btnSelesaiReturBeli">Selesai</button>');
+            '<button class="tombol utama" data-tutup="1" id="btnSelesaiReturBeli">' + ikonAlat('setujui') + '<span>Selesai</span></button>');
         } catch (x) {
           $('#pesanReturBeli').innerHTML = `<div class="pesan galat">${esc(x.message)}
             ${x.detail ? `<ul style="margin:8px 0 0 16px">${x.detail.map(g => `<li>${esc(g)}</li>`).join('')}</ul>` : ''}</div>`;

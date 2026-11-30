@@ -4967,3 +4967,49 @@ input[type=time] { height: 36px; }
 .wa-gelembung { margin-top: 4px; padding: 8px 12px; border-radius: var(--radius); background: var(--panel-2);
   border: 1px solid var(--garis); font-size: var(--fs-14); line-height: 1.45; overflow-wrap: anywhere; }
 .wa-gelembung .wa-salah { background: none; color: var(--bahaya); text-decoration: underline wavy; }
+
+/* ==================== TABEL DRAFT PRAPESAN (ADR-0588) ====================
+   Tabel ini dulu tidak punya aturan lebar sama sekali: sel berpadding 14 px di
+   delapan kolom memakan 224 px, nama produk tinggal 96 px di tablet (patah empat
+   baris) dan tombol Hapus terpotong di tepi panel. Pemilik 29 Nov 2026: "layar
+   ubah draft terkesan asal asalan kurang rapih". Nama produk mengambil SISA
+   lebar; kolom angka sesempit isinya. Di HP satu produk = kartu empat baris
+   (nama · Stok | Terjual · Qty | Harga · Nilai + Hapus), bukan delapan. */
+.tabel-po [data-po-qty] { width: 80px; }
+.tabel-po [data-po-harga] { width: 110px; }
+@media (min-width: 621px) {
+  .gulir-x > table.tabel-po { width: 100%; }
+  .gulir-x > table.tabel-po > thead > tr > th,
+  .gulir-x > table.tabel-po > tbody > tr > td { padding-left: 6px; padding-right: 6px; }
+  .gulir-x > table.tabel-po > thead > tr > th:first-child,
+  .gulir-x > table.tabel-po > tbody > tr > td:first-child { width: 100%; padding-left: 14px; }
+  .gulir-x > table.tabel-po > tbody > tr > td:last-child { white-space: nowrap; }
+}
+@media (max-width: 620px) {
+  .gulir-x > table.tabel-po > tbody > tr {
+    display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px 8px; padding: 12px;
+  }
+  .gulir-x > table.tabel-po > tbody > tr > td {
+    position: static; padding: 0; border-bottom: none; text-align: left; min-height: 0;
+  }
+  .gulir-x > table.tabel-po > tbody > tr > td::before { position: static; display: block; width: auto; }
+  .gulir-x > table.tabel-po > tbody > tr > td[data-l="Produk"] { grid-column: 1 / -1; font-weight: 600; }
+  .gulir-x > table.tabel-po > tbody > tr > td[data-l="Produk"]::before { content: none; }
+  .gulir-x > table.tabel-po > tbody > tr > td[data-l="Stok"],
+  .gulir-x > table.tabel-po > tbody > tr > td[data-l="Terjual"],
+  .gulir-x > table.tabel-po > tbody > tr > td[data-l="Qty"],
+  .gulir-x > table.tabel-po > tbody > tr > td[data-l="Harga"] { grid-column: span 3; }
+  .gulir-x > table.tabel-po > tbody > tr > td[data-l="Nilai"] { grid-column: span 4; align-self: center; }
+  .gulir-x > table.tabel-po > tbody > tr > td:last-child { grid-column: span 2; text-align: right; }
+  .tabel-po [data-po-qty], .tabel-po [data-po-harga], .tabel-po [data-po-nama] { width: 100%; }
+}
+
+/* ==================== TOMBOL DIALOG KONFIRMASI DI HP SEMPIT (ADR-0589) ====================
+   Dialog konfirmasi (`tanya`) dipakai ±90 pemanggil dengan label apa saja. Ikonnya memakan
+   ±24 px tiap tombol: di layar 360 px "Tidak sesuai" | "Yakin, lanjut" — yang dulu pas
+   sebaris — patah dua baris (uji-saldo-awal-layar merah saat deploy v1.406.0). Mengecilkan
+   padding hanya memindahkan batasnya ke label berikutnya; menyembunyikan ikonnya
+   mengembalikan lebar yang sudah teruji, untuk SEMUA label. Dari 401 px ikonnya tampil. */
+@media (max-width: 400px) {
+  #modalTanya .aksi-modal .tombol .ikon-svg { display: none; }
+}
