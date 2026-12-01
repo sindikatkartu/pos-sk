@@ -1898,6 +1898,22 @@ html[data-tema="gelap"] .kertas { box-shadow: 0 12px 32px rgba(0,0,0,.45); }
 .sel-selisih { background: none; border: 0; padding: 0; font: inherit; cursor: pointer;
   text-decoration: underline dotted; text-underline-offset: 3px; color: inherit; }
 .sel-selisih.kurang { color: var(--bahaya); }
+/* ASAL ANGKA (Paket 2 butir 2.6 blok 2): kotak kecil menempel ±340 px; di HP selebar layar
+   dikurangi tepi, tetap dua kolom (komponen · jumlah), bukan kartu. */
+.menu-baris .popover-menu.pop-asal { width: min(340px, calc(100vw - 16px)); min-width: 0; padding: 10px 12px; font-size: var(--fs-13); }
+.pop-asal .pa-judul { font-weight: 700; }
+.pop-asal .pa-ket { color: var(--teks-redup); font-size: var(--fs-12); margin: 2px 0 6px; }
+.pop-asal table { width: 100%; border-collapse: collapse; }
+.pop-asal td { padding: 6px 0; border: 0; border-top: 1px solid var(--garis); background: none; vertical-align: top; }
+.pop-asal td.angka { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; padding-left: 12px; }
+.pop-asal tr.baris-klik { cursor: pointer; }
+.pop-asal tr.baris-klik:hover td, .pop-asal tr.baris-klik:focus-visible td { background: var(--panel-2); }
+.pop-asal .pa-panah { color: var(--teks-redup); margin-left: 6px; }
+.pop-asal tr.pa-total td { font-weight: 700; border-top: 2px solid var(--garis-kuat); }
+/* Pemicu "asal angka" di tabel: baris/sel yang membawa data-asal-angka bisa diklik seperti baris sumber. */
+tr[data-asal-angka] { cursor: pointer; }
+tr[data-asal-angka]:hover td, tr[data-asal-angka]:focus-visible td { background: var(--panel-2); }
+.ket-total { display: block; color: var(--teks-redup); font-weight: 400; font-size: var(--fs-11); }
 .menu-baris .popover-menu.pop-selisih { width: 232px; min-width: 0; padding: 8px 10px; font-size: var(--fs-12);
   line-height: 1.35; text-align: left; white-space: normal; border-radius: 8px; font-variant-numeric: tabular-nums; }
 .pop-selisih .ps-judul { display: flex; justify-content: space-between; gap: 8px; font-size: var(--fs-11);
@@ -2360,6 +2376,18 @@ tr.pisah td { border-top: 1px solid var(--garis); }
 }
 /* Kotak KPI tanpa ikon sejak bagian 528 ("terlalu ramai"): label selebar kotak. */
 .mini-kepala { min-width: 0; }
+/* Kotak yang bisa diklik ke sumbernya (Paket 2 butir 2.6, pemilik 1 Des 2026: "2. panah kecil"):
+   SATU tanda — panah kecil di kanan label — untuk kotak yang pindah ke layar lain (a.mini-tautan)
+   maupun yang membuka sumbernya lewat atribut klik (.mini.baris-klik). Kotak tanpa tujuan tanpa panah. */
+:is(a.mini-tautan, .mini.baris-klik) .mini-kepala { display: flex; align-items: center; gap: 6px; }
+:is(a.mini-tautan, .mini.baris-klik) .mini-kepala .mini-label { flex: 1; min-width: 0; }
+:is(a.mini-tautan, .mini.baris-klik) .mini-kepala::after { content: '›'; flex: none; color: var(--teks-redup); font-size: 1.1em; line-height: 1; }
+.mini.baris-klik { cursor: pointer; }
+.mini.baris-klik:hover { border-color: var(--garis-kuat); box-shadow: var(--bayang-1); }
+.mini.baris-klik:focus-visible { outline: 2px solid var(--utama); outline-offset: 2px; }
+/* Klik per SEL (Paket 2 butir 2.6 blok 1): sel yang membawa tujuannya sendiri. */
+td.baris-klik { cursor: pointer; }
+td.baris-klik:hover, td.baris-klik:focus-visible { background: var(--panel-2); }
 .mini-kepala .mini-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* TAUTAN POLOS (tanpa kelas) mewarisi warna tulisan di sekitarnya dan bergaris
    bawah. Tanpa aturan ini warnanya dipilih peramban — biru, lalu ungu sesudah
@@ -3641,6 +3669,28 @@ html[data-tema="gelap"] .tab-jendela { --jalur: var(--bg); }
 .baris-anak { display: flex; gap: 8px; margin-bottom: 8px; align-items: center; }
 .baris-anak input, .baris-anak select { flex: 1; min-width: 0; padding: 8px 10px; }
 .baris-anak .tombol { flex: 0 0 auto; }
+/* NOMOR BARIS (Paket 2 butir 2.1, pemilik 30 Nov 2026: "tolong dong hal serupa dilayar manapun
+   yang menyebut baris seperti itu diberi kolom angka urut juga biar gak ngitung manual").
+   Nomor dari penghitung CSS, bukan teks yang ditulis tiap pembuat baris: menghapus baris di
+   tengah menomori ulang sendiri, dan nomornya selalu sama dengan urutan yang dikirim
+   kumpulkanAnakBernomor() sebagai `no_layar` — nomor yang disebut pesan server. */
+.bernomor { counter-reset: no-baris; }
+.bernomor > .baris-anak::before {
+  counter-increment: no-baris; content: counter(no-baris) ".";
+  flex: 0 0 22px; text-align: right; color: var(--teks-redup);
+  font-size: var(--fs-13); font-variant-numeric: tabular-nums;
+}
+/* Form berbentuk TABEL: nomornya di depan nama pada sel pertama ("1. Anti Pecah"), bukan kolom
+   sendiri — .tabel-po dan kartu HP bergantung pada sel pertama. */
+.no-baris { color: var(--teks-redup); font-variant-numeric: tabular-nums; margin-right: 4px; }
+/* Tabel yang barisnya bisa ditambah/dibuang: <span class="no-baris"></span> KOSONG di sel
+   pertama diberi nomor oleh penghitung, jadi membuang baris menomori ulang sendiri. Tabel
+   yang barisnya tetap menulis nomornya sebagai teks (it.baris). */
+.bernomor-tabel { counter-reset: no-baris-tabel; }
+.bernomor-tabel .no-baris:empty::before { counter-increment: no-baris-tabel; content: counter(no-baris-tabel) "."; }
+/* Sel yang isinya kotak pilihan: nomor di kiri kotaknya, sebaris. */
+.sel-bernomor { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.sel-bernomor > select, .sel-bernomor > input { flex: 1; min-width: 0; }
 
 .matriks { max-height: 340px; overflow: auto; border: 1px solid var(--garis); border-radius: var(--radius); }
 .matriks table { font-size: var(--fs-13); }
@@ -3683,19 +3733,51 @@ body:has(#layarKasir.aktif) .pita-tumpuk {
 }
 body:has(.tirai.tampil) .pita-hasil,
 body:has(#layarKasir.aktif) .pita-hasil { box-shadow: var(--bayang-4); }
+/* Paket 2 butir 2.2 (pemilik 1 Des 2026: "B, dan icon nya disesuaikan dengan situasi, serta
+   ukuran diperbesar"): latar PENUH — hijau berhasil, merah gagal, teks dan ikon putih seperti
+   #toast; keterangan (info) tetap berlatar panel dengan garis tepi --utama. Dulu latarnya
+   --panel-2, sama dengan kartu di bawahnya, dan hanya garis kiri 4 px yang berwarna.
+   Kontras putih (WCAG): di --sukses-tombol 5,34:1; di --bahaya-tombol 4,73 (gelap) dan 5,58
+   (terang). Baris kecil (small) PUTIH PENUH: putih 88 % di merah tema gelap jatuh di bawah 4,5. */
 .pita-hasil {
-  display: flex; align-items: center; gap: 10px; padding: 10px 12px 10px 14px;
-  border: 1px solid var(--garis); border-left: 4px solid var(--sukses); border-radius: 10px;
-  background: var(--panel-2); color: var(--teks);
+  display: flex; align-items: center; gap: 12px; padding: 14px 18px;
+  border: 1px solid transparent; border-radius: 10px;
+  background: var(--sukses-tombol); color: #fff;
 }
-.pita-hasil.galat { border-left-color: var(--bahaya); }
-.pita-hasil.info  { border-left-color: var(--utama); }
-.pita-hasil .ikon { width: 20px; height: 20px; flex: none; color: var(--sukses); }
-.pita-hasil.galat .ikon { color: var(--bahaya); }
+.pita-hasil.galat { background: var(--bahaya-tombol); }
+.pita-hasil.info  { background: var(--panel-2); color: var(--teks); border-color: var(--utama); }
+.pita-hasil .ikon { width: 30px; height: 30px; flex: none; color: #fff; }
+/* Ditulis sama spesifiknya dengan aturan jenisnya: aturan umum di atas kalah oleh
+   `.pita-hasil.galat .ikon` lama, dan ikon merah di latar merah hilang (catatan paket 2.2). */
+.pita-hasil.sukses .ikon, .pita-hasil.galat .ikon { color: #fff; }
 .pita-hasil.info .ikon  { color: var(--utama); }
 .pita-hasil > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
-.pita-hasil small { color: var(--teks-redup); font-size: var(--fs-13); }
-.pita-hasil .tombol { flex: none; min-height: 40px; min-width: 56px; justify-content: center; }
+.pita-hasil strong { font-size: 1.12em; }
+.pita-hasil small { color: #fff; font-size: var(--fs-13); }
+.pita-hasil.info small { color: var(--teks-redup); }
+.pita-hasil .tombol { flex: none; min-height: 44px; min-width: 68px; justify-content: center; }
+/* Gerak (pemilik: "1. B dan C"): pita BARU meluncur turun ±0,35 dtk, lalu cincin tipis
+   menyebar dari tombol OK tiga kali (±1 dtk tiap kali) dan berhenti. Kelas `baru` dipasang
+   toast() saat pita dibuat dan dilepas sesudah ±3,5 dtk — pita lama tidak bergerak lagi.
+   Tanpa gerak sama sekali bila perangkat meminta gerak dikurangi. */
+@keyframes pita-masuk { 0% { transform: translateY(-22px); opacity: 0; } 100% { transform: translateY(0); opacity: 1; } }
+@keyframes pita-cincin { 0% { box-shadow: 0 0 0 0 rgb(255 255 255 / .75); } 100% { box-shadow: 0 0 0 12px rgb(255 255 255 / 0); } }
+@keyframes pita-cincin-info { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--utama) 75%, transparent); }
+                              100% { box-shadow: 0 0 0 12px color-mix(in srgb, var(--utama) 0%, transparent); } }
+.pita-hasil.baru { animation: pita-masuk .35s cubic-bezier(.2, .8, .2, 1) 1; }
+.pita-hasil.baru [data-pita-ok] { animation: pita-cincin 1s ease-out .35s 3; }
+.pita-hasil.info.baru [data-pita-ok] { animation-name: pita-cincin-info; }
+@media (prefers-reduced-motion: reduce) {
+  .pita-hasil.baru, .pita-hasil.baru [data-pita-ok] { animation: none; }
+}
+/* RINGKAS di atas pop-up (pemilik 1 Des 2026, saat deploy v1.408.0 berhenti): pita yang melayang
+   di atas tirai memakai ukuran lama, supaya dua pita yang belum di-OK tidak menutup baris atas
+   formulir (tombol "Biaya dibayar di muka" di Aset tetap baru tertutup). Warna latar penuh tetap;
+   di halaman biasa ukurannya tetap besar sesuai butir 2.2. Dijaga uji-pita-hasil. */
+body:has(.tirai.tampil) .pita-hasil { gap: 10px; padding: 10px 12px 10px 14px; }
+body:has(.tirai.tampil) .pita-hasil .ikon { width: 20px; height: 20px; }
+body:has(.tirai.tampil) .pita-hasil strong { font-size: 1em; }
+body:has(.tirai.tampil) .pita-hasil .tombol { min-height: 40px; min-width: 56px; }
 
 input.sudah-hitung {
   border-color: var(--sukses); background: var(--sukses-lembut); font-weight: 700;
@@ -4508,7 +4590,7 @@ body.tunggu-redup :where(.layar:not(#layarKasir), #tiraiUmum, #tiraiLapShift) :i
    orang tetap bisa pindah layar. Redup menyusul 350 ms seperti tunggu. */
 .memuat { cursor: progress; }
 /* Tombol TUTUP tidak pernah beku: modal yang memuat isinya sendiri tidak boleh menjebak. */
-.memuat :is(button:not([data-tutup]):not([data-tutup-lapshift]), a[href], select, summary, label, [role="tab"], [role="menuitem"], input, textarea, tr.baris-klik, tr[data-rincian-beli], tr[data-detail-transfer], tr[data-kartu-stok], tr[data-dok-kas], [data-stiker-tambah], .sh-kartu) { pointer-events: none; }
+.memuat :is(button:not([data-tutup]):not([data-tutup-lapshift]), a[href], select, summary, label, [role="tab"], [role="menuitem"], input, textarea, .baris-klik, tr[data-rincian-beli], tr[data-detail-transfer], tr[data-kartu-stok], tr[data-dok-kas], [data-stiker-tambah], .sh-kartu) { pointer-events: none; }
 .memuat :is(button:not([data-tutup]):not([data-tutup-lapshift]), a[href], select, [role="tab"], input, textarea) { opacity: .5; transition: opacity .15s ease .35s; }
 /* Menu samping diredupkan LEBIH RINGAN. Ia menempati sepertiga layar; pada .45
    seluruh sisi kiri berubah jadi bayangan dan aplikasinya terbaca rusak, bukan

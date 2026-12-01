@@ -73,6 +73,16 @@ const rp = (n) => {
 const rpTeks = (n) => CONFIG.MATA_UANG + ' ' +
   new Intl.NumberFormat(CONFIG.LOCALE).format(Math.round(Number(n) || 0));
 /**
+ * Uang di KALIMAT (Paket 2 butir 2.7, pemilik 1 Des 2026): "Rp 1.209.598.411", minus dalam kurung
+ * dengan tanda minus "(-Rp 655.000)" — sama dengan rpPesan() di server. Untuk pesan, notifikasi,
+ * dan keterangan; angka di kartu, tabel, dan KPI tetap rp().
+ */
+const rpKalimat = (n) => {
+  const x = Math.round(Number(n) || 0);
+  const t = CONFIG.MATA_UANG + ' ' + new Intl.NumberFormat(CONFIG.LOCALE).format(Math.abs(x));
+  return x < 0 ? '(-' + t + ')' : t;
+};
+/**
  * Lolos-kan teks untuk HTML — termasuk kutip TUNGGAL.
  *
  * Kutip tunggal ditambahkan v1.63. Sebelumnya hanya & < > dan kutip ganda yang
@@ -6344,8 +6354,13 @@ const lapTabel = (judul, kolom, baris, kosong, attr, petunjuk) => `<div class="k
   <h3>${esc(judul)}</h3>${baris.length && petunjuk ? petunjuk : ''}
   ${baris.length ? `<div class="gulir-x"><table>
     <thead><tr>${kolom.map(k => `<th class="${k.angka ? 'angka' : ''}">${esc(k.judul)}</th>`).join('')}</tr></thead>
-    <tbody>${baris.map(b => `<tr${attr ? ' ' + attr(b) : ''}>${kolom.map(k =>
-      `<td class="${k.angka ? 'angka' : ''}" data-l="${esc(k.judul)}">${k.render(b)}</td>`).join('')}</tr>`).join('')}</tbody>
+    <tbody>${baris.map(b => `<tr${attr ? ' ' + attr(b) : ''}>${kolom.map(k => {
+      /* `sel` (Paket 2 butir 2.6 blok 1): SEL yang membawa tujuannya sendiri, untuk baris yang
+         angkanya berbeda arti (Per cabang: Nota/Omzet → nota, Retur/Laba kotor tidak). */
+      const atrSel = k.sel ? k.sel(b) : '';
+      const kelas = ((k.angka ? 'angka' : '') + (atrSel ? ' baris-klik' : '')).trim();
+      return `<td class="${kelas}" data-l="${esc(k.judul)}"${atrSel ? ' ' + atrSel.replace(/^class="baris-klik"\s*/, '') : ''}>${k.render(b)}</td>`;
+    }).join('')}</tr>`).join('')}</tbody>
   </table></div>` : `<p class="petunjuk">${esc(kosong)}</p>`}</div>`;
 
 /* ---------- Definisi kolom: SATU tempat untuk layar dan cetak ---------- */
@@ -6418,10 +6433,12 @@ const KOLOM_LAP = {
     { judul: 'Biaya MDR', angka: true, render: x => rp(x.mdr) },
     { judul: 'Netto', angka: true, render: x => rp(x.jumlah - x.mdr) }
   ],
+  /* Paket 2 butir 2.6 tahap 1: klik per SEL — Nota dan Omzet membuka nota cabang itu; Retur dan
+     Laba kotor tidak (dulu seluruh baris membuka daftar nota, termasuk dari sel Retur). */
   perCabang: (d) => [
     { judul: 'Cabang', render: x => esc(x.cabang) },
-    { judul: 'Nota', angka: true, render: x => x.nota },
-    { judul: 'Omzet', angka: true, render: x => rp(x.total) },
+    { judul: 'Nota', angka: true, render: x => x.nota, sel: x => atributSaringNota({ cabang: x.cabang, judul: x.cabang }) },
+    { judul: 'Omzet', angka: true, render: x => rp(x.total), sel: x => atributSaringNota({ cabang: x.cabang, judul: x.cabang }) },
     { judul: 'Retur', angka: true, render: x => rp(x.retur) },
     ...((d.per_cabang || [])[0]?.laba_kotor !== undefined
       ? [{ judul: 'Laba kotor', angka: true, render: x => rp(x.laba_kotor) }] : [])
@@ -6678,7 +6695,7 @@ function gambarLapRingkas(w, d) {
       ${tabel('Per hari', KOLOM_LAP.perHari(), d.per_hari || [], 'Tidak ada penjualan di rentang ini.', b => atributSaringNota({ tanggal: b.tanggal, judul: tglTampil(b.tanggal) }), PETUNJUK_KLIK_BARIS('Klik baris untuk membuka nota-notanya.'))}
       ${tabel('Per kasir', KOLOM_LAP.perKasir(), d.per_kasir || [], 'Tidak ada penjualan di rentang ini.', b => atributSaringNota({ id_user: b.id_user, judul: b.nama }), PETUNJUK_KLIK_BARIS('Klik baris untuk membuka nota-notanya.'))}
       ${tabel('Per metode bayar', KOLOM_LAP.perMetode(), d.per_metode || [], 'Belum ada pembayaran.')}
-      ${tabel('Per cabang', KOLOM_LAP.perCabang(d), d.per_cabang || [], 'Tidak ada data.', b => atributSaringNota({ cabang: b.cabang, judul: b.cabang }), PETUNJUK_KLIK_BARIS('Klik baris untuk membuka nota-notanya.'))}
+      ${tabel('Per cabang', KOLOM_LAP.perCabang(d), d.per_cabang || [], 'Tidak ada data.', null, PETUNJUK_KLIK_BARIS('Klik angka Nota atau Omzet untuk membuka nota-notanya.'))}
       </div></div>
       ${tabel('Produk terlaris', KOLOM_LAP.produk(d), (d.produk_teratas || []).slice(0, 25), 'Belum ada penjualan.', b => atributKartuStok(b.sku, LAP.cabang), petunjukStok())}
       ${tabel('Retur', KOLOM_LAP.retur(), d.retur || [], 'Tidak ada retur di rentang ini.', b => atributBukaNota(b.cabang, b.uuid_penjualan, b.uuid), petunjukNota('Klik baris untuk membuka nota asalnya.'))}
@@ -7428,7 +7445,7 @@ function barisJurnalHtml(i) {
      pilihannya (terlihat di potret 22 Sep 2026). Sel tombol diberi "" supaya
      ia memakai seluruh lebar tanpa label. */
   return `<tr class="baris-jurnal" data-baris="${i}">
-    <td data-l="Akun"><select class="jmAkun" aria-label="Akun baris ${i + 1}"><option value="">— pilih akun —</option>${opsi}</select></td>
+    <td data-l="Akun"><div class="sel-bernomor"><span class="no-baris"></span><select class="jmAkun" aria-label="Akun baris ${i + 1}"><option value="">— pilih akun —</option>${opsi}</select></div></td>
     <td data-l="Debit"><input type="text" inputmode="numeric" class="uang jmDebit" placeholder="0" aria-label="Debit baris ${i + 1}"></td>
     <td data-l="Kredit"><input type="text" inputmode="numeric" class="uang jmKredit" placeholder="0" aria-label="Kredit baris ${i + 1}"></td>
     <td data-l=""><button type="button" class="tombol kecil ikon-saja jmHapus" title="Buang baris" aria-label="Buang baris ${i + 1}">${ikonAksi('batal')}</button></td>
@@ -7489,7 +7506,7 @@ async function tampilkanJurnalManual() {
           <input type="text" id="jmKet" placeholder="mis. Koreksi beban listrik Agustus yang tercatat ke beban gaji"></div>
         <div class="gulir-x" id="tabelJurnal"><table>
           <thead><tr><th>Akun</th><th class="kanan">Debit</th><th class="kanan">Kredit</th><th></th></tr></thead>
-          <tbody>${barisJurnalHtml(0)}${barisJurnalHtml(1)}</tbody>
+          <tbody class="bernomor-tabel">${barisJurnalHtml(0)}${barisJurnalHtml(1)}</tbody>
         </table></div>
         <div class="bar-alat" style="margin-top:10px">
           <button type="button" class="tombol" id="btnBarisJurnal">${ikonAksi('tambah')}<span>Baris</span></button>
@@ -7764,17 +7781,45 @@ async function bukaRincianNota(cabang, uuid, retur) {
  * (bagian 541). Tanggal = rentang satu hari; cabang lewat penyaring cabang bila
  * ada; shift & kasir dipasang di penyaring tab sesudah datanya tergambar.
  */
+/**
+ * Riwayat transaksi yang sudah tersaring. o: { tanggal? | dari?+sampai?, cabang?, id_user?,
+ * id_shift?, judul }. Rentang dan pindah layar (Paket 2 butir 2.6 blok 3): kotak Dashboard
+ * membawa rentang periodenya, dan dipanggil dari layar mana pun — Laporan Penjualan dibuka dulu.
+ */
 function bukaRiwayatSaring(o) {
+  const pindah = !$('#layarLaporan')?.classList.contains('aktif');
+  if (pindah) {
+    /* LAP.dari diisi dulu supaya bukaLayar tidak memuat periode bawaannya (Hari ini) lebih dulu —
+       satu panggilan server, dengan rentang yang diminta. */
+    LAP.dari = LAP.dari || o.dari || o.tanggal || 'pindah';
+    bukaLayar('laporan');
+  }
   LAP.saringNota = { id_shift: o.id_shift || '', id_user: o.id_user || '', judul: o.judul || '' };
   LAP.tab = 'nota';
-  let ganti = false;
-  if (o.tanggal && !($('#lapDari').value === o.tanggal && $('#lapSampai').value === o.tanggal)) {
+  let ganti = pindah;
+  const dari = o.dari || o.tanggal, sampai = o.sampai || o.tanggal;
+  if (dari && sampai && !($('#lapDari').value === dari && $('#lapSampai').value === sampai)) {
     Periode.terapkan(PERIODE_LAPORAN, 'kustom');
-    $('#lapDari').value = o.tanggal; $('#lapSampai').value = o.tanggal; ganti = true;
+    $('#lapDari').value = dari; $('#lapSampai').value = sampai; ganti = true;
   }
   const sel = $('#lapCabang');
   if (o.cabang && sel && sel.value !== o.cabang && [...sel.options].some(x => x.value === o.cabang)) { sel.value = o.cabang; ganti = true; }
   return ganti ? tampilkanLaporan() : gambarTabLaporan('nota');
+}
+
+/** Tipe akun NERACA (sama dengan TIPE_NERACA, 08_Accounting.gs). Akun Laba Rugi dimulai dari nol
+ *  tiap tahun, jadi "saldo awal = bulan lalu" hanya untuk tipe ini (Paket 2 butir 2.6). */
+const TIPE_AKUN_NERACA = ['Aset', 'Liabilitas', 'Ekuitas'];
+/**
+ * Saldo awal Buku besar → Buku besar BULAN SEBELUMNYA, akun neraca saja (Paket 2 butir 2.6 tahap 1):
+ * saldo akhir bulan lalu itulah saldo awal bulan ini. '' untuk akun Laba Rugi.
+ */
+function atributSaldoAwalBB(d, cabang) {
+  if (!d || !d.akun || !TIPE_AKUN_NERACA.includes(String(d.akun.tipe)) || !/^\d{4}-\d{2}$/.test(String(d.periode))) return '';
+  const [th, bl] = String(d.periode).split('-').map(Number);
+  const lalu = bl === 1 ? (th - 1) + '-12' : th + '-' + String(bl - 1).padStart(2, '0');
+  const atr = atributBukaAkun(d.akun.kode, lalu, cabang);
+  return atr ? atr.replace(/^class="baris-klik"/, 'class="baris-klik tebal"').replace(/title="[^"]*"/, 'title="Saldo awal = saldo akhir ' + lalu + ' — buka Buku besar bulan itu"') : '';
 }
 
 async function tampilkanBukuBesar() {
@@ -7862,7 +7907,7 @@ async function tampilkanBukuBesar() {
           <thead><tr><th>Tanggal</th><th>Sumber</th><th>Keterangan</th>
             <th class="kanan">Debit</th><th class="kanan">Kredit</th><th class="kanan">Saldo</th></tr></thead>
           <tbody>
-            <tr class="tebal"><td data-l="Tanggal">${esc(tglTampil(d.dari))}</td><td data-l=""></td>
+            <tr ${atributSaldoAwalBB(d, par.cabang) || 'class="tebal"'}><td data-l="Tanggal">${esc(tglTampil(d.dari))}</td><td data-l=""></td>
               <td data-l="Keterangan">Saldo awal</td><td data-l=""></td><td data-l=""></td>
               <td class="kanan" data-l="Saldo"><strong>${rp(d.saldo_awal)}</strong></td></tr>
             ${d.baris.map(baris).join('')}
@@ -7907,6 +7952,25 @@ async function isiKetKoreksiHpp(w, d, par, pc, tiket) {
   el.innerHTML = isi.length ? 'HPP bulan ini memuat koreksi stok minus: ' + isi.map((c) => esc(c.cabang === kodeCabangPusat() ? TEKS_KANTOR : c.cabang) + ' ' + (c.koreksi > 0 ? '+' : '−') + rp(Math.abs(c.koreksi))).join(' · ') + '. Sebagian bisa berasal dari penjualan bulan sebelumnya.' : '';
 }
 
+/**
+ * Buka sumber yang ditunjuk atribut sebuah elemen (baris, sel, kotak, atau baris di kotak "asal
+ * angka"). Dipisah dari pendengar klik (Paket 2 butir 2.6) supaya kotak "asal angka" — yang hidup di
+ * dalam .menu-lain dan karena itu diabaikan pendengar umum — memakai jalan yang SAMA.
+ */
+function jalankanSumber(tr) {
+  if (tr.dataset.bukaSumber) return bukaSumber(tr, tr.dataset.bukaSumber, JSON.parse(tr.dataset.bukaIsi || '{}'));
+  if (tr.dataset.lapshift) return bukaLaporanShift(tr.dataset.lapshift, tr.dataset.lapshiftCabang, true);
+  if (tr.dataset.nota) return bukaRincianNota(tr.dataset.notaCabang, tr.dataset.nota, tr.dataset.notaRetur);
+  if (tr.dataset.lapSaring) return bukaRiwayatSaring(JSON.parse(tr.dataset.lapSaring));
+  if (tr.dataset.jurnal) return bukaRincianJurnal(tr.dataset.jurnal, _bbAkun);
+  if (tr.dataset.lrCabang) {
+    const sel = $('#keuCabang');
+    if (sel && [...sel.options].some(o => o.value === tr.dataset.lrCabang)) { sel.value = tr.dataset.lrCabang; return tampilkanLabaRugi(); }
+    return;
+  }
+  if (tr.dataset.bbAkun) return bukaBukuBesar(tr.dataset.bbAkun, tr.dataset.bbPeriode, tr.dataset.bbCabang);
+}
+
 async function tampilkanLabaRugi() {
   const w = $('#hasilKeuangan');
   const tiket = ++_keuTiket;
@@ -7915,7 +7979,25 @@ async function tampilkanLabaRugi() {
   const gambarLR = (d) => {
     /* Atribut class SATU: atr (atributBukaAkun) membawa class="baris-klik" sendiri, dan atribut
        kedua yang senama dibuang pengurai HTML — kursor tangannya hilang (peninjau-rilis bagian 538). */
-    const brs = (l, n, kelas = '', atr = '') => `<tr${kelas ? ' class="' + kelas + '"' : ''} ${atr}><td>${esc(l)}</td><td class="angka">${rp(n)}</td></tr>`;
+    /* Kelas baris DIGABUNG dengan kelas yang dibawa atribut klik (baris-klik), bukan dua atribut class. */
+    const brs = (l, n, kelas = '', atr = '', ket = '') => {
+      const klik = /^class="baris-klik"/.test(atr);
+      const kls = [kelas, klik ? 'baris-klik' : ''].filter(Boolean).join(' ');
+      return `<tr${kls ? ' class="' + kls + '"' : ''} ${klik ? atr.replace(/^class="baris-klik"\s*/, '') : atr}><td>${esc(l)}${ket ? `<small class="ket-total">${esc(ket)}</small>` : ''}</td><td class="angka">${rp(n)}</td></tr>`;
+    };
+    /* Paket 2 butir 2.6 tahap 1–2: tiap angka Laba Rugi menunjuk sumbernya. Satu akun → Buku besar;
+       beberapa akun → kotak "asal angka" berisi daftar akunnya (tiap akun → Buku besar); total →
+       kotak "asal angka" berisi rumusnya. Total yang komponennya TEPAT di atasnya cukup keterangan. */
+    const bb = (kode) => atributBukaAkun(kode, d.periode, par.cabang);
+    /* Januari: jurnal tutup tahun bertanggal 1 Januari TAMPIL di Buku besar akun Laba Rugi tetapi
+       TIDAK ikut angka Laba Rugi (agregatnya memisahkannya) — tautannya memberi keterangan. */
+    const ketJan = String(d.periode).slice(5) === '01'
+      ? ' Buku besar Januari juga memuat jurnal tutup tahun (1 Januari) yang tidak termasuk angka ini.' : '';
+    const daftarAkun = (judul, rincian, total) => (rincian || []).length ? atributAsalAngka({ judul,
+      ket: 'Jumlah ' + rincian.length + ' akun, ' + d.periode + '. Ketuk akun untuk membuka Buku besarnya.' + ketJan,
+      baris: rincian.map((x) => ({ label: x.kode + ' ' + x.nama, nilai: x.jumlah, atribut: bb(x.kode) })),
+      total: { label: judul, nilai: total } }) : '';
+    const rumus = (judul, baris, total) => atributAsalAngka({ judul, ket: 'Dihitung dari baris Laba Rugi di atas.', baris, total: { label: judul, nilai: total } });
     /* Ringkasan per cabang (pemilik 22 Nov 2026): hanya bila server mengirim
        per_cabang (pilihan "Semua cabang"). Baris penutupnya angka gabungan d
        sendiri, bukan jumlah ulang di sini. Beban ditulis minus supaya tiap baris
@@ -7932,19 +8014,27 @@ async function tampilkanLabaRugi() {
       ${brsCab('Semua cabang', { penjualan_bersih: d.penjualan_bersih, laba_kotor: d.laba_kotor, beban_operasional: d.beban_operasional, lain_lain: (Number(d.pendapatan_lain) || 0) - (Number(d.beban_lain) || 0), laba_bersih: d.laba_bersih, margin_bersih_persen: d.margin_bersih_persen }, 'tebal pisah')}</tbody>
       </table></div>${PETUNJUK_KLIK_BARIS('Klik baris cabang untuk membuka Laba Rugi cabang itu.')}<p class="ket-lr-cabang">Beban kantor hanya masuk baris ${TEKS_KANTOR} bila dicatat dengan Ditanggung oleh: ${TEKS_KANTOR}; selebihnya ikut toko pencatatnya.</p>${'<p class="ket-lr-cabang" data-ket-hpp hidden></p>'}</div>` : '';
     w.innerHTML = tombolUnduh('laba_rugi', par) + ringkasCab + `<div class="kartu laporan-uang laporan-sempit"><div class="bar-alat"><h3>Laba Rugi — ${esc(d.periode)} · ${esc(namaCabangBuku(d.cabang))}</h3></div>${d.rincian_beban.length && bolehIzin('laporan_keuangan', 'lihat') ? PETUNJUK_KLIK_BARIS('Klik baris beban untuk membuka Buku besar akunnya.') : ''}<div class="gulir-x"><table>
-      ${brs('Penjualan Bruto', d.penjualan_bruto)}
-      ${brs('(−) Diskon Penjualan', -d.diskon_penjualan)}
-      ${brs('(−) Retur Penjualan', -d.retur_penjualan)}
-      ${brs('Penjualan Bersih', d.penjualan_bersih, 'tebal pisah')}
-      ${brs('(−) Harga Pokok Penjualan', -d.hpp)}
-      ${brs('LABA KOTOR (' + d.margin_kotor_persen + '%)', d.laba_kotor, 'tebal pisah')}
+      ${brs('Penjualan Bruto', d.penjualan_bruto, '', daftarAkun('Penjualan Bruto', d.rincian_pendapatan, d.penjualan_bruto))}
+      ${brs('(−) Diskon Penjualan', -d.diskon_penjualan, '', !d.akun_diskon ? '' : ketJan
+        ? daftarAkun('Diskon Penjualan', [{ kode: d.akun_diskon, nama: 'Diskon Penjualan', jumlah: d.diskon_penjualan }], d.diskon_penjualan) : bb(d.akun_diskon))}
+      ${brs('(−) Retur Penjualan', -d.retur_penjualan, '', !d.akun_retur ? '' : ketJan
+        ? daftarAkun('Retur Penjualan', [{ kode: d.akun_retur, nama: 'Retur Penjualan', jumlah: d.retur_penjualan }], d.retur_penjualan) : bb(d.akun_retur))}
+      ${brs('Penjualan Bersih', d.penjualan_bersih, 'tebal pisah', rumus('Penjualan Bersih', [
+        { label: 'Penjualan Bruto', nilai: d.penjualan_bruto }, { label: '(−) Diskon Penjualan', nilai: -d.diskon_penjualan },
+        { label: '(−) Retur Penjualan', nilai: -d.retur_penjualan }], d.penjualan_bersih))}
+      ${brs('(−) Harga Pokok Penjualan', -d.hpp, '', daftarAkun('Harga Pokok Penjualan', d.rincian_hpp, d.hpp))}
+      ${brs('LABA KOTOR (' + d.margin_kotor_persen + '%)', d.laba_kotor, 'tebal pisah', rumus('Laba Kotor', [
+        { label: 'Penjualan Bersih', nilai: d.penjualan_bersih }, { label: '(−) Harga Pokok Penjualan', nilai: -d.hpp }], d.laba_kotor))}
       <tr class="pisah"><td colspan="2" style="color:var(--teks-redup);font-size:var(--fs-12)">BEBAN OPERASIONAL</td></tr>
-      ${d.rincian_beban.map(b => brs('  ' + b.kode + ' ' + b.nama, -b.jumlah, '', atributBukaAkun(b.kode, d.periode, par.cabang))).join('')}
-      ${brs('Total Beban Operasional', -d.beban_operasional, 'tebal')}
-      ${brs('LABA USAHA', d.laba_usaha, 'tebal pisah')}
-      ${brs('(+) Pendapatan Lain', d.pendapatan_lain)}
-      ${brs('(−) Beban Lain', -d.beban_lain)}
-      ${brs('LABA BERSIH (' + d.margin_bersih_persen + '%)', d.laba_bersih, 'tebal pisah')}
+      ${d.rincian_beban.map(b => brs('  ' + b.kode + ' ' + b.nama, -b.jumlah, '', bb(b.kode))).join('')}
+      ${brs('Total Beban Operasional', -d.beban_operasional, 'tebal', '', d.rincian_beban.length > 1 ? 'jumlah ' + d.rincian_beban.length + ' baris di atas' : '')}
+      ${brs('LABA USAHA', d.laba_usaha, 'tebal pisah', rumus('Laba Usaha', [
+        { label: 'Laba Kotor', nilai: d.laba_kotor }, { label: '(−) Total Beban Operasional', nilai: -d.beban_operasional }], d.laba_usaha))}
+      ${brs('(+) Pendapatan Lain', d.pendapatan_lain, '', daftarAkun('Pendapatan Lain', d.rincian_pendapatan_lain, d.pendapatan_lain))}
+      ${brs('(−) Beban Lain', -d.beban_lain, '', daftarAkun('Beban Lain', d.rincian_beban_lain, d.beban_lain))}
+      ${brs('LABA BERSIH (' + d.margin_bersih_persen + '%)', d.laba_bersih, 'tebal pisah', rumus('Laba Bersih', [
+        { label: 'Laba Usaha', nilai: d.laba_usaha }, { label: '(+) Pendapatan Lain', nilai: d.pendapatan_lain },
+        { label: '(−) Beban Lain', nilai: -d.beban_lain }], d.laba_bersih))}
       </table></div>${pc ? '' : '<p class="ket-lr-cabang" data-ket-hpp hidden></p>'}</div>`;
     isiKetKoreksiHpp(w, d, par, pc, tiket);
   };
@@ -9753,7 +9843,9 @@ function pasangEvent() {
   const klikBarisSumber = (e) => {
     if (document.body.classList.contains('tunggu')) return;
     if (e.target.closest('button, a[href], input, select, textarea, label, [role="menu"], .menu-lain, [data-tanpa-klik]')) return;
-    const tr = e.target.closest('tr[data-bb-akun], tr[data-jurnal], tr[data-lr-cabang], tr[data-nota], tr[data-lap-saring], tr[data-buka-sumber], [data-lapshift]');
+    /* Baris, SEL, atau KOTAK (Paket 2 butir 2.6 blok 1): yang terdekat ke titik klik menang, jadi
+       sel yang membawa tujuannya sendiri mengalahkan tujuan barisnya. */
+    const tr = e.target.closest('[data-bb-akun], [data-jurnal], [data-lr-cabang], [data-nota], [data-lap-saring], [data-buka-sumber], [data-lapshift]');
     if (!tr) return;
     /* Angka tersimpan (data-basi): penjaga pos.js hanya mendengar click — Enter dari
        keyboard ditolak di sini dengan kalimat yang sama (peninjau-rilis bagian 538). */
@@ -9765,17 +9857,7 @@ function pasangEvent() {
       return;
     }
     if (e.type === 'keydown') { if (e.key !== 'Enter' && e.key !== ' ') return; e.preventDefault(); }
-    if (tr.dataset.bukaSumber) return bukaSumber(tr, tr.dataset.bukaSumber, JSON.parse(tr.dataset.bukaIsi || '{}'));
-    if (tr.dataset.lapshift) return bukaLaporanShift(tr.dataset.lapshift, tr.dataset.lapshiftCabang, true);
-    if (tr.dataset.nota) return bukaRincianNota(tr.dataset.notaCabang, tr.dataset.nota, tr.dataset.notaRetur);
-    if (tr.dataset.lapSaring) return bukaRiwayatSaring(JSON.parse(tr.dataset.lapSaring));
-    if (tr.dataset.jurnal) return bukaRincianJurnal(tr.dataset.jurnal, _bbAkun);
-    if (tr.dataset.lrCabang) {
-      const sel = $('#keuCabang');
-      if (sel && [...sel.options].some(o => o.value === tr.dataset.lrCabang)) { sel.value = tr.dataset.lrCabang; return tampilkanLabaRugi(); }
-      return;
-    }
-    return bukaBukuBesar(tr.dataset.bbAkun, tr.dataset.bbPeriode, tr.dataset.bbCabang);
+    return jalankanSumber(tr);
   };
   document.addEventListener('click', klikBarisSumber);
   document.addEventListener('keydown', klikBarisSumber);

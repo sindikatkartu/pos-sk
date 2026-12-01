@@ -1595,6 +1595,15 @@ function atributSumber(izin, judul, jenis, isi) {
   if (izin && (typeof bolehIzin !== 'function' || !bolehIzin(izin, 'lihat'))) return '';
   return 'class="baris-klik" tabindex="0" title="' + esc(judul) + '" data-buka-sumber="' + esc(jenis) + '" data-buka-isi="' + esc(JSON.stringify(isi)) + '"';
 }
+/**
+ * Atribut "asal angka" (Paket 2 butir 2.6 blok 2): angka yang tidak punya satu layar sumber dibuka
+ * jadi kotak kecil menempel berisi komponennya. a = { judul, ket?, baris: [{ label, nilai, atribut? }],
+ * total?: { label, nilai } } — nilai angka diberi titik ribuan, nilai teks dipajang apa adanya.
+ * Kotaknya digambar admin.js (bukaAsalAngka); dipakai app.js DAN admin.js, jadi tinggal di sini.
+ */
+function atributAsalAngka(a) {
+  return 'class="baris-klik" tabindex="0" aria-haspopup="dialog" title="Lihat asal angka ' + esc(a.judul) + '" data-asal-angka="' + esc(JSON.stringify(a)) + '"';
+}
 /** Baris yang sudah punya tombol/butir rincian: klik barisnya = menekan tombol itu. */
 const atributTombol = (judul, sel) => atributSumber('', judul, 'tombol', { sel });
 /** Baris satu barang → kartu stok cabangnya ('' / '*' = cabang sesi, bisa diganti di pop-upnya). */
