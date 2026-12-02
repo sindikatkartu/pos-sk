@@ -40,6 +40,10 @@
 
 const Label = (() => {
 
+  /* Ukuran mm di pesan layar memakai koma desimal lewat desimalTampil (pos.js, ADR-0606 butir 3.4).
+     Uji Node memuat label.js tanpa pos.js — di sana dipakai bentuk yang sama di tempat. */
+  const mmTampil = (n) => (typeof desimalTampil === 'function' ? desimalTampil(n, 1) : (Number(n) || 0).toFixed(1).replace('.', ','));
+
   /* ---------- Ukuran & satuan ---------- */
 
   /** Printer label 203 dpi: 1 mm = 8 titik. */
@@ -303,8 +307,8 @@ const Label = (() => {
 
     const cocok = muat(kode, o);
     if (!cocok.muat) {
-      throw new Error(`Kode "${kode}" butuh ${cocok.lebar.toFixed(1)}mm, ` +
-        `label ${o.lebar_mm}mm hanya menyediakan ${cocok.tersedia.toFixed(1)}mm.`);
+      throw new Error(`Kode "${kode}" butuh ${mmTampil(cocok.lebar)}mm, ` +
+        `label ${o.lebar_mm}mm hanya menyediakan ${mmTampil(cocok.tersedia)}mm.`);
     }
 
     const W = o.lebar_mm, H = o.tinggi_mm;
@@ -336,13 +340,13 @@ const Label = (() => {
     const minta = Number(o.tinggi_bar_mm) || 0;
     if (minta > 0 && minta > sisa) {
       throw new Error(`Tinggi barcode ${minta}mm tidak muat: label ${H}mm hanya menyisakan ` +
-        `${sisa.toFixed(1)}mm sesudah tulisannya. Kecilkan tinggi barcode, kecilkan ukuran ` +
+        `${mmTampil(sisa)}mm sesudah tulisannya. Kecilkan tinggi barcode, kecilkan ukuran ` +
         `huruf, atau pakai stiker yang lebih tinggi.`);
     }
     const tBar = minta > 0 ? minta : sisa;
     if (tBar < 3) {
       throw new Error(`Label ${H}mm terlalu pendek untuk barcode + teks — tersisa ` +
-        `${sisa.toFixed(1)}mm untuk batangnya, minimal 3mm. Kecilkan ukuran huruf atau ` +
+        `${mmTampil(sisa)}mm untuk batangnya, minimal 3mm. Kecilkan ukuran huruf atau ` +
         `pakai stiker yang lebih tinggi.`);
     }
 

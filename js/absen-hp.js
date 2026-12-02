@@ -21,6 +21,8 @@
   const $ = (q) => document.querySelector(q);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const pesan = (wadah, teks, jenis) => { $(wadah).innerHTML = teks ? '<div class="pesan ' + (jenis || 'info') + '">' + esc(teks) + '</div>' : ''; };
+  /** Seperti pesan(), dengan bagian tebal: `teks` sudah HTML — hanya untuk kalimat tetap halaman ini. */
+  const pesanHtml = (wadah, html, jenis) => { $(wadah).innerHTML = '<div class="pesan ' + (jenis || 'info') + '">' + html + '</div>'; };
 
   /* Foto: kotak tengah 120×120, hitam-putih, JPEG. SALINAN PERSIS fotoAbsen() di app.js
      (absen tablet) — halaman ini tidak memuat app.js. uji.js menuntut keduanya sama huruf
@@ -49,7 +51,43 @@
   let lok = null;             // { lat, lng, akurasi } terakhir dari HP
   let lokDikirim = null;      // lokasi yang terakhir ditanyakan ke server
   let sibuk = false;
-  let tunda = null;           // absen yang menunggu PIN baru / jawaban pengganti: { arah, foto }
+  let kirimArah = null;       // tombol yang sedang berputar (button.sibuk) selagi kiriman berjalan
+  /* Absen yang menunggu PIN baru / jawaban pengganti: { arah, foto }. Bila kiriman terakhirnya
+     berakhir TANPA jawaban, `idTerbuka` menyimpan nomor permintaannya: menekan tombol yang sama
+     lagi memakai nomor itu, jadi server menjawab sama dan tidak mencatat dua kali (ADR-0606). */
+  let tunda = null;
+
+  /* ---------- Arah yang berlaku (ADR-0606, Paket 3 butir 3.1) ----------
+     Dua tombol tetap; yang tidak berlaku DIKUNCI. Tombol Absen keluar yang menyala sesudah masuk
+     adalah pengingat bahwa absen penutup masih harus ditekan (pemilik). Sumbernya "HP ingat + cek
+     server": catatan HP ini sendiri langsung mengunci saat halaman dibuka, lalu begitu kode + PIN
+     terisi server memastikan di latar (mis. masuk lewat tablet) dan membetulkan kuncinya. Yang
+     disimpan di HP: tanggal, jam, dan KODE petugasnya — bukan PIN. Kode ikut supaya HP yang dipinjam
+     rekan tidak mengunci tombol rekan itu dengan catatan pemiliknya (peninjau-rilis): begitu kode
+     yang diketik berbeda, catatan itu tidak dipakai. Server tetap hakimnya. */
+  const KUNCI_INGAT = 'possk_absen_hp';
+  const dua = (n) => String(n).padStart(2, '0');
+  const tglHariIni = () => { const d = new Date(); return d.getFullYear() + '-' + dua(d.getMonth() + 1) + '-' + dua(d.getDate()); };
+  let hariIni = { masuk: '', pulang: '', kode: '' };
+  function bacaIngat() {
+    try {
+      const s = JSON.parse(localStorage.getItem(KUNCI_INGAT) || 'null');
+      hariIni = s && s.tanggal === tglHariIni() ? { masuk: String(s.masuk || ''), pulang: String(s.pulang || ''), kode: String(s.kode || '') }
+        : { masuk: '', pulang: '', kode: '' };
+    } catch (e) { hariIni = { masuk: '', pulang: '', kode: '' }; }
+  }
+  function simpanIngat() {
+    try { localStorage.setItem(KUNCI_INGAT, JSON.stringify({ tanggal: tglHariIni(), kode: hariIni.kode, masuk: hariIni.masuk, pulang: hariIni.pulang })); }
+    catch (e) { /* penyimpanan diblokir: server tetap memastikan saat kode + PIN terisi */ }
+  }
+  /** Kode yang diketik berbeda dari pemilik catatan HP → catatan itu bukan miliknya: mulai dari "belum masuk". */
+  function cocokkanKode() {
+    const kode = $('#ahKode').value.trim();
+    if (kode && hariIni.kode && kode !== hariIni.kode) { hariIni = { masuk: '', pulang: '', kode: '' }; terapkanTombol(); }
+  }
+  /** 'masuk' | 'pulang' | '' (hari ini sudah lengkap). */
+  const arahBerlaku = () => hariIni.pulang ? '' : hariIni.masuk ? 'pulang' : 'masuk';
+  const namaTombol = (arah) => arah === 'pulang' ? 'Absen keluar' : 'Absen masuk';
 
   /* ---------- Tema toko ---------- */
   function pasangTema(tema) {
@@ -160,18 +198,59 @@
      keterangan, dan orang yang berdiri di depan toko yang masih terkunci tidak boleh tertahan
      karena keterangannya tidak sampai — absennya sendiri tetap diperiksa server. */
   function terapkanTombol() {
-    ['#ahMasuk', '#ahPulang'].forEach((q) => { $(q).disabled = sibuk || lokTolak; });
+    const berlaku = arahBerlaku();
+    [['#ahMasuk', 'masuk'], ['#ahPulang', 'pulang']].forEach(([q, arah]) => {
+      const b = $(q);
+      b.disabled = sibuk || lokTolak || berlaku !== arah;
+      b.classList.toggle('utama', berlaku === arah);
+      b.classList.toggle('sibuk', sibuk && kirimArah === arah);
+    });
+    $('#ahMasuk').textContent = hariIni.masuk ? 'Sudah masuk ' + hariIni.masuk : hariIni.pulang ? 'Sudah masuk' : 'Absen masuk';
+    $('#ahPulang').textContent = hariIni.pulang ? 'Sudah keluar ' + hariIni.pulang : 'Absen keluar';
+    $('#ahKetTombol').innerHTML = berlaku === 'masuk' ? 'Belum absen masuk hari ini.'
+      : berlaku === 'pulang' ? 'Tekan <strong>Absen keluar</strong> saat pulang.' : 'Absen hari ini sudah lengkap.';
+  }
+
+  /* Cek server di latar: sekali per pasangan kode + PIN yang lengkap, tidak selagi kiriman
+     berjalan. Jawaban yang datang sesudah kode/PIN-nya diganti dibuang (tiket). */
+  let cekTerakhir = '', cekTiket = 0, cekTimer = null, cekJalan = null, menungguCek = false;
+  function jadwalCek() {
+    clearTimeout(cekTimer);
+    cekTimer = setTimeout(cekKeadaan, 600);
+  }
+  async function cekKeadaan() {
+    const kode = $('#ahKode').value.trim(), pin = $('#ahPin').value.trim();
+    if (!kode || !/^\d{6}$/.test(pin) || sibuk || kode + '|' + pin === cekTerakhir) return;
+    cekTerakhir = kode + '|' + pin;
+    const tiket = ++cekTiket;
+    let selesai;
+    cekJalan = new Promise((r) => { selesai = r; });
+    try {
+      const r = await API.absenHpStatus({ kode, pin });
+      if (tiket !== cekTiket || sibuk || cekTerakhir !== $('#ahKode').value.trim() + '|' + $('#ahPin').value.trim()) return;
+      hariIni = { masuk: String(r.masuk || ''), pulang: String(r.pulang || ''), kode };
+      simpanIngat();
+      terapkanTombol();
+    } catch (e) {
+      if (tiket !== cekTiket) return;
+      /* PIN salah atau terkunci diberi tahu sekarang, bukan saat tombol ditekan. Jaringan yang
+         gagal didiamkan: catatan HP tetap dipakai, dan server memeriksa saat tombol ditekan. */
+      if (e.kode === 'AUTH' || e.kode === 'TERKUNCI') { $('#ahPin').value = ''; cekTerakhir = ''; pesan('#ahPesan', e.message, 'galat'); }
+      else cekTerakhir = '';
+    } finally { selesai(); if (tiket === cekTiket) cekJalan = null; }
   }
   function kunci(ya) {
     sibuk = ya;
     ['#ahKode', '#ahPin', '#ahPinKirim'].forEach((q) => { const e = $(q); if (e) e.disabled = ya; });
     terapkanTombol();
   }
-  const tampil = (q, ya) => { $(q).hidden = !ya; };
+  /* Keterangan di bawah tombol absen ikut tampil/sembunyi bersama tombolnya (ADR-0606). */
+  const tampil = (q, ya) => { $(q).hidden = !ya; if (q === '#ahTombol') $('#ahKetTombol').hidden = !ya; };
   /** Galat "jawaban tidak sampai" — berbeda dari penolakan server: kirimannya mungkin sudah masuk. */
   const sementara = (e) => ['TIMEOUT', 'HTTP', 'SERVER_HTML', 'JARINGAN', 'OFFLINE'].includes(e && e.kode);
-  const pesanGagal = (e) => sementara(e)
-    ? 'Belum ada jawaban. Absen mungkin sudah tercatat. Tekan tombolnya lagi untuk memastikan.' : (e.message || 'Absen gagal.');
+  /** Nomor permintaan absen (ADR-0606): kiriman ulang membawa nomor yang sama. */
+  const nomorBaru = () => (window.crypto && crypto.randomUUID) ? crypto.randomUUID()
+    : Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 12);
 
   function lamaKata(menit) {
     const j = Math.floor(menit / 60), m = menit % 60;
@@ -198,6 +277,10 @@
   function tampilHasil(r) {
     matikanKamera();
     hentikanLokasi();
+    if (r.arah === 'masuk') hariIni.masuk = String(r.jam || hariIni.masuk);
+    else hariIni.pulang = String(r.jam || hariIni.pulang);
+    hariIni.kode = $('#ahKode').value.trim();
+    simpanIngat();
     const ket = r.arah === 'masuk'
       ? (r.status === 'TERLAMBAT' ? 'Terlambat ' + r.terlambat_menit + ' menit' : 'Tepat waktu')
       : !r.pulang_awal ? 'Selamat beristirahat'
@@ -208,7 +291,8 @@
       '<strong>' + esc(r.nama) + ' — ' + esc(r.arah === 'pulang' ? 'keluar' : 'masuk') + ' ' + esc(r.jam) + '</strong>' +
       '<span>' + esc(ket) + (r.sudah ? ' · sudah tercatat sebelumnya' : '') + '</span>' +
       '<span>Toko ' + esc(r.cabang) + (r.jarak_m != null ? ' · ' + esc(r.jarak_m) + ' m dari titik toko' : '') + '</span></div>' +
-      '<p class="petunjuk">Absen sudah tercatat. Halaman ini boleh ditutup.</p>';
+      '<p class="petunjuk">Absen sudah tercatat. ' +
+      (r.arah === 'masuk' ? '<strong>Jangan lupa tekan Absen keluar saat pulang.</strong> ' : '') + 'Halaman ini boleh ditutup.</p>';
     $('#ahHasil').hidden = false;
   }
 
@@ -218,6 +302,17 @@
     const kode = $('#ahKode').value.trim(), pin = $('#ahPin').value.trim();
     if (!kode) return pesan('#ahPesan', 'Isi kode petugas Anda.', 'galat');
     if (!/^\d{6}$/.test(pin)) return pesan('#ahPesan', 'PIN absen 6 angka.', 'galat');
+    /* Cek latar dan tombol tidak boleh sama-sama menghitung SATU PIN salah (peninjau-rilis): cek yang
+       sedang berjalan ditunggu — bila ia menjawab PIN salah, kotak PIN sudah dikosongkan dan pesannya
+       tampil, jadi tombol berhenti di sini. Cek yang baru TERJADWAL tidak perlu dibatalkan: tombol
+       menulis cekTerakhir untuk pasangan yang sama, dan cek itu berhenti sendiri saat waktunya tiba. */
+    if (cekJalan) {
+      if (menungguCek) return;   /* tekanan kedua selagi menunggu: yang pertama yang melanjutkan */
+      menungguCek = true;
+      try { await cekJalan; } finally { menungguCek = false; }
+      if ($('#ahPin').value.trim() !== pin) return;
+    }
+    cekTerakhir = kode + '|' + pin;
     if (!lok) return pesan('#ahPesan', 'Lokasi HP belum terbaca. Tunggu sampai pesan lokasi di atas berubah, lalu tekan lagi.', 'galat');
     /* Foto diambil SAAT tombol ditekan. Jawaban pengganti dan PIN baru memakai foto yang
        sama — orangnya sudah difoto, yang menyusul hanya pertanyaannya. */
@@ -227,19 +322,46 @@
       foto = fotoAbsen($('#ahVideo'));
       if (!foto) return pesan('#ahPesan', 'Kamera belum siap. Tunggu gambarnya muncul, lalu tekan lagi.', 'galat');
     }
+    /* Nomor permintaan: baru untuk tiap tekanan, KECUALI tekanan ulang sesudah kiriman yang
+       berakhir tanpa jawaban — yang itu memakai nomor lamanya (tidak tercatat dua kali). */
+    const id = (tunda && tunda.arah === arah && pengganti === undefined && tunda.idTerbuka) || nomorBaru();
     tunda = { arah, foto };
+    kirimArah = arah;
     kunci(true);
     tampil('#ahGanti', false);
     tampil('#ahTombol', true);
-    pesan('#ahPesan', 'Foto sudah diambil. Jam dicatat server…', 'info');
+    /* Menunggu terlihat (ADR-0606 butir 3.2): detik berjalan, dan lewat 45 detik dikirim ulang
+       OTOMATIS sekali dengan nomor yang sama. ±90 detik tanpa jawaban: kotak merah. */
+    const mulaiMs = Date.now();
+    let ulang = false;
+    const tulisTunggu = () => {
+      const n = '<strong>' + Math.floor((Date.now() - mulaiMs) / 1000) + ' detik</strong>';
+      if (!ulang) pesanHtml('#ahPesan', 'Foto sudah diambil. Mengirim ke server… ' + n + '. Jangan tutup halaman ini.', 'info');
+      else pesanHtml('#ahPesan', 'Server sedang lambat — dikirim ulang otomatis… ' + n + '. Absen tidak akan tercatat dua kali.', 'peringatan');
+    };
+    tulisTunggu();
+    const detak = setInterval(tulisTunggu, 1000);
     try {
-      const data = { kode, pin, arah, foto, lat: lok.lat, lng: lok.lng, akurasi: lok.akurasi };
+      const data = { kode, pin, arah, foto, lat: lok.lat, lng: lok.lng, akurasi: lok.akurasi, id_minta: id };
       if (pengganti !== undefined) data.pengganti = pengganti;
-      const r = await API.absenHp(data);
+      let r;
+      try { r = await API.absenHp(data); }
+      catch (e) {
+        if (!sementara(e)) throw e;
+        ulang = true;
+        tulisTunggu();
+        r = await API.absenHp(data);
+      }
       tunda = null;
       tampilHasil(r);
     } catch (e) {
       pesan('#ahPesan', '');
+      if (sementara(e)) {
+        tunda.idTerbuka = id;
+        pesanHtml('#ahPesan', 'Belum ada jawaban dari server. Absen Anda mungkin sudah tercatat. Tekan <strong>' +
+          namaTombol(arah) + '</strong> lagi untuk memastikan — tidak akan tercatat dua kali.', 'galat');
+        return;
+      }
       if (e.kode === 'GANTI_PIN') {
         $('#ahPinNama').textContent = (e.detail && e.detail.nama) ? e.detail.nama + ', ini absen pertama Anda dari HP.' : 'Ini absen pertama Anda dari HP.';
         tampil('#ahGantiPin', true);
@@ -253,8 +375,12 @@
       if (e.kode === 'PENGGANTI') { kunci(false); return tanyaPengganti(e.detail || {}, pengganti ? e.message : ''); }
       tunda = null;
       if (e.kode === 'AUTH' || e.kode === 'TERKUNCI') $('#ahPin').value = '';
-      pesan('#ahPesan', pesanGagal(e), 'galat');
-    } finally { if (sibuk) kunci(false); }
+      pesan('#ahPesan', e.message || 'Absen gagal.', 'galat');
+    } finally {
+      clearInterval(detak);
+      kirimArah = null;
+      if (sibuk) kunci(false); else terapkanTombol();
+    }
   }
 
   async function gantiPin() {
@@ -297,7 +423,14 @@
       if (b.dataset.ganti !== undefined && tunda) kirim(tunda.arah, b.dataset.ganti);
     });
     /* Kode petugas huruf besar: "pt001" dan "PT001" orang yang sama (server juga menyamakannya). */
-    $('#ahKode').addEventListener('input', (e) => { e.target.value = e.target.value.toUpperCase(); });
+    /* Kode memicu cek SAAT DITINGGALKAN (change), bukan tiap ketukan: kode setengah jadi bisa kode rekan
+       lain yang nyata, dan cek atasnya menghitung satu PIN salah di akun rekan itu (peninjau-rilis). Ketukan di kotak kode juga
+       membatalkan cek yang dijadwalkan kotak PIN — PIN yang diketik lebih dulu tidak boleh membawa kode separuh. */
+    $('#ahKode').addEventListener('input', (e) => { e.target.value = e.target.value.toUpperCase(); clearTimeout(cekTimer); cocokkanKode(); });
+    $('#ahKode').addEventListener('change', jadwalCek);
+    $('#ahPin').addEventListener('input', jadwalCek);
+    bacaIngat();
+    terapkanTombol();
     document.addEventListener('visibilitychange', () => { if (!document.hidden && !$('#ahBorang').hidden) nyalakanKamera(); });
     nyalakanKamera();
     pantauLokasi();

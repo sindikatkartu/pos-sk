@@ -68,13 +68,20 @@ const API = (() => {
    * (2) tulisan orang yang SELESAI menyegarkan jendela gestur — muat ulang
    *     sesudah Simpan yang 2–4 detik dulu jatuh di luar 1,5 detik.
    */
-  const JENDELA_GESTUR = 1500, BATAS_MEMUAT = 60000;
+  /* BATAS_MEMUAT bukan lagi pelepas biasa (ADR-0606, Paket 3 butir 3.3): kunci memuat lepas saat
+     muatannya SELESAI — setiap _mulaiMemuat berpasangan dengan _akhiriMemuat di finally, dan tiap
+     panggilan berbatas waktu sendiri. Dulu ia lepas sendiri sesudah 60 dtk padahal laporan menunggu
+     sampai 90 dtk + ulang, dan layar yang masih memuat bisa diklik. Sepuluh menit tinggal jaring
+     pengaman untuk cacat yang tidak terduga, di atas batas waktu terpanjang (rotasi arsip 300 dtk). */
+  const JENDELA_GESTUR = 1500, BATAS_MEMUAT = 600000;
   let _gestur = 0, _bacaOrang = 0;
   if (typeof document !== 'undefined') {
     ['pointerdown', 'change', 'keydown'].forEach((t) => document.addEventListener(t, (e) => {
       if (t === 'keydown' && e.key !== 'Enter') return;
       _gestur = Date.now();
     }, true));
+    /* Penahan Enter/Spasi selama .memuat ada di app.js (ADR-0606 butir 3.3), bersama pendengar papan
+       ketik lain yang memeriksa body.tunggu. */
   }
   const _dariOrang = () => Date.now() - _gestur < JENDELA_GESTUR || _bacaOrang > 0;
   function _mulaiMemuat() {
@@ -138,9 +145,12 @@ const API = (() => {
     'daftar_jurnal_manual', 'daftar_koreksi', 'buku_besar', 'daftar_akun_bergerak', 'rincian_jurnal', 'rincian_nota',
     /* Pengajuan diskon ke Owner (bagian 288): kasir menanyakan keputusan tiap
        beberapa detik, Owner membaca antreannya — keduanya membaca saja. */
-    'cek_diskon', 'daftar_diskon_minta',
+    'cek_diskon',
     /* bagian 445 */
-    'data_produksi'
+    'data_produksi',
+    /* ADR-0606 (Paket 3 butir 3.3): Rekon bank membaca saja (simpan lewat simpan_rekon_bank). Di luar
+       daftar ini membuka tab Rekon membekukan dan meredupkan SELURUH aplikasi, tidak seperti tab lain. */
+    'rekon_bank'
   ]);
   /** Apakah permintaan ini mengunci layar: dari orang DAN bukan sekadar membaca. */
   const mengunci = (aksi, opsi) => opsi.latar !== true && !HANYA_BACA.has(aksi);
@@ -148,13 +158,15 @@ const API = (() => {
      server (apiKotakPersetujuan, 11_Admin.gs): dipanggil lonceng tiap layar
      dibuka, jadi tidak boleh ikut membuang simpanan daftar (bagian 500).
      Tujuh berikutnya (bagian 501) juga tidak mengubah data daftar mana pun:
-     membuka kunci layar dengan PIN, ekspor, dan lima bacaan pulsa/bank/impor. */
-  const BACA_LAIN = new Set(['kotak_persetujuan', 'buka_kunci', 'ekspor', 'keadaan_pulsa', 'pratinjau_pulsa',
-    'rekon_bank', 'template_impor', 'baca_berkas_impor',
+     membuka kunci layar dengan PIN, ekspor, dan bacaan pulsa/impor. (rekon_bank pindah ke
+     HANYA_BACA, ADR-0606.) */
+  const BACA_LAIN = new Set(['kotak_persetujuan', 'buka_kunci', 'ekspor',
+    'template_impor', 'baca_berkas_impor',
     /* bagian 519: absen menulis baris absensi saja — tidak ada daftar tersimpan yang memuatnya. */
     'absen',
-    /* ADR-0595: absen dari HP dan ganti PIN absennya — sama, tidak menyentuh daftar tersimpan mana pun. */
-    'absen_hp', 'absen_hp_pin']);
+    /* ADR-0595: absen dari HP dan ganti PIN absennya — sama, tidak menyentuh daftar tersimpan mana pun.
+       ADR-0606: keadaan absen hari ini untuk halaman HP (membaca, tetapi lewat gerbang PIN). */
+    'absen_hp', 'absen_hp_pin', 'absen_hp_status']);
 
   /**
    * JEJAK WAKTU per aksi — bahan diagnosa, bukan hiasan.
@@ -261,7 +273,7 @@ const API = (() => {
     'cari_pembelian', 'data_grafik', 'ukuran_berkas', 'daftar_opname', 'detail_opname',
     'shift_belum_setor', 'arus_kas',
     'filter_opname', 'daftar_retur', 'pantau_retur', 'cari_nota', 'daftar_perangkat', 'baca_berkas_impor',
-    'daftar_minta_void', 'ubah_perangkat', 'daftar_lini', 'pratinjau_pulsa', 'keadaan_pulsa',
+    'daftar_minta_void', 'ubah_perangkat', 'daftar_lini',
     'keadaan_pulsa_pos', 'daftar_sumber_pulsa', 'shift_pulsa_aktif', 'daftar_shift_pulsa',
     'riwayat_koreksi_shift_pulsa',
     'foto_pulsa',
@@ -280,7 +292,7 @@ const API = (() => {
     'ajukan_void', 'putus_minta_void', 'tarik_minta_void',
     /* bagian 288: dua bacaan, dan menarik pengajuan yang sudah ditarik hanya
        memulangkan keadaannya — tidak menulis apa pun untuk kedua kalinya. */
-    'cek_diskon', 'daftar_diskon_minta', 'batal_diskon',
+    'cek_diskon', 'batal_diskon',
     /* bagian 445: bacaan modul Produksi, dan tiga tulisan yang servernya menjaga
        duplikat per uuid dokumen (mutasi_stok / jurnal). */
     'data_produksi', 'simpan_produksi', 'isi_saldo_inject', 'cocok_saldo_inject',
@@ -323,13 +335,17 @@ const API = (() => {
        SALAH dihitung server di tiap kiriman — satu salah ketik yang jawabannya
        hilang di jalan terhitung tiga kali, dan salah ketik berikutnya mengunci
        kodenya 15 menit di depan toko yang masih tutup (temuan peninjau-rilis).
-       Halaman absen menyuruh menekan tombolnya lagi; itu yang aman. */
-    'absen_hp', 'absen_hp_pin',
-    'hapus_perangkat', 'hapus_shift_pulsa', 'batal_shift_pulsa', 'koreksi_shift_pulsa', 'koreksi_shift', 'koreksi_kas_shift', 'koreksi_bayar_nota', 'koreksi_absen', 'hapus_absen', 'susulan_shift_pulsa', 'rapikan_setoran_ganda', 'impor_master', 'impor_produk',
+       ADR-0606 (butir 3.2): kiriman ulang absen_hp kini dikerjakan HALAMAN ABSEN
+       sendiri, sekali, dengan nomor permintaan yang sama — server mengenali
+       ulangannya dan menjawab sama, PIN salah tidak dihitung dua kali. Pengulang
+       bawaan di sini tetap MATI untuk absen_hp: ia tidak membawa nomor itu.
+       absen_hp_status (cek keadaan di latar, butir 3.1) juga membawa PIN. */
+    'absen_hp', 'absen_hp_pin', 'absen_hp_status',
+    'hapus_perangkat', 'hapus_shift_pulsa', 'batal_shift_pulsa', 'koreksi_shift_pulsa', 'koreksi_shift', 'koreksi_absen', 'hapus_absen', 'susulan_shift_pulsa', 'rapikan_setoran_ganda', 'impor_master',
     'kirim_penjualan',
     'logout', 'nonaktifkan_produk', 'otorisasi_diskon', 'proses_permintaan',
     'reset_pin_user', 'rotasi_arsip', 'selesai_hitung', 'setujui_perangkat',
-    'setup_pulsa', 'siapkan_pulsa_pos', 'simpan_cabang', 'simpan_hitungan',
+    'siapkan_pulsa_pos', 'simpan_cabang', 'simpan_hitungan',
     /* `simpan_aset` membuat kode baru tiap kali untuk aset yang belum punya
        kode — ulangan sesudah timeout melahirkan aset kedua yang identik.
 
@@ -347,7 +363,7 @@ const API = (() => {
        persis saat orang sedang menelusuri sesuatu. */
     'tandai_galat_dibaca', 'balik_jurnal_manual',
     'simpan_lini', 'simpan_pelanggan', 'simpan_peran', 'simpan_petugas', 'simpan_foto_petugas',
-    'simpan_produk', 'simpan_produk_lengkap', 'simpan_setting',
+    'simpan_produk_lengkap', 'simpan_setting',
     'simpan_sumber_pulsa', 'simpan_supplier', 'simpan_user', 'tambah_cabang',
     'tandai_butuh_pasang', 'tetapkan_cabang_produk', 'template_impor',
     'siapkan_gaji', 'hapus_gaji', 'simpan_gaji', 'bayar_gaji', 'beri_kasbon', 'terima_transfer', 'tutup_buku',
@@ -355,7 +371,6 @@ const API = (() => {
     'void_penjualan',
     /* Migrasi kode pelanggan (bagian 287): idempoten, tapi tiap panggilan
        menulis satu baris log_audit — ulangan otomatis mengotori jejaknya. */
-    'ganti_kode_pelanggan',
     /* bagian 288: ulangan otomatis mengajukan dua kali / memutus yang sudah
        diputus dan memulangkan galat untuk keputusan yang sebenarnya berhasil. */
     'ajukan_diskon', 'putus_diskon',
@@ -669,7 +684,6 @@ let _pernahJawab = false;
     get sibukOrang() { return _sibukOrang; },
     get bacaOrang() { return _bacaOrang; },
     tahanLayar,
-    hanyaBaca: (aksi) => HANYA_BACA.has(aksi),
     setToken(t) { _token = t; },
     getToken()  { return _token; },
     tugas,
@@ -689,8 +703,6 @@ let _pernahJawab = false;
        sinkronisasi. Karena itu mereka meneruskan `o` — `sync.js` mengisinya
        `{ latar: true }` saat yang memanggil timer. Lihat _sibukOrang di atas. */
     tarikMaster:     (d, o) => panggil('tarik_master', d, { timeout: 60000, ...o }),
-    simpanProduk:    (d) => panggil('simpan_produk', d),
-    imporProduk:     (d) => panggil('impor_produk', d, { timeout: 120000 }),
     simpanPelanggan: (d) => panggil('simpan_pelanggan', d),
 
     bukaShift:       (d) => panggil('buka_shift', d),
@@ -749,7 +761,6 @@ let _pernahJawab = false;
     ajukanDiskon:      (d) => panggil('ajukan_diskon', d),
     cekDiskon:         (d) => panggil('cek_diskon', d, { latar: true, timeout: 20000 }),
     batalDiskon:       (d) => panggil('batal_diskon', d),
-    daftarDiskonMinta: (d) => panggil('daftar_diskon_minta', d || {}, { latar: true }),
     putusDiskon:       (d) => panggil('putus_diskon', d),
     putusKoreksi:      (d) => panggil('putus_koreksi', d),
     /* Modul Produksi (bagian 445). */
@@ -782,6 +793,8 @@ let _pernahJawab = false;
     absenHpLokasi:   (d) => panggil('absen_hp_lokasi', d, { total: CONFIG.ABSEN_LOKASI_TOTAL_MS || 20000 }),
     absenHp:         (d) => panggil('absen_hp', d, { total: CONFIG.ABSEN_TOTAL_MS || 45000 }),
     absenHpPin:      (d) => panggil('absen_hp_pin', d),
+    /* Keadaan absen hari ini (ADR-0606 butir 3.1), dipanggil di latar sesudah kode + PIN terisi. */
+    absenHpStatus:   (d) => panggil('absen_hp_status', d, { total: CONFIG.ABSEN_LOKASI_TOTAL_MS || 20000 }),
     /* Menu Absensi (bagian 520): izin absensi·lihat. */
     daftarAbsensi:   (d) => panggil('daftar_absensi', d, { timeout: 60000 }),
     fotoAbsensi:     (d) => panggil('foto_absen', d),
@@ -833,9 +846,6 @@ let _pernahJawab = false;
     simpanPeran:       (d) => panggil('simpan_peran', d),
     daftarCabangAdmin: ()  => panggil('daftar_cabang_admin'),
     daftarLini:        ()  => panggil('daftar_lini'),
-    pratinjauPulsa:    (d) => panggil('pratinjau_pulsa', d, { timeout: 60000 }),
-    keadaanPulsa:      ()  => panggil('keadaan_pulsa', {}, { timeout: 60000 }),
-    setupPulsa:        (d) => panggil('setup_pulsa', d, { timeout: 60000 }),
     /* Pulsa di POS (bagian 187) — jangan tertukar dengan dua di atas, yang
        membaca spreadsheet aplikasi lama. `siapkanPulsaPos` membuat berkas
        baru di Drive, dan itu bisa memakan waktu sampai satu menit. */
@@ -857,8 +867,6 @@ let _pernahJawab = false;
     /* Koreksi shift KASIR sekaligus — kas fisik + pembayaran nota (bagian 464). */
     koreksiShift:      (d) => panggil('koreksi_shift', d, { timeout: 90000 }),
     /* Dua pintu lama (bagian 387, 446) — kini dibungkus koreksi_shift. */
-    koreksiKasShift:   (d) => panggil('koreksi_kas_shift', d, { timeout: 90000 }),
-    koreksiBayarNota:  (d) => panggil('koreksi_bayar_nota', d, { timeout: 90000 }),
     /* Shift yang lupa dicatat, ditambahkan di ujung rantai (bagian 265). */
     susulanShiftPulsa: (d) => panggil('susulan_shift_pulsa', d, { timeout: 90000 }),
     riwayatKoreksiShiftPulsa: (d) => panggil('riwayat_koreksi_shift_pulsa', d, { timeout: 60000 }),

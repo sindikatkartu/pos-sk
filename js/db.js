@@ -118,11 +118,6 @@ const DB = (() => {
     async kosongkan(store) { _buangCache(store); return bungkus((await tx(store, 'readwrite')).clear()); },
     async jumlah(store)    { return bungkus((await tx(store, 'readonly')).count()); },
 
-    /** Buang cache baca satu store — atau semuanya bila tanpa argumen. */
-    lupakan(store) {
-      if (store) return _buangCache(store);
-      Object.keys(_cache).forEach(_buangCache);
-    },
 
     /**
      * GANTI seluruh isi store dalam SATU transaksi: kosongkan lalu isi.

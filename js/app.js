@@ -1068,7 +1068,7 @@ function tabelWaktu() {
   const r = (API.ringkasanWaktu ? API.ringkasanWaktu() : []) || [];
   if (!r.length) return '';
   const ms = (v) => v === null || v === undefined ? '—' :
-    (v >= 1000 ? (v / 1000).toFixed(1) + ' d' : Math.round(v) + ' md');
+    (v >= 1000 ? desimalTampil(v / 1000, 1) + ' d' : Math.round(v) + ' md');
 
   /**
    * Kolom yang tidak menambah apa pun DIBUANG, bukan dikecilkan.
@@ -2011,8 +2011,7 @@ async function bukaPopoverLonceng() {
   if (!p || !b) return;
   if (!p.hidden) return tutupPopoverLonceng();
   p.hidden = false; b.setAttribute('aria-expanded', 'true');
-  p.innerHTML = '<div aria-busy="true" style="padding:8px">' + Array.from({ length: 3 }, () =>
-    '<div class="rangka-baris"><span class="rangka" style="width:82%"></span></div>').join('') + '</div>';
+  p.innerHTML = '<div aria-busy="true" style="padding:8px">' + rangkaBaris(3, ['82%']) + '</div>';
   const NAMA = { diskon: 'Diskon', void: 'Void', perangkat: 'Perangkat', coa: 'Akun baru', pembelian: 'Pembelian' };
   try {
     const butir = ((await API.kotakPersetujuan()) || {}).butir || [];
@@ -2173,18 +2172,21 @@ function bukaLayar(id) {
      di dropdown (bawaannya Hari ini) — layar laporan yang terbuka kosong dan
      menunggu ditekan adalah langkah yang tidak perlu ada. Pembukaan berikutnya
      membiarkan rentang yang sedang dilihat. */
-  if (id === 'laporan' && !LAP.dari) return terapkanPeriodeLaporan($('#lapPeriode')?.value || 'hari');
+  /* Lewat API.tugas(baca) seperti layar back office (ADR-0606, Paket 3 butir 3.3): dibuka lewat tombol
+     Kembali atau alamat (tanpa ketukan di halaman), tiga layar ini dulu tidak dikunci sama sekali
+     selama memuat pertama. */
+  if (id === 'laporan' && !LAP.dari) return API.tugas(() => terapkanPeriodeLaporan($('#lapPeriode')?.value || 'hari'), { baca: true });
   /* Alasan yang sama persis dengan Laporan di atas, diterapkan ke Keuangan
      21 Sep 2026: layar yang terbuka kosong dan menunggu ditekan adalah
      langkah yang tidak perlu ada. `!keuTerakhir` membuatnya sekali saja —
      pembukaan berikutnya membiarkan tab yang sedang dilihat, dan tidak
      menambah satu pun panggilan server. */
-  if (id === 'keuangan' && !keuTerakhir) return pilihTabKeu('labarugi');
+  if (id === 'keuangan' && !keuTerakhir) return API.tugas(() => pilihTabKeu('labarugi'), { baca: true });
   /* Alasan yang sama untuk Jurnal & Tutup Buku (bagian 306): dimuat sekali
      saat pertama dibuka; berikutnya yang memuat ulang adalah periode/cabang. */
   /* Juga bila masih menampilkan angka tersimpan (gagal diperbarui): tandanya
      menyuruh membuka ulang, jadi membuka ulang wajib memuat (bagian 369). */
-  if (id === 'jurnal' && (!jrnDimuat || $('#hasilJurnal')?.dataset.basi)) { jrnDimuat = true; return muatTabJrn(); }
+  if (id === 'jurnal' && (!jrnDimuat || $('#hasilJurnal')?.dataset.basi)) { jrnDimuat = true; return API.tugas(() => muatTabJrn(), { baca: true }); }
   if (id === 'riwayat') return gambarRiwayat();
   if (id === 'pengaturan') {
     pasangTabKartu($('#layarPengaturan .petak'), 'pengaturan', { printer: 'Printer', label: 'Kertas label', data: 'Data & sinkronisasi' },   // bagian 432
@@ -5771,7 +5773,7 @@ function selisihLaporan(kini, lalu) {
   if (Math.abs(persen) < 0.5) return '<span class="delta datar">tetap</span>';
   const naik = persen > 0;
   return `<span class="delta ${naik ? 'naik' : 'turun'}">${naik ? '▲' : '▼'} ${
-    Math.abs(persen).toFixed(Math.abs(persen) >= 10 ? 0 : 1)}%</span>`;
+    desimalTampil(Math.abs(persen), Math.abs(persen) >= 10 ? 0 : 1)}%</span>`;
 }
 
 /* ==================== LAYAR LAPORAN, BERTAB ====================
@@ -5994,15 +5996,12 @@ async function tampilkanLaporan() {
  * lama lagi, tidak apa yang akan muncul, dan layarnya melompat saat datanya
  * tiba (lihat catatan panjang di rangkaProduk, admin.js).
  */
-const rangkaDaftar = (n, lebar) => `<div class="kartu" aria-busy="true" aria-label="Memuat">
-  ${Array.from({ length: n }, (_, i) =>
-    `<div class="rangka-baris"><span class="rangka" style="width:${lebar[i % lebar.length]}"></span></div>`).join('')}
-  </div>`;
+const rangkaDaftar = (n, lebar) => `<div class="kartu" aria-busy="true" aria-label="Memuat">${rangkaBaris(n, lebar)}</div>`;
 
 /* Cadangan pembukaan pertama Laporan shift (bagian 470): berbentuk dokumen —
    kepala, kartu kas, dua tabel — bukan daftar 7 garis (307 px vs asli ±700 di PC). */
 const rangkaLapShift = () => {
-  const baris = (w) => `<div class="rangka-baris"><span class="rangka" style="width:${w}"></span></div>`;
+  const baris = (w) => rangkaBaris(1, [w]);
   const teks = (w) => `<p class="petunjuk" style="margin:0 0 6px"><span class="rangka" style="width:${w}"></span></p>`;
   const tabel = (n) => `<div style="margin-bottom:16px">${baris('100%')}${Array.from({ length: n }, (_, i) =>
     baris(['88%', '74%', '82%', '68%'][i % 4])).join('')}</div>`;
@@ -6020,8 +6019,7 @@ const rangkaLaporan = () => `
   </div>
   <div class="kartu" aria-busy="true">
     <span class="rangka" style="width:120px"></span>
-    ${Array.from({ length: 8 }, (_, i) =>
-      `<div class="rangka-baris"><span class="rangka" style="width:${['92%', '78%', '86%', '70%'][i % 4]}"></span></div>`).join('')}
+    ${rangkaBaris(8, ['92%', '78%', '86%', '70%'])}
   </div>`;
 
 /* Penolong "data terakhir dulu" (bagian 365) pindah ke pos.js — bagian 369. */
@@ -6042,7 +6040,7 @@ async function tarikTabLaporan(tab) {
 const HARI_KK = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
 const BULAN_KK = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 const rangkaKunjungan = () => Array.from({ length: 2 }, () => `<div class="kartu" aria-busy="true" aria-label="Memuat kunjungan">
-  <span class="rangka" style="width:140px"></span><div class="rangka-baris"><span class="rangka tinggi" style="width:100%;height:104px"></span></div></div>`).join('');
+  <span class="rangka" style="width:140px"></span>${rangkaBaris(1, ['100%'], 104)}</div>`).join('');
 
 /** Deret hari awal..sampai (YYYY-MM-DD) — hitungan UTC, tidak terpengaruh zona waktu perangkat. */
 function hariKunjungan(awal, sampai) {
@@ -6915,24 +6913,39 @@ async function tarikKerugian(par) {
     ? [par.cabang]
     : (lintas && semua.length ? semua.slice() : [APP_STATE.cabang].filter(Boolean));
 
+  /* EMPAT panggilan, bukan tiga per cabang + dua (ADR-0606, Paket 3 butir 3.9 — diukur 2 Des 2026:
+     16 panggilan, 20,6 dtk). Opname, retur, dan stok masing-masing SATU panggilan untuk semua cabang;
+     server menjawab per cabang, dan jawabannya dipecah lagi ke bentuk lama di sini — hitungan di
+     bawah tidak berubah satu huruf pun. Cabang yang gagal tetap gagal SENDIRI (masuk `masalah`),
+     tidak terbaca sebagai daftar kosong. */
+  const banyak = { cabang_banyak: daftar };
+  const jOpname = API.daftarOpname({ ...banyak, batas: KR_BATAS_OPNAME });
+  const jRetur = API.daftarRetur({ ...banyak, dari: par.dari, sampai: par.sampai, batas: KR_BATAS_RETUR });
+  const jStok = API.stokTerkini({ ...banyak, dengan_produk: true }, { timeout: 120000 });
+  const pecah = (janji, c) => janji.then((j) => {
+    const x = ((j && j.per_cabang) || {})[c];
+    if (!x) throw new Error('Cabang ' + c + ' tidak ada di jawaban server.');
+    if (x.galat) throw new Error(x.galat);
+    return x.data;
+  });
   const kerja = [];
   daftar.forEach(c => {
-    kerja.push({ sumber: 'opname', cabang: c,
-                 janji: API.daftarOpname({ cabang: c, batas: KR_BATAS_OPNAME }) });
-    kerja.push({ sumber: 'retur', cabang: c,
-                 janji: API.daftarRetur({ cabang: c, dari: par.dari, sampai: par.sampai,
-                                          batas: KR_BATAS_RETUR }) });
-    kerja.push({ sumber: 'stok', cabang: c,
-                 janji: API.stokTerkini({ cabang: c, dengan_produk: true }) });
+    kerja.push({ sumber: 'opname', cabang: c, janji: pecah(jOpname, c) });
+    kerja.push({ sumber: 'retur', cabang: c, janji: pecah(jRetur, c) });
+    kerja.push({ sumber: 'stok', cabang: c, janji: pecah(jStok, c) });
   });
-  /* Dua tarikan "apa yang terjual" dilayani server sekaligus untuk semua cabang
-     — `produk_terjual` sendiri yang memutari cabangnya. Yang setahun dipakai
-     memisahkan barang yang benar-benar mati dari yang sekadar sepi di periode
-     yang sedang dilihat. */
-  kerja.push({ sumber: 'jual_periode', cabang: '*',
-               janji: API.produkTerjual({ cabang: par.cabang, dari: par.dari, sampai: par.sampai }) });
-  kerja.push({ sumber: 'jual_setahun', cabang: '*',
-               janji: API.produkTerjual({ cabang: par.cabang, hari: 366 }) });
+  /* "Apa yang terjual" — periode yang dilihat DAN setahun terakhir — dalam SATU panggilan:
+     `produk_terjual` sendiri yang memutari cabangnya. Yang setahun dipakai memisahkan barang
+     yang benar-benar mati dari yang sekadar sepi di periode yang sedang dilihat. */
+  const jJual = API.produkTerjual({ cabang: par.cabang, dari: par.dari, sampai: par.sampai, juga_hari: 366 });
+  const bagian = (k) => jJual.then((j) => {
+    const x = (j || {})[k];
+    if (!x) throw new Error('Jawaban produk terjual tidak lengkap.');
+    if (x.galat) throw new Error(x.galat);
+    return x.data;
+  });
+  kerja.push({ sumber: 'jual_periode', cabang: '*', janji: bagian('periode') });
+  kerja.push({ sumber: 'jual_setahun', cabang: '*', janji: bagian('setahun') });
 
   const jawab = await Promise.allSettled(kerja.map(k => k.janji));
   const masalah = [];
@@ -7710,10 +7723,13 @@ const SUMBER_JURNAL = { PENJUALAN: 'Nota', POS: 'Nota', VOID: 'Void nota', PEMBE
 
 /** Rincian satu jurnal (baca-saja), dibuka dari baris Buku besar. `akun` disorot. */
 async function bukaRincianJurnal(uuid, akun) {
-  Admin.dokumen('Rincian jurnal', rangkaLaporan());
+  /* Pop-up kertas sejak memuat, rangka berbentuk dokumen, jawaban basi dibuang (ADR-0606 butir 3.3) —
+     dulu rangkaLaporan (empat kotak + tabel) untuk SATU dokumen, lalu berganti gaya saat isi datang. */
+  const masih = Admin.bukaMemuat('Rincian jurnal', 'jurnal');
   let d;
   try { d = await API.rincianJurnal({ uuid }); }
-  catch (e) { return Admin.dokumen('Rincian jurnal', `<div class="pesan galat">${esc(e.message)}</div>`); }
+  catch (e) { return masih() && Admin.dokumen('Rincian jurnal', `<div class="pesan galat">${esc(e.message)}</div>`); }
+  if (!masih()) return;
   const lintas = new Set(d.baris.map(b => b.cabang)).size > 1;
   const baris = d.baris.map(b => `<tr${b.kode_akun === akun ? ' class="sorot-akun"' : ''}>
       <td data-l="Akun">${esc(b.kode_akun)} ${esc(b.nama_akun)}${b.kode_akun === akun ? ' <span class="lencana kuning">akun ini</span>' : ''}
@@ -7736,10 +7752,11 @@ async function bukaRincianJurnal(uuid, akun) {
 
 /** Penampil NOTA back office (bagian 541) — baca-saja; `retur` disorot "retur ini". */
 async function bukaRincianNota(cabang, uuid, retur) {
-  Admin.dokumen('Nota', rangkaLaporan());
+  const masih = Admin.bukaMemuat('Nota', 'nota');   // ADR-0606 butir 3.3, lihat bukaRincianJurnal
   let d;
   try { d = await API.rincianNota({ cabang, uuid }); }
-  catch (e) { return Admin.dokumen('Nota', `<div class="pesan galat">${esc(e.message)}</div>`); }
+  catch (e) { return masih() && Admin.dokumen('Nota', `<div class="pesan galat">${esc(e.message)}</div>`); }
+  if (!masih()) return;
   retur = retur || d.retur_asal || '';
   const jam = String(d.jam || '').substring(0, 5);
   const v = d.void;
@@ -7975,7 +7992,8 @@ async function tampilkanLabaRugi() {
   const w = $('#hasilKeuangan');
   const tiket = ++_keuTiket;
   const par = { periode: $('#keuPeriode').value, cabang: $('#keuCabang').value };
-  if (!bacaSimpanLap('laba_rugi', par)) w.innerHTML = '<div class="kartu">Menghitung…</div>';
+  /* Skeleton berbentuk laporannya, bukan kata 'Menghitung…' (ADR-0606 butir 3.3); bentuknya diingat per tab. */
+  if (!bacaSimpanLap('laba_rugi', par)) Rangka.pasang(w, rangkaLaporan());
   const gambarLR = (d) => {
     /* Atribut class SATU: atr (atributBukaAkun) membawa class="baris-klik" sendiri, dan atribut
        kedua yang senama dibuang pengurai HTML — kursor tangannya hilang (peninjau-rilis bagian 538). */
@@ -8048,7 +8066,8 @@ async function tampilkanNeraca() {
   const w = $('#hasilKeuangan');
   const tiket = ++_keuTiket;
   const par = { periode: $('#keuPeriode').value, cabang: $('#keuCabang').value };
-  if (!bacaSimpanLap('neraca', par)) w.innerHTML = '<div class="kartu">Menghitung…</div>';
+  /* Skeleton berbentuk laporannya, bukan kata 'Menghitung…' (ADR-0606 butir 3.3); bentuknya diingat per tab. */
+  if (!bacaSimpanLap('neraca', par)) Rangka.pasang(w, rangkaLaporan());
   const gambarNeraca = (d) => {
     const tabel = (judul, arr, total) => `<div class="kartu laporan-uang"><div class="bar-alat"><h3>${judul}</h3></div><div class="gulir-x"><table>
       ${arr.filter(a => !(String(a.kode) === '1-1200' && Math.abs(Number(a.jumlah) || 0) < 0.5))   /* 1-1200 ditutup — hanya tampil bila tak nol (bagian 430) */
@@ -8076,7 +8095,8 @@ async function tampilkanNeracaSaldo() {
   const w = $('#hasilKeuangan');
   const tiket = ++_keuTiket;
   const par = { periode: $('#keuPeriode').value, cabang: $('#keuCabang').value };
-  if (!bacaSimpanLap('neraca_saldo', par)) w.innerHTML = '<div class="kartu">Menghitung…</div>';
+  /* Skeleton berbentuk laporannya, bukan kata 'Menghitung…' (ADR-0606 butir 3.3); bentuknya diingat per tab. */
+  if (!bacaSimpanLap('neraca_saldo', par)) Rangka.pasang(w, rangkaLaporan());
   const gambarNS = (d) => {
     const baris = (a) => `<tr${a.hitungan ? ' style="color:var(--teks-redup)" title="Dihitung, bukan akun di buku: laba Januari s.d. bulan lalu"' : ' ' + atributBukaAkun(a.kode, d.periode, par.cabang)}>
       <td data-l="Kode">${esc(a.kode)}</td><td data-l="Akun">${esc(a.nama)}</td>
@@ -8115,8 +8135,12 @@ async function tampilkanUji() {
      daftar jurnal — pemeriksaan sebelum mengunci, bukan pengganti isinya. */
   const w = $('#hasilUji');
   Rangka.pasang(w, rangkaLaporan());
+  /* Tiket (ADR-0606 butir 3.3): uji periode lama yang selesai belakangan tidak menimpa yang baru. */
+  const tiket = w._tiketUji = (w._tiketUji || 0) + 1;
+  const masih = () => w.isConnected && w._tiketUji === tiket;
   try {
     const d = await API.ujiKebenaran({ periode: $('#jrnPeriode').value });
+    if (!masih()) return;
     w.innerHTML = `<div class="kartu"><h3>Uji kebenaran pembukuan — ${esc(d.periode)}</h3>
       <div class="gulir-x"><table><tr><th>Pemeriksaan</th><th>Nilai</th><th>Hasil</th></tr>
       ${/* TIGA keadaan. `lulus === null` berarti pemeriksaannya TIDAK BISA
@@ -8127,7 +8151,7 @@ async function tampilkanUji() {
         <td class="${h.lulus === null ? 'uji-tak' : h.lulus ? 'uji-lulus' : 'uji-gagal'}">${
           h.lulus === null ? 'TIDAK BISA DIPERIKSA' : h.lulus ? 'LULUS' : 'GAGAL'}</td></tr>`).join('')}
       </table></div></div>`;
-  } catch (e) { w.innerHTML = `<div class="pesan galat">${esc(e.message)}</div>`; }
+  } catch (e) { if (masih()) w.innerHTML = `<div class="pesan galat">${esc(e.message)}</div>`; }
 }
 
 /* ==================== KERUGIAN PERSEDIAAN DI LAPORAN KEUANGAN (bagian 306) ====================
@@ -8337,7 +8361,7 @@ async function perbaruiInfoData() {
   const tertahan = await DB.outboxJumlah();
   const stokWaktu = await DB.kvGet('stok_diperbarui', null);
   $('#infoData').innerHTML =
-    `Data master: ${umur === Infinity ? 'belum pernah' : umur.toFixed(1) + ' jam lalu'}<br>
+    `Data master: ${umur === Infinity ? 'belum pernah' : desimalTampil(umur, 1) + ' jam lalu'}<br>
      Stok: ${esc(waktuTampil(stokWaktu))}<br>
      Antrian kirim: <strong>${tertahan}</strong> dokumen`;
   $('#infoPerangkat').innerHTML =
@@ -8456,7 +8480,7 @@ async function perbaruiInfoLabel() {
        lebih pendek dari yang perlu, atau lebih panjang dari yang bisa dicetak. */
     const s = simbolData(tersedia);
     $('#infoLabelMuat').textContent =
-      `Ruang barcode ${tersedia.toFixed(0)}mm. Muat: ${s * 2} digit bila angka semua · ` +
+      `Ruang barcode ${desimalTampil(tersedia, 0)}mm. Muat: ${s * 2} digit bila angka semua · ` +
       `2 huruf + ${Math.max(0, (s - 3) * 2)} digit · ${s} karakter bila huruf semua.`;
   }
 }
@@ -9859,6 +9883,21 @@ function pasangEvent() {
     if (e.type === 'keydown') { if (e.key !== 'Enter' && e.key !== ' ') return; e.preventDefault(); }
     return jalankanSumber(tr);
   };
+  /* Enter/Spasi pada kendali yang difokus DITAHAN selama wadahnya memuat (ADR-0606, Paket 3 butir 3.3):
+     .memuat hanya mematikan klik tetikus (pointer-events) — papan ketik dulu tetap menembus, dan baris
+     yang bisa diklik pun ikut terbuka lewat Enter. Dipasang FASE TANGKAP sebelum pendengar lain. Tombol
+     Tutup tetap jalan: pengecualian yang sama dengan aturan CSS .memuat. */
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' && e.key !== ' ' && e.key !== 'Spacebar') return;
+    const t = e.target;
+    if (!t || !t.closest || !t.closest('.memuat')) return;
+    if (t.closest('[data-tutup], [data-tutup-lapshift]')) return;
+    /* Kotak isian tidak ditahan (peninjau-rilis): pemindai barcode mengetik lalu menekan Enter, dan
+       Enter yang ditelan diam-diam membuat hasil scan tidak pernah dikirim. */
+    if (t.closest('input, textarea, select, [contenteditable="true"]')) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }, true);
   document.addEventListener('click', klikBarisSumber);
   document.addEventListener('keydown', klikBarisSumber);
   document.addEventListener('click', e => {
@@ -9972,7 +10011,7 @@ function pasangEvent() {
       el.textContent = '⚠ Harga ' + (hari >= 1 ? Math.floor(hari) + ' hari' :
                                      Math.floor(umur) + ' jam') + ' lalu';
       el.className = 'lencana kuning';
-      judulBasi = 'Data master terakhir ditarik ' + umur.toFixed(1) +
+      judulBasi = 'Data master terakhir ditarik ' + desimalTampil(umur, 1) +
                   ' jam lalu. Sambungkan internet supaya harga dan produk ikut segar.';
     }
     else if (s.tertahan > 0)  { el.textContent = s.tertahan + ' menunggu'; el.className = 'lencana kuning'; }

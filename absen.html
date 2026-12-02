@@ -44,8 +44,10 @@
 
     <div class="abs-aksi" id="ahTombol">
       <button type="button" class="tombol utama" id="ahMasuk">Absen masuk</button>
-      <button type="button" class="tombol" id="ahPulang">Absen keluar</button>
+      <button type="button" class="tombol" id="ahPulang" disabled>Absen keluar</button>
     </div>
+    <!-- Arah yang berlaku hari ini (ADR-0606 butir 3.1); diisi absen-hp.js. -->
+    <p class="petunjuk" id="ahKetTombol">Belum absen masuk hari ini.</p>
 
     <!-- PIN awal dari admin wajib diganti saat absen pertama. -->
     <div id="ahGantiPin" class="absen-hp-pin" hidden>

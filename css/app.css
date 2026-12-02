@@ -590,7 +590,9 @@ button { cursor: pointer; border: none; border-radius: var(--radius); }
 /* KUNING sejak bagian 393 (pemilik: "supaya petugas admin tahu lebih cepat
    mana yang harus segera dikerjakan"). Setiap angka di sini adalah tugas yang
    menunggu — warna peringatan memang artinya, dan abu-abu yang tenang mudah
-   terlewat. Rupa yang sama dipakai lencana di judul grup dan di tab. */
+   terlewat. Sejak ADR-0606 (Paket 3 butir 3.6, pemilik 2 Des 2026: "Senada
+   sedang") kuning ini tinggal untuk lencana TAB halaman; di sidebar dan
+   flyout-nya lencana senada dengan tulisan menu — aturannya di bawah. */
 .sisi-lencana {
   flex: none; min-width: 20px; box-sizing: border-box;
   padding: 2px 6px; border-radius: 999px;
@@ -602,6 +604,18 @@ button { cursor: pointer; border: none; border-radius: var(--radius); }
    terbuka sudah memajang lencana tiap menunya. */
 .sisi-grup-tombol .sisi-lencana { margin-left: auto; }
 .sisi-grup-tombol[aria-expanded="true"] .sisi-lencana { display: none; }
+/* SIDEBAR (item menu, judul grup) dan flyout sidebar dilipat: SENADA SEDANG —
+   latar padat = warna tulisan menu 30 % di atas latar sidebar, garis sama,
+   angka = warna tulisan menu (ADR-0606 butir 3.6). Lewat currentColor dan
+   token latar, bukan angka warna tetap: ikut bila warna tulisan sidebar
+   berubah. Tab halaman (.lencana-tab, di luar sidebar) tetap kuning. */
+.sisi { --latar-lencana-sisi: var(--sisi-bg); }
+#flyoutSisi { --latar-lencana-sisi: var(--panel); }
+.sisi .sisi-lencana, .flyout-sisi .sisi-lencana {
+  color: inherit;
+  background: color-mix(in srgb, currentColor 30%, var(--latar-lencana-sisi));
+  border-color: color-mix(in srgb, currentColor 30%, var(--latar-lencana-sisi));
+}
 /* Di tab halaman: menempel di kanan nama tabnya. */
 .lencana-tab { display: inline-block; margin-left: 6px; padding: 0 6px; line-height: 1.45; vertical-align: 1px; }
 .lencana-tab[hidden] { display: none; }
@@ -784,7 +798,8 @@ button { cursor: pointer; border: none; border-radius: var(--radius); }
   position: absolute; top: 6px; right: 12px;
   min-width: 0; width: 8px; height: 8px; padding: 0;
   border-radius: 50%; overflow: hidden; text-indent: -99px;
-  background: var(--peringatan); border-color: var(--peringatan);
+  /* Titik = warna tulisan menu (ADR-0606 butir 3.6), bukan kuning. */
+  background: currentColor; border-color: currentColor;
 }
 #app.sisi-lipat .sisi-grup {
   /* Judul kelompok diganti garis pemisah — tetap ada jeda visual, tanpa teks terpotong */
@@ -1023,6 +1038,13 @@ td.sel-menu { width: 1%; white-space: nowrap; text-align: right; padding-left: 4
 .siluet > .rs-f.halus, .siluet > .rs-k { border-color: var(--garis-halus); }
 .siluet > .rs-g { height: 0; border-top: 1px solid var(--garis-halus); }
 .siluet > .rs-l { background: var(--panel-2); }   /* latar berwarna (bagian 438) */
+.siluet > .rs-c { background: var(--panel); }     /* kartu: warna kartunya sendiri, bukan --panel-2 (ADR-0606) */
+/* Tombol kaki dokumen yang belum datang (ADR-0606): ukuran dari isinya yang tak terlihat, warna rangka. */
+.aksi-modal > .tombol.rangka-tombol, .aksi-modal > .tombol.rangka-tombol:disabled {
+  opacity: 1; background: var(--panel-3); border-color: transparent; color: transparent;
+  box-shadow: none; cursor: default; pointer-events: none;
+}
+.aksi-modal > .rangka-tombol > * { visibility: hidden; }
 
 /* ---------- Bilah atas ---------- */
 .bar-atas {
@@ -2524,9 +2546,8 @@ a.mini-tautan:focus-visible { outline: 2px solid var(--utama); outline-offset: 2
 /* Di dalam petak, jarak antar kartu adalah GAP petaknya; margin-bawah bawaan
    .kartu (16px) di atas gap 16px membuat jarak baris terukur 32 (uji-ruang). */
 .petak-dash > .kartu { margin-bottom: 0; }
-.petak-dash-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-@media (max-width: 900px) { .petak-dash, .petak-dash-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 560px) { .petak-dash, .petak-dash-4 { grid-template-columns: 1fr; } }
+@media (max-width: 900px) { .petak-dash { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .petak-dash { grid-template-columns: 1fr; } }
 
 /* Daftar ringkas: satu baris 23 px, tanpa kepala tabel. Angka utama di kanan,
    angka pendamping (qty, poin, margin) redup di sebelahnya. */
@@ -3190,7 +3211,6 @@ table.matriks-kons .kosong { color: var(--teks-redup); opacity: .4; }
 .tabel-uang td, .tabel-uang th { font-variant-numeric: tabular-nums; }
 /* Tanggal DD-MM-YYYY tidak dipatah di tanda hubungnya (bagian 266). */
 .sel-tgl { white-space: nowrap; }
-.satuan-uang.satuan-tabel { display: block; margin: 0 0 6px; }
 /* Satu lebar per digit — tanpa ini kolom angka tidak pernah benar-benar
    lurus, dan itu yang membuat tabel terbaca "berantakan". */
 .laporan-uang table td, .laporan-uang table th { font-variant-numeric: tabular-nums; }
@@ -3895,7 +3915,8 @@ tr.baris-pindai > td { animation: sorot-pindai 1.2s ease-out; }
   #app.sisi-lipat .sisi-isi .item-nav .sisi-lencana {
     position: static; width: auto; height: auto; min-width: 20px;
     padding: 2px 6px; border-radius: 999px; overflow: visible; text-indent: 0;
-    background: var(--panel-2); border-color: var(--garis);
+    background: color-mix(in srgb, currentColor 30%, var(--latar-lencana-sisi));
+    border-color: color-mix(in srgb, currentColor 30%, var(--latar-lencana-sisi));
   }
   #app.sisi-lipat .sisi-isi .item-nav { justify-content: flex-start; padding: 8px 10px; }
   #app.sisi-lipat .sisi-grup {
@@ -4003,7 +4024,7 @@ tr.baris-pindai > td { animation: sorot-pindai 1.2s ease-out; }
   /* Kartu dasbor juga satu kolom di HP. Dua kolom di 390px memberi kartu
      156px — isinya 137px — sedangkan nominal miliaran butuh 155px pada
      --fs-19. Sama sebabnya dengan .petak-4 di atasnya. */
-  .petak-dash, .petak-dash-4 { grid-template-columns: 1fr; }
+  .petak-dash { grid-template-columns: 1fr; }
   /* Dan petak stok-mini. Dua kolom di 360px memberi 137px isi, miliaran
      butuh 155px.
 

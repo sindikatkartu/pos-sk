@@ -190,7 +190,6 @@ const Keranjang = (() => {
       if (t.bruto <= 0) return 0;
       return (t.diskon_item + t.diskon_nota) / t.bruto * 100;
     },
-    setCatatan(t)    { catatan = t || ''; },
 
     /* ---------- Klaim petugas ---------- */
 
@@ -228,18 +227,6 @@ const Keranjang = (() => {
       return Math.round(b.qty * b.faktor * (Number(b.poin_satuan) || 0) * 100) / 100;
     },
 
-    /**
-     * Poin bawaan seluruh baris yang TIDAK punya timnya sendiri — dasar klaim nota.
-     *
-     * Memakai tim EFEKTIF, bukan `b.tim` mentah: baris yang mendapat pemasang
-     * dari layar bayar juga keluar dari klaim nota, dan menghitungnya di sini
-     * berarti angka yang ditampilkan memuat pekerjaan yang bukan lagi miliknya.
-     */
-    poinSisaNota() {
-      return Math.round(baris.reduce((a, b) =>
-        a + (timEfektifBaris(b, petugasNota, pemasangNota).length
-             ? 0 : b.qty * b.faktor * (Number(b.poin_satuan) || 0)), 0) * 100) / 100;
-    },
 
     /** Tim yang mengerjakan satu baris. Daftar kosong = baris itu ikut klaim nota. */
     setTimBaris(id, daftar) {
@@ -623,6 +610,19 @@ const _KOLATOR = (typeof Intl !== 'undefined' && Intl.Collator)
   : null;
 
 /** Bandingkan dua teks seperti manusia membacanya. Dipakai dropdown & tabel. */
+
+/**
+ * Baris skeleton — SATU pembuat untuk semua layar (ADR-0606, Paket 3 butir 3.3; dulu delapan salinan
+ * yang hampir sama di admin.js, app.js, dan pos.js). `lebar` = daftar lebar yang diulang (bawaan
+ * 90/72/84/66 %); `tinggiPx` (pilihan) = keping tinggi seukuran isinya (grafik kunjungan).
+ */
+function rangkaBaris(n, lebar, tinggiPx) {
+  const l = lebar && lebar.length ? lebar : ['90%', '72%', '84%', '66%'];
+  const gaya = (w) => tinggiPx ? ' tinggi" style="width:' + w + ';height:' + tinggiPx + 'px' : '" style="width:' + w;
+  return Array.from({ length: n }, (_, i) =>
+    '<div class="rangka-baris"><span class="rangka' + gaya(l[i % l.length]) + '"></span></div>').join('');
+}
+
 /* ==================== RANGKA MENIRU BENTUK ASLI (bagian 262) ====================
    Pemilik 25 Sep 2026: "betulkan juga skeleton loadernya, ada yang tidak sesuai
    dengan tampilan aslinya. sisir semua layar". Diukur di 28 layar: rangka umum
@@ -653,8 +653,24 @@ const Rangka = (() => {
     Object.keys(localStorage).filter((k) => /^possk_rangka_/.test(k) && k !== KUNCI).forEach((k) => localStorage.removeItem(k));
   } catch (e) { /* diblokir: biarkan */ }
   const kelasLebar = () => (window.innerWidth < 620 ? 'hp' : window.innerWidth < 1024 ? 'tab' : 'pc');
+  /* Siluet diingat per TAB, bukan per wadah (ADR-0606, Paket 3 butir 3.3): satu wadah dipakai
+     beberapa tab (Laporan, Laporan Keuangan, Audit, Kas, Stok…), dan siluet tab sebelumnya yang
+     dipajang untuk tab lain adalah "berantakan" yang dilihat pemilik. Tab dikenali dari tombol
+     ber-atribut data-tab… yang bertanda .aktif (atau aria-selected) di layar aktif — KECUALI tab di
+     dalam wadah itu sendiri: saat memuat bilah tabnya belum tergambar, saat merekam sudah, dan kunci
+     yang berbeda di dua saat itu tidak pernah cocok. */
+  const tabAktif = (w) => {
+    const l = document.querySelector('.layar.aktif');
+    if (!l) return '';
+    const out = [];
+    l.querySelectorAll('button.aktif, [role="tab"][aria-selected="true"]').forEach((b) => {
+      if (w && w.contains(b)) return;
+      for (const a of b.attributes) if (/^data-tab/.test(a.name)) { out.push(a.name.replace(/^data-tab-?/, '') + '=' + a.value); break; }
+    });
+    return out.join(',');
+  };
   /* Pop-up (tanpaLayar, bagian 470) sama bentuknya dari layar mana pun ia dibuka. */
-  const kunci = (nama, tanpaLayar) => (tanpaLayar ? '' : (document.querySelector('.layar.aktif')?.id || '')) + '|' + nama + '|' + kelasLebar();
+  const kunci = (nama, tanpaLayar, w) => (tanpaLayar ? '' : (document.querySelector('.layar.aktif')?.id || '') + '~' + tabAktif(w)) + '|' + nama + '|' + kelasLebar();
   const baca = () => { try { return JSON.parse(localStorage.getItem(KUNCI) || '{}'); } catch (e) { return {}; } };
   const tulis = (k, b) => {
     try {
@@ -664,8 +680,7 @@ const Rangka = (() => {
       localStorage.setItem(KUNCI, JSON.stringify(s));
     } catch (e) { /* penuh/diblokir: tetap rangka umum */ }
   };
-  const garis = (n) => Array.from({ length: n }, (_, i) =>
-    `<div class="rangka-baris"><span class="rangka" style="width:${['90%', '72%', '84%', '66%'][i % 4]}"></span></div>`).join('');
+  const garis = (n) => rangkaBaris(n);
   const nGaris = (h) => Math.max(1, Math.min(14, Math.round((h - 36) / 30)));
   /**
    * Rangka dari bentuk yang diingat. Tiap blok dibingkai setinggi JARAK ke blok
@@ -687,6 +702,7 @@ const Rangka = (() => {
       case 'K': return '<span class="rs rs-k" style="' + kotak + '"></span>';
       case 'G': return '<span class="rs rs-g" style="' + kiri + 'top:' + x[2] + 'px"></span>';
       case 'L': return '<span class="rs rs-l" style="' + kotak + '"></span>';
+      case 'C': return '<span class="rs rs-c" style="' + kotak + '"></span>';
       default:  return '<span class="rangka rs" style="' + kotak + '"></span>';
     }
   }
@@ -707,7 +723,8 @@ const Rangka = (() => {
       /* Margin TEPI blok pertama & terakhir dipasang lagi di bingkainya: di
          tampilan asli margin itu bertumpuk dengan elemen di luar wadah, dan
          tanpa itu seluruh layar di bawahnya bergeser selebar margin. */
-      const tepi = (i === 0 && x.mt ? `margin-top:${x.mt}px;` : '') + (i === b.length - 1 && x.mb ? `margin-bottom:${x.mb}px;` : '');
+      const tepi = (i === 0 && x.mt ? `margin-top:${x.mt}px;` : '') + (i === b.length - 1 && x.mb ? `margin-bottom:${x.mb}px;` : '') +
+        (x.kw ? `margin-left:${x.kl / 10}%;width:${x.kw / 10}%;` : '');
       return `<div style="height:${i === b.length - 1 ? x.h : Math.max(0, x.langkah)}px;${tepi}">${dalam}</div>`;
     }).join('');
     return isi;
@@ -783,7 +800,10 @@ const Rangka = (() => {
            kepala tabel, kepala Konsolidasi — dulu tidak terekam, jadi rangka
            layar bertab kehilangan bingkainya. Hanya bila warnanya berbeda dari
            latar induknya; digambar SEBELUM isinya (urutan jalan = urutan cat). */
-        if (latar && r.width >= 24 && r.height >= 12 && g.backgroundColor !== latarInduk(e)) taruh('L', r, rad);
+        /* KARTU (ADR-0606): sejak bagian 527 tepinya tembus pandang, jadi ia sampai di sini — dan
+           .rs-l bercat --panel-2, SAMA dengan badan jendela tab di tema gelap: kartunya lenyap dari
+           rangka. Kartu direkam 'C', dicat warna kartu (--panel). */
+        if (latar && r.width >= 24 && r.height >= 12 && g.backgroundColor !== latarInduk(e)) taruh(e.classList.contains('kartu') ? 'C' : 'L', r, rad);
         if (sisi[0]) garisan.push([r.left, r.top, r.width]);
         if (sisi[2]) garisan.push([r.left, r.bottom - 1, r.width]);
       }
@@ -820,6 +840,10 @@ const Rangka = (() => {
     const dasar = rw.bottom - (parseFloat(g.paddingBottom) || 0) - (parseFloat(g.borderBottomWidth) || 0);
     const el = [...w.children].filter((e) => e.offsetParent !== null).slice(0, 30);
     const r = el.map((e) => e.getBoundingClientRect());
+    /* Blok yang LEBIH SEMPIT dari wadahnya (kartu Laba Rugi, ADR-0606) diingat kiri & lebarnya (permil isi
+       wadah). Tanpa ini ia digambar selebar wadah, dan keping di dalamnya ikut melar. */
+    const kiri0 = rw.left + (parseFloat(g.paddingLeft) || 0) + (parseFloat(g.borderLeftWidth) || 0);
+    const isiW = Math.max(1, w.clientWidth - (parseFloat(g.paddingLeft) || 0) - (parseFloat(g.paddingRight) || 0));
     const b = el.map((e, i) => {
       const h = Math.min(6000, Math.round(r[i].height));
       const langkah = Math.round((i + 1 < el.length ? r[i + 1].top : dasar) - r[i].top);
@@ -830,7 +854,10 @@ const Rangka = (() => {
       if (e.matches('.petak-mini, .petak')) {
         return { j: 'P', h, langkah, mt, mb, s, n: Math.min(12, e.children.length), c: e.className, cc: (e.children[0] && e.children[0].className) || '' };
       }
-      return { j: e.classList.contains('kartu') ? 'K' : 'L', h, langkah, mt, mb, s };
+      const o = { j: e.classList.contains('kartu') ? 'K' : 'L', h, langkah, mt, mb, s };
+      const kw = Math.round(r[i].width / isiW * 1000);
+      if (kw < 985) { o.kw = kw; o.kl = Math.max(0, Math.round((r[i].left - kiri0) / isiW * 1000)); }
+      return o;
     });
     return { b };
   }
@@ -848,7 +875,7 @@ const Rangka = (() => {
   function pasang(w, umum, nama, opsi) {
     if (!w) return;
     const o = opsi || {};
-    const k = kunci(nama || w.id || '', o.tanpaLayar);
+    const k = kunci(nama || w.id || '', o.tanpaLayar, w);
     w.dataset.rangka = nama || w.id || '';   // penanda wadah berangka (dibaca uji-rangka)
     const s = baca()[k];
     w.innerHTML = s && s.b && s.b.b && s.b.b.length ? gambar(s.b) : umum;
@@ -860,7 +887,7 @@ const Rangka = (() => {
       if (Date.now() > selesai) { obs.disconnect(); w._rekamRangka = null; return; }
       t = setTimeout(() => {
         if (w.querySelector('.rangka, [aria-busy="true"]')) return;
-        if (!w.isConnected || w.offsetParent === null || kunci(nama || w.id || '', o.tanpaLayar) !== k) return;
+        if (!w.isConnected || w.offsetParent === null || kunci(nama || w.id || '', o.tanpaLayar, w) !== k) return;
         if (w.querySelector(':scope > .pesan.galat')) return;
         const b = ukur(w);
         if (!b.b.length) return;
@@ -871,7 +898,23 @@ const Rangka = (() => {
     obs.observe(w, { childList: true, subtree: true });
     w._rekamRangka = obs;
   }
-  return { pasang, gambar, ukur, KUNCI };
+  /**
+   * Rekam bentuk `w` yang SUDAH berisi (ADR-0606, Paket 3 butir 3.3). Untuk pop-up dokumen: isinya
+   * digambar ulang utuh (wadah rangkanya ikut diganti), jadi pengamat pasang() tidak menyaksikan
+   * kedatangannya. Syaratnya sama dengan rekaman pasang(): tanpa rangka tersisa, bukan kotak galat.
+   */
+  function ingat(w, nama, opsi) {
+    if (!w) return;
+    const o = opsi || {};
+    const k = kunci(nama, o.tanpaLayar, w);
+    setTimeout(() => {
+      if (!w.isConnected || w.offsetParent === null || kunci(nama, o.tanpaLayar, w) !== k) return;
+      if (w.querySelector('.rangka, [aria-busy="true"]') || w.querySelector(':scope > .pesan.galat')) return;
+      const b = ukur(w);
+      if (b.b.length) tulis(k, b);
+    }, 350);
+  }
+  return { pasang, ingat, gambar, ukur, KUNCI };
 })();
 
 /** Mode lihat (bagian 257): peran yang mengawasi tanpa berjualan (Owner &
@@ -1092,6 +1135,17 @@ function teksProduk(p) {
   const tipe = String(o.tipe_hp || (o.kompatibel || []).map(k => k.tipe).join(' / ') || '').trim();
   const nama = String(o.nama || o.sku || '').trim();
   return tipe ? nama + ' — ' + tipe : nama;
+}
+
+/**
+ * Angka desimal untuk LAYAR: koma, bukan titik — "30,2%", "▲1,2 poin", "1,5 jam lalu"
+ * (ADR-0606, Paket 3 butir 3.4; layar Indonesia memakai koma desimal). `d` = jumlah angka
+ * di belakang koma, seperti toFixed. Satu penolong untuk persen, poin, jam, detik, dan mm.
+ * Koordinat dan lebar SVG/CSS serta GPS TIDAK lewat sini: itu bukan teks yang dibaca orang.
+ * Dijaga uji.js — toFixed( yang langsung disambung '%', ' poin', ' jam', atau 'mm' ditolak.
+ */
+function desimalTampil(n, d) {
+  return (Number(n) || 0).toFixed(d == null ? 1 : d).replace('.', ',');
 }
 
 /**
@@ -2279,7 +2333,7 @@ function lencanaTabHtml(menu, tab) {
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = { Harga, tanggalLokal, tanggalTambahHari, tglTampil, tglCetak, keTanggalCetak, waktuTampil, jamTampil,
                      angkaDari, ribuan, susunPeranNota, resolvePenjualPemasang,
-                     urutNama, urutkanOleh, angkaUrut,
+                     urutNama, urutkanOleh, angkaUrut, desimalTampil, rangkaBaris,
                      tokenProduk, cocokProduk, cariProduk, teksProduk,
                      timEfektifBaris, petugasUntukPeran, lencanaStok,
                      labelTimBaris, IKON, IKON_SUMBER, ikonAksi, jenisShiftAkun, jamShiftCocok, sapaanJam,
@@ -2326,8 +2380,7 @@ if (typeof module !== 'undefined' && module.exports) {
  * tidak digambar penggambar baru; hak yang dicabut di tengah sesi tidak
  * menampilkan angka yang kini tidak boleh dilihat. */
 /* Rangka umum (rangkaLaporan milik app.js tidak terlihat dari sini). */
-const RANGKA_LAP_UMUM = '<div class="kartu" aria-busy="true" aria-label="Memuat">' +
-  ['92%', '78%', '86%', '70%'].map((l) => '<div class="rangka-baris"><span class="rangka" style="width:' + l + '"></span></div>').join('') + '</div>';
+const RANGKA_LAP_UMUM = '<div class="kartu" aria-busy="true" aria-label="Memuat">' + rangkaBaris(4, ['92%', '78%', '86%', '70%']) + '</div>';
 /* Kode data (status, aksi audit, tipe mutasi: HURUF_BESAR) ditampilkan sebagai kata rapi (bagian 505) —
    "DIKIRIM" → "Dikirim", "VOID_PENJUALAN" → "Void penjualan". Hanya untuk TAMPILAN: nilai datanya,
    saringan, dan perbandingan tetap memakai kodenya. Yang bukan kode huruf besar dipulangkan apa adanya. */
