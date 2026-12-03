@@ -8079,7 +8079,7 @@ async function tampilkanNeraca() {
       </div>
       ${bolehIzin('laporan_keuangan', 'lihat') ? '<p class="petunjuk">Klik baris akun untuk membuka Buku besarnya.</p>' : ''}
       <div class="petak laporan-sempit">${tabel('ASET', d.aset, d.total_aset)}
-      <div>${tabel('LIABILITAS', d.liabilitas, d.total_liabilitas)}${tabel('EKUITAS', d.ekuitas, d.total_ekuitas)}</div></div>`;
+      <div class="kolom-neraca">${tabel('LIABILITAS', d.liabilitas, d.total_liabilitas)}${tabel('EKUITAS', d.ekuitas, d.total_ekuitas)}</div></div>`;
   };
   try {
     await denganSimpananLap(w, 'neraca', par, () => API.neraca(par), gambarNeraca,

@@ -590,9 +590,7 @@ button { cursor: pointer; border: none; border-radius: var(--radius); }
 /* KUNING sejak bagian 393 (pemilik: "supaya petugas admin tahu lebih cepat
    mana yang harus segera dikerjakan"). Setiap angka di sini adalah tugas yang
    menunggu — warna peringatan memang artinya, dan abu-abu yang tenang mudah
-   terlewat. Sejak ADR-0606 (Paket 3 butir 3.6, pemilik 2 Des 2026: "Senada
-   sedang") kuning ini tinggal untuk lencana TAB halaman; di sidebar dan
-   flyout-nya lencana senada dengan tulisan menu — aturannya di bawah. */
+   terlewat. Rupa yang sama dipakai lencana di judul grup dan di tab. */
 .sisi-lencana {
   flex: none; min-width: 20px; box-sizing: border-box;
   padding: 2px 6px; border-radius: 999px;
@@ -604,18 +602,6 @@ button { cursor: pointer; border: none; border-radius: var(--radius); }
    terbuka sudah memajang lencana tiap menunya. */
 .sisi-grup-tombol .sisi-lencana { margin-left: auto; }
 .sisi-grup-tombol[aria-expanded="true"] .sisi-lencana { display: none; }
-/* SIDEBAR (item menu, judul grup) dan flyout sidebar dilipat: SENADA SEDANG —
-   latar padat = warna tulisan menu 30 % di atas latar sidebar, garis sama,
-   angka = warna tulisan menu (ADR-0606 butir 3.6). Lewat currentColor dan
-   token latar, bukan angka warna tetap: ikut bila warna tulisan sidebar
-   berubah. Tab halaman (.lencana-tab, di luar sidebar) tetap kuning. */
-.sisi { --latar-lencana-sisi: var(--sisi-bg); }
-#flyoutSisi { --latar-lencana-sisi: var(--panel); }
-.sisi .sisi-lencana, .flyout-sisi .sisi-lencana {
-  color: inherit;
-  background: color-mix(in srgb, currentColor 30%, var(--latar-lencana-sisi));
-  border-color: color-mix(in srgb, currentColor 30%, var(--latar-lencana-sisi));
-}
 /* Di tab halaman: menempel di kanan nama tabnya. */
 .lencana-tab { display: inline-block; margin-left: 6px; padding: 0 6px; line-height: 1.45; vertical-align: 1px; }
 .lencana-tab[hidden] { display: none; }
@@ -798,8 +784,7 @@ button { cursor: pointer; border: none; border-radius: var(--radius); }
   position: absolute; top: 6px; right: 12px;
   min-width: 0; width: 8px; height: 8px; padding: 0;
   border-radius: 50%; overflow: hidden; text-indent: -99px;
-  /* Titik = warna tulisan menu (ADR-0606 butir 3.6), bukan kuning. */
-  background: currentColor; border-color: currentColor;
+  background: var(--peringatan); border-color: var(--peringatan);
 }
 #app.sisi-lipat .sisi-grup {
   /* Judul kelompok diganti garis pemisah — tetap ada jeda visual, tanpa teks terpotong */
@@ -3915,8 +3900,7 @@ tr.baris-pindai > td { animation: sorot-pindai 1.2s ease-out; }
   #app.sisi-lipat .sisi-isi .item-nav .sisi-lencana {
     position: static; width: auto; height: auto; min-width: 20px;
     padding: 2px 6px; border-radius: 999px; overflow: visible; text-indent: 0;
-    background: color-mix(in srgb, currentColor 30%, var(--latar-lencana-sisi));
-    border-color: color-mix(in srgb, currentColor 30%, var(--latar-lencana-sisi));
+    background: var(--panel-2); border-color: var(--garis);
   }
   #app.sisi-lipat .sisi-isi .item-nav { justify-content: flex-start; padding: 8px 10px; }
   #app.sisi-lipat .sisi-grup {
@@ -4057,7 +4041,10 @@ tr.baris-pindai > td { animation: sorot-pindai 1.2s ease-out; }
   /* Dua kolom itu untuk kartu ANGKA. Kartu berisi tombol dan kalimat — layar
      Perangkat — di 390px tinggal 187px per kolom, dan setiap tombolnya patah
      jadi tiga baris. */
-  .petak > .kartu:not(.statistik) { grid-column: 1 / -1; }
+  /* Pembungkus Liabilitas + Ekuitas Neraca (Paket 4 butir 4.8) ikut melintang: tanpa kelas ia
+     hanya satu kolom (158 px di 360) dan angka TOTAL keluar kotak 26 px. Dengan kelas, bukan
+     `div:not(.kartu)` yang ikut menangkap pembungkus lain. */
+  .petak > .kartu:not(.statistik), .petak > .kolom-neraca { grid-column: 1 / -1; }
 
   /* ---- Bar alat: satu kolom, sama lebar ----
      Dibiarkan `flex-wrap`, tiap kendali selebar isinya sendiri: "Semua kategori"
