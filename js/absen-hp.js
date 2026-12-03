@@ -197,6 +197,11 @@
      yang disetujui pemilik. Pertanyaan lokasi yang GAGAL tidak mematikannya: pintu itu hanya
      keterangan, dan orang yang berdiri di depan toko yang masih terkunci tidak boleh tertahan
      karena keterangannya tidak sampai — absennya sendiri tetap diperiksa server. */
+  /* SVG kamera diambil dari tombol di absen.html saat halaman dimuat — satu salinan saja. */
+  const SVG_KAMERA = (document.querySelector('#ahMasuk svg') || { outerHTML: '' }).outerHTML;
+  function tulisTombol(q, teks, berikon) {
+    $(q).innerHTML = (berikon ? SVG_KAMERA : '') + '<span>' + esc(teks) + '</span>';
+  }
   function terapkanTombol() {
     const berlaku = arahBerlaku();
     [['#ahMasuk', 'masuk'], ['#ahPulang', 'pulang']].forEach(([q, arah]) => {
@@ -205,8 +210,11 @@
       b.classList.toggle('utama', berlaku === arah);
       b.classList.toggle('sibuk', sibuk && kirimArah === arah);
     });
-    $('#ahMasuk').textContent = hariIni.masuk ? 'Sudah masuk ' + hariIni.masuk : hariIni.pulang ? 'Sudah masuk' : 'Absen masuk';
-    $('#ahPulang').textContent = hariIni.pulang ? 'Sudah keluar ' + hariIni.pulang : 'Absen keluar';
+    /* Ikon kamera hanya selama tombolnya berarti "tekan untuk memotret" (Paket 5 butir 5.11);
+       "Sudah masuk/keluar …" terkunci dan tidak memotret, jadi tanpa ikon. textContent dulu
+       membuang ikonnya — tulisannya kini di <span>. */
+    tulisTombol('#ahMasuk', hariIni.masuk ? 'Sudah masuk ' + hariIni.masuk : hariIni.pulang ? 'Sudah masuk' : 'Absen masuk', !hariIni.masuk && !hariIni.pulang);
+    tulisTombol('#ahPulang', hariIni.pulang ? 'Sudah keluar ' + hariIni.pulang : 'Absen keluar', !hariIni.pulang);
     $('#ahKetTombol').innerHTML = berlaku === 'masuk' ? 'Belum absen masuk hari ini.'
       : berlaku === 'pulang' ? 'Tekan <strong>Absen keluar</strong> saat pulang.' : 'Absen hari ini sudah lengkap.';
   }

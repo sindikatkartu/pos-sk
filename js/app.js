@@ -642,7 +642,7 @@ function rapikanTabel(akar) {
         t.createTHead().appendChild(pertama);
       }
     }
-    if (!t.tHead || !t.tHead.rows[0]) continue;
+    if (!t.tHead || !t.tHead.rows[0]) { beriPeranHpDua(t); continue; }
 
     const judul = [...t.tHead.rows[0].cells].map(sel => sel.textContent.trim());
     for (const tb of t.tBodies) {
@@ -671,7 +671,251 @@ function rapikanTabel(akar) {
         });
       }
     }
+    beriPeranHp(t, judul);
   }
+}
+
+/**
+ * DAFTAR RINGKAS DI HP (Paket 5 butir 5.1, ADR-0610). Di ≤ 620 px baris tabel tidak lagi jadi
+ * kotak berisi SEMUA kolom: tiap sel mendapat PERAN —
+ *   judul (baris 1 kiri) · nilai (baris 1 kanan, angka utama) · aksi (satu tombol di kanan) ·
+ *   ket (maks. tiga, baris 2; angka diberi nama kolomnya) · sisa (tersembunyi, dibuka ketuk) ·
+ *   aksi-bawah (antrean persetujuan: Setujui/Tolak tetap terlihat di bawah baris, R6).
+ * Peran DITULIS per tabel — kolom Admin.tabel `hp:`, tabel tulisan tangan `<th data-hp>` —
+ * menurut lampiran potret/paket-5/lampiran-peran.md. Kolom tanpa deklarasi memakai bawaan di
+ * bawah. `data-hp="tetap"` pada tabelnya = tabel yang sudah ringkas dibiarkan (R2). Tabel isian
+ * (sel berisi kotak isian, R3) dibiarkan dengan sendirinya. Hanya tampilan: tablet/PC tidak
+ * membaca atribut ini.
+ */
+const HP_JUDUL = ['Nama', 'Produk', 'Barang', 'Barang jadi', 'Supplier', 'Pelanggan', 'Petugas', 'Akun', 'Aset', 'Sumber',
+  'Aplikasi', 'Bahan', 'Metode', 'Kasir', 'Permintaan', 'Keterangan', 'Galat', 'Berkas', 'Yang berhutang', 'Nama perangkat',
+  'Cabang', 'Shift', 'No nota', 'No Nota', 'Nota', 'No dokumen', 'Dokumen', 'Rincian', 'Jenis', 'Bulan', 'Tanggal', 'Kode'];
+const HP_NILAI = ['Total', 'Nilai', 'Nominal', 'Sisa', 'Saldo akhir', 'Saldo', 'Diterima', 'Penjualan', 'Omzet', 'Bersih',
+  'Netto', 'Nilai buku', 'Eceran', 'Nilai selisih', 'Nilai retur', 'Selisih', 'Laba bersih', 'Jumlah', 'Sisa hutang',
+  'Uang dihitung', 'Subtotal', 'Total diskon', 'Diskon', 'Harga modal', 'Nilai modal', 'Saldo buku', 'Saldo sekarang', 'Poin',
+  'Margin', 'Kapasitas'];
+const HP_KET = ['Status', 'Tanggal', 'Buka', 'Cabang', 'Selisih', 'No dokumen', 'No nota', 'Nota', 'SKU', 'Kode', 'Supplier',
+  'Stok', 'Jatuh tempo', 'Telat', 'Kasir', 'Petugas'];
+/* aksi-menu = tombol baris tunggal yang di HP dibungkus ⋮ (Mutasi kas "Koreksi balik" — pemilik
+   3 Des 2026, kartu: "Koreksi balik ke ⋮ di HP"; di 360 px tombol berteks itu menaikkan baris ke 137 px). */
+const HP_PERAN = ['judul', 'nilai', 'ket', 'sisa', 'aksi', 'aksi-bawah', 'aksi-menu'];
+/**
+ * PERAN PER TABEL — salinan lampiran potret/paket-5/lampiran-peran.md (sesi diskusi, 3 Des 2026),
+ * SATU daftar untuk seluruh aplikasi supaya bisa dibaca berdampingan dengan lampirannya.
+ * Kunci = kepala kolom berurutan dipisah "|" (kolom tanpa kepala = kosong). Awalan "~" = cocok
+ * bila semua kolom yang DISEBUT di perannya ada (untuk tabel berkolom dinamis: per cabang, per
+ * aplikasi, per bulan, kolom yang bisa dipilih). Kolom yang tidak disebut = sisa; kolom berkepala
+ * kosong/"Aksi" = aksi kecuali disebut lain. "tetap" = dibiarkan berbentuk kotak (R2).
+ * `nilai=A|B` = angka utama diambil dari kolom yang TERISI (Debit atau Kredit). `ket=*bulan3` =
+ * tiga kolom bulan terakhir. `aksi-bawah=_` = kolom aksi tanpa kepala turun ke bawah baris (R6).
+ */
+const PERAN_HP = [
+  ['Jenis|Permintaan|Cabang|Oleh|Nilai|', 'judul=Permintaan; nilai=Nilai; ket=Jenis,Cabang,Oleh; aksi-bawah=_'],
+  /* Rincian Jejak audit: isi perubahan utuh dan boleh patah (bagian 550) — bawaan menebak "Sesudah" sebagai
+     angka (nowrap) dan teks panjang melebarkan pop-up sampai 2.700 px. */
+  ['Kolom|Sebelum|Sesudah', 'tetap'],
+  ['Sumber|Saldo awal|Deposit masuk|Saldo akhir|Konsumsi (modal)|Penjualan|Reward', 'judul=Sumber; nilai=Saldo akhir; ket=Saldo awal,Deposit masuk,Penjualan'],
+  ['Keterangan|Nominal|', 'judul=Keterangan; nilai=Nominal'],
+  /* Audit › Harga janggal (Paket 5 butir 5.9): lencana Tanda di baris kedua bersama Nota/Cabang/Kasir. */
+  ['Nota|Waktu|Cabang|Kasir|Barang|Tanda|Batas|Selisih|Izin ubah harga|', 'judul=Barang; nilai=Selisih; ket=Nota,Cabang,Kasir,Tanda'],
+  ['Kode|Nama|Jenis|Cabang|Urutan|', 'judul=Nama; ket=Kode,Jenis,Cabang'],
+  ['Tanggal|Cabang|Shift|Modal awal|Topup|Modal|Penjualan|Margin|Saldo akhir|Selisih kas|Reward|Status|', 'judul=Tanggal,Shift; nilai=Margin; ket=Cabang,Penjualan,Status'],
+  ['~Cabang|Total|Shift terakhir ditutup|Keadaan', 'judul=Cabang; nilai=Total; ket=Keadaan,Shift terakhir ditutup'],
+  ['Bulan|Masuk|Keluar|Bersih|Saldo akhir|', 'judul=Bulan; nilai=Saldo akhir; ket=Masuk,Keluar,Bersih'],
+  ['~Akun|Total', 'judul=Akun; nilai=Total; ket=*bulan3'],
+  ['Cabang|Shift|Tutup|Uang dihitung|Selisih|', 'judul=Cabang; nilai=Uang dihitung; ket=Shift,Tutup,Selisih'],
+  ['No.|Tanggal|Cabang|Akun kas|Rincian|Total', 'judul=Rincian; nilai=Total; ket=No.,Tanggal,Cabang'],
+  ['Tanggal|Sumber|Keterangan|Cabang|Debit|Kredit|Saldo', 'judul=Keterangan; nilai=Saldo; ket=Tanggal,Debit,Kredit'],
+  ['Tanggal|Sumber|Keterangan|Debit|Kredit|Saldo', 'judul=Keterangan; nilai=Debit|Kredit; ket=Tanggal,Saldo'],
+  ['Cocok|Tanggal|Keterangan|Cabang|Masuk|Keluar', 'judul=Keterangan; nilai=Masuk|Keluar; ket=Tanggal,Cabang,Cocok'],
+  ['Tanggal|Cabang|Dari akun|Akun lawan|Nominal|Keterangan|', 'judul=Keterangan; nilai=Nominal; ket=Tanggal,Dari akun,Akun lawan; aksi-menu=_'],
+  ['Dokumen|Nota asal|Barang|Kondisi|Nilai retur|Uang|Alasan', 'judul=Barang; nilai=Nilai retur; ket=Dokumen,Nota asal,Kondisi'],
+  ['Nota|Cabang|Nilai|Diajukan|Alasan|', 'judul=Nota; nilai=Nilai; ket=Cabang,Diajukan,Alasan; aksi-bawah=_'],
+  ['Akun|Nota|Nilai', 'tetap'],
+  ['Di-void oleh|Nota|Nilai', 'tetap'],
+  ['Alasan|Nota|Nilai', 'tetap'],
+  ['Nota|Nilai|Bayar|Diajukan → diputus|Nota sesudahnya|Alasan', 'judul=Nota; nilai=Nilai; ket=Diajukan → diputus,Bayar,Alasan'],
+  ['Nota|Nilai|Diajukan|Alasan|Status|', 'judul=Nota; nilai=Nilai; ket=Diajukan,Status,Alasan'],
+  ['~Nama|Eceran|SKU|Modal|Stok', 'judul=Nama; nilai=Eceran; ket=SKU,Modal,Stok'],
+  ['~Nama|Nilai|SKU|Status|Stok', 'judul=Nama; nilai=Nilai; ket=SKU,Status,Stok'],
+  ['No dokumen|Dari|Dikirim|Item|', 'judul=No dokumen; ket=Dari,Dikirim,Item'],
+  ['Tanggal|No dokumen|Rute|Item|Status|', 'judul=No dokumen; nilai=Status; ket=Tanggal,Rute,Item'],
+  ['No dokumen|Untuk|Diminta|Kemajuan|Status|', 'judul=No dokumen; nilai=Status; ket=Untuk,Diminta,Kemajuan'],
+  ['Tanggal|No dokumen|Rute|Peminta|Kemajuan|Status|', 'judul=No dokumen; nilai=Status; ket=Tanggal,Rute,Kemajuan'],
+  ['Tanggal|No dokumen|Cakupan|Item|Selisih|Nilai selisih|Status|', 'judul=No dokumen; nilai=Nilai selisih; ket=Tanggal,Selisih,Status'],
+  ['Tanggal|Barang jadi|Jadi|Gagal|Aplikasi|Modal/unit|Nilai|Oleh|', 'judul=Aplikasi; nilai=Nilai; ket=Tanggal,Barang jadi,Jadi'],
+  ['Aplikasi|Saldo buku|', 'judul=Aplikasi; nilai=Saldo buku'],
+  ['Tanggal|Jenis|Aplikasi|Masuk|Keluar|Keterangan', 'judul=Aplikasi; nilai=Masuk|Keluar; ket=Tanggal,Jenis,Keterangan'],
+  ['Barang jadi|Produksi|Jadi|Gagal|Modal rata-rata|Nilai', 'judul=Barang jadi; nilai=Nilai; ket=Produksi,Jadi,Gagal'],
+  ['Aplikasi|Isi saldo|Dipakai produksi|Redeem bonus|Cocokkan|Saldo sekarang', 'judul=Aplikasi; nilai=Saldo sekarang; ket=Isi saldo,Dipakai produksi,Redeem bonus'],
+  ['Bahan|Stok|Nilai', 'judul=Bahan; nilai=Nilai; ket=Stok'],
+  ['Tanggal|No dokumen|Supplier|Cabang|Total|Status|', 'judul=Supplier; nilai=Total; ket=Tanggal,No dokumen,Status'],
+  ['Tanggal|No PO|Supplier|Cabang|Barang|Estimasi|Status|', 'judul=Supplier; nilai=Status; ket=Tanggal,No PO,Estimasi'],
+  ['Tanggal|No dokumen|Supplier|Faktur asal|Klaim|Persediaan|Selisih|Penyelesaian', 'judul=Supplier; nilai=Selisih; ket=Tanggal,No dokumen,Faktur asal'],
+  ['Kode|Nama|Telepon|Level harga|Limit kredit|Termin|Piutang|', 'judul=Nama; nilai=Piutang; ket=Kode,Telepon,Level harga'],
+  ['Kode|Nama|Kontak|Telepon|Termin|', 'judul=Nama; ket=Kode,Kontak,Telepon'],
+  ['Kode|Nama|Peran utama|Kemampuan|Cabang|Telepon|', 'judul=Nama; ket=Kode,Peran utama,Cabang'],
+  ['Petugas|Hadir|Izin|Sakit|Terlambat|Lama terlambat|Pulang awal|Tidak absen pulang', 'judul=Petugas; ket=Hadir,Terlambat,Tidak absen pulang'],
+  ['Tanggal|Petugas|Cabang|Shift|Masuk|Pulang|Keterangan|Aksi', 'judul=Petugas; ket=Tanggal,Masuk,Pulang'],
+  ['Yang berhutang|Kepada|Sisa hutang|Aksi', 'judul=Yang berhutang; nilai=Sisa hutang; ket=Kepada'],
+  ['Cabang|Pelanggan|Tanggal|Jatuh tempo|Telat|Sisa|', 'judul=Pelanggan; nilai=Sisa; ket=Tanggal,Jatuh tempo,Telat'],
+  ['Cabang|Supplier|Tanggal|Jatuh tempo|Telat|Sisa|', 'judul=Supplier; nilai=Sisa; ket=Tanggal,Jatuh tempo,Telat'],
+  ['Tanggal|Nota|Omzet', 'judul=Tanggal; nilai=Omzet; ket=Nota'],
+  ['Kasir|Nota|Omzet', 'judul=Kasir; nilai=Omzet; ket=Nota'],
+  ['Metode|Nominal|Biaya MDR|Netto', 'judul=Metode; nilai=Nominal; ket=Biaya MDR,Netto'],
+  ['Cabang|Nota|Omzet|Retur|Laba kotor', 'judul=Cabang; nilai=Omzet; ket=Nota,Retur,Laba kotor'],
+  ['SKU|Nama|Qty|Omzet|Margin', 'judul=Nama; nilai=Omzet; ket=SKU,Qty,Margin'],
+  ['Dokumen|Tanggal|Nota asal|Jenis|Nilai|Alasan', 'judul=Dokumen; nilai=Nilai; ket=Tanggal,Nota asal,Jenis'],
+  ['No Nota|Tanggal|Jam|Kasir|Nilai|Alasan', 'judul=No Nota; nilai=Nilai; ket=Tanggal,Jam,Kasir'],
+  ['No nota|Tanggal|Jam|Cabang|Kasir|Shift|Pelanggan|Item|Diskon|Total|Laba kotor|Bayar', 'judul=No nota; nilai=Total; ket=Tanggal,Jam,Kasir,Bayar'],
+  ['Shift|Cabang|Petugas|Buka|Tutup|Nota|Penjualan|Kas awal|Kas sistem|Kas fisik|Selisih|Status', 'judul=Petugas; nilai=Penjualan; ket=Buka,Status,Selisih'],
+  ['Kode|Nama|Peran|Klaim|Nota|Poin|Omzet|Laba', 'judul=Nama; nilai=Omzet; ket=Peran,Nota,Poin'],
+  ['Cabang|Nota|Omzet|Omzet diklaim|Poin|Petugas', 'judul=Cabang; nilai=Omzet; ket=Nota,Omzet diklaim,Poin'],
+  ['No nota|Tanggal|Jam|Cabang|Kasir|Shift|Nilai|Di-void oleh|Waktu void|Alasan', 'judul=No nota; nilai=Nilai; ket=Tanggal,Kasir,Di-void oleh'],
+  ['No nota|SKU|Nama|Qty|Harga|Subtotal', 'judul=Nama; nilai=Subtotal; ket=No nota,Qty,Harga'],
+  ['Kasir|Nota|Total diskon|Rata-rata|Tertinggi|Disetujui atasan', 'judul=Kasir; nilai=Total diskon; ket=Nota,Rata-rata,Tertinggi'],
+  ['Tanggal|Nota|Kasir|Bruto|Diskon|%|Disetujui', 'judul=Nota; nilai=Diskon; ket=Tanggal,Kasir,Bruto'],
+  ['#|Pelanggan|Nota|Belanja|Retur|Bersih|Rata-rata/nota|Terakhir', 'judul=Pelanggan; nilai=Bersih; ket=Nota,Belanja,Retur'],
+  ['~Produk|Qty|Omzet|Laba|Margin', 'judul=Produk; nilai=Omzet; ket=Qty,Laba,Margin'],
+  ['Cabang|Penjualan bersih|Laba kotor|Beban|Lain-lain|Laba bersih|Margin', 'tetap'],
+  ['Kode|Akun|Saldo awal|Debit|Kredit|Saldo akhir', 'judul=Akun; nilai=Saldo akhir; ket=Kode,Debit,Kredit'],
+  ['Dokumen|Tanggal|Cabang|Item|Selisih|Kurang|Lebih|Bersih', 'judul=Dokumen; nilai=Bersih; ket=Tanggal,Cabang,Selisih'],
+  ['Dokumen|Tanggal|Cabang|SKU|Nama|Qty|Harga modal|Alasan', 'judul=Nama; nilai=Harga modal; ket=Tanggal,Cabang,Qty'],
+  ['SKU|Nama|Cabang|Kategori|Qty|Nilai modal|Terakhir bergerak', 'judul=Nama; nilai=Nilai modal; ket=SKU,Cabang,Qty'],
+  ['#|Cabang|Nota|Omzet|Poin|Petugas', 'judul=Cabang; nilai=Omzet; ket=Nota,Poin,Petugas'],
+  ['#|Petugas|Poin|Nota|Klaim|Omzet|Laba|Rincian peran', 'judul=Petugas; nilai=Poin; ket=Nota,Klaim,Omzet'],
+  ['Tanggal|Jam|Nota|Petugas|Peran|Cakupan|Poin|Bagian|Omzet', 'judul=Petugas; nilai=Poin; ket=Tanggal,Jam,Nota,Peran'],
+  ['Akun|Diajukan|Status|', 'judul=Akun; nilai=Status; ket=Diajukan; aksi-bawah=_'],
+  ['Kode|Nama|Tipe|Saldo|', 'judul=Nama; nilai=Saldo; ket=Kode,Tipe'],
+  ['Tanggal|Keterangan|Nominal|', 'judul=Keterangan; nilai=Nominal; ket=Tanggal'],
+  ['Tanggal|Jenis|Keterangan|Nilai', 'judul=Keterangan; nilai=Nilai; ket=Tanggal,Jenis'],
+  ['Aset|Cabang|Harga|Residu|Umur|Per bulan|Akumulasi|Nilai buku|Keadaan|', 'judul=Aset; nilai=Nilai buku; ket=Cabang,Keadaan,Per bulan'],
+  ['Petugas|Gaji pokok|Tunjangan|Bonus + komisi|Potongan kasbon|Diterima|Status|Aksi', 'judul=Petugas; nilai=Diterima; ket=Gaji pokok,Tunjangan,Status'],
+  ['Petugas|Diberikan|Sudah dipotong|Sisa|Aksi', 'judul=Petugas; nilai=Sisa; ket=Diberikan,Sudah dipotong'],
+  ['Bulan|Laba Rugi|Neraca|Terakhir di-upload', 'judul=Bulan; ket=Laba Rugi,Neraca,Terakhir di-upload'],
+  ['Akun|POS|Pulsa|Accurate|Gabungan', 'tetap'],
+  ['Akun|Nominal|Porsi', 'tetap'],
+  ['Keterangan|Nilai', 'tetap'],
+  ['ID|Nama|Username|Peran|Cabang|Login terakhir|', 'judul=Nama; ket=Username,Cabang,Peran'],
+  ['Kode|Nama|Keterangan|Batas diskon|Harga modal|', 'judul=Nama; ket=Kode,Batas diskon,Harga modal'],
+  ['Kode|Nama perangkat|Pemilik|Cabang|Status|Sinkron terakhir|', 'judul=Nama perangkat; nilai=Status; ket=Kode,Cabang,Pemilik'],
+  ['Kode|Nama|Alamat|Telepon|Prefix nota|', 'judul=Nama; ket=Kode,Telepon,Prefix nota'],
+  ['Kode|Nama|Urutan|', 'judul=Nama; ket=Kode,Urutan'],
+  ['Waktu|User|Cabang|Aksi|Objek|Perubahan', 'judul=Aksi; ket=Waktu,User,Objek'],
+  ['Terakhir|Galat|Kali|Cabang|', 'judul=Galat; ket=Terakhir,Kali,Cabang'],
+  ['Berkas|Jumlah sel|Kapasitas|Status|Sheet terbesar', 'judul=Berkas; nilai=Kapasitas; ket=Jumlah sel,Status,Sheet terbesar'],
+  ['Aksi|n|Tengah|Server|Jalan|Terburuk|Gagal', 'judul=Aksi; nilai=Tengah; ket=n,Terburuk,Gagal']
+];
+/** Peran yang ditulis untuk tabel berkepala `judul` (daftar kepala kolom), atau '' bila tidak ada. */
+function peranHpTabel(judul) {
+  const kunci = judul.join('|');
+  let hasil = '', luas = -1;
+  for (const [k, p] of PERAN_HP) {
+    if (k === kunci) return p;
+    if (k[0] !== '~') continue;
+    const perlu = k.slice(1).split('|');
+    if (perlu.every((h) => judul.includes(h)) && perlu.length > luas) { hasil = p; luas = perlu.length; }
+  }
+  return hasil;
+}
+/* Angka (bukan tanggal/kode/jam berlencana) di keterangan diberi nama kolomnya: "Modal 2.000". */
+const HP_ANGKA = /^[−+-]?\s*(Rp)?\s*[\d.]+(,\d+)?\s*(%|x|×)?$/;
+
+/* Tabel tanpa kepala yang tiap barisnya nama + angka (Laba Rugi, Neraca): di HP jadi SATU baris
+   nama kiri · angka kanan (Paket 5 butir 5.1, lampiran: "bentuk 4.8 dipertahankan"). Baris judul
+   kelompok (sel melintang) tetap aturannya sendiri. */
+function beriPeranHpDua(t) {
+  if (!t.parentElement || !t.parentElement.classList.contains('gulir-x')) return;
+  const baris = [...t.tBodies].flatMap((tb) => [...tb.rows]).filter((r) => !r.querySelector(':scope > td[colspan], :scope > th[colspan]'));
+  if (!baris.length || !baris.every((r) => r.cells.length === 2)) return;
+  t.dataset.hp = 'dua';
+  baris.forEach((r) => { r.cells[0].dataset.hp = 'judul'; r.cells[1].dataset.hp = 'nilai'; });
+}
+
+function beriPeranHp(t, judul) {
+  if (t.dataset.hp === 'tetap' || !t.parentElement || !t.parentElement.classList.contains('gulir-x')) return;
+  const th = [...t.tHead.rows[0].cells];
+  const baris = [...t.tBodies].flatMap((tb) => [...tb.rows]).filter((r) => !r.querySelector(':scope > td[colspan]'));
+  /* R3: tabel isian dibiarkan. */
+  if (baris.some((r) => r.querySelector('input:not([type=checkbox]), select, textarea'))) { t.dataset.hp = 'tetap'; return; }
+  /* Kolom angka: dari kepala/kelas sel, atau dari ISI beberapa baris pertama — tabel tulisan
+     tangan jarang memberi kelas `angka` pada sel uangnya (yang ada hanya rp()). */
+  const contoh = baris.slice(0, 5);
+  const angka = th.map((h, i) => h.classList.contains('angka') || contoh.some((r) => {
+    const c = r.cells[i];
+    if (!c) return false;
+    return c.classList.contains('angka') || !!c.querySelector('.rp, .angka-uang') || HP_ANGKA.test(c.textContent.trim());
+  }));
+  /* Deklarasi tabel: atribut data-hp-peran="judul=Nama; nilai=Eceran; ket=SKU,Modal,Stok" (Admin.tabel:
+     opsi.hpPeran) — kolom menurut kepala kolomnya; yang tidak disebut = sisa, kolom berkepala kosong
+     atau "Aksi" = aksi (R1). Tabel yang dideklarasikan TIDAK diisi bawaan: tanpa "nilai=" berarti
+     memang tanpa angka utama. Per kolom tetap boleh `<th data-hp>`. */
+  const tulisan = t.dataset.hpPeran || peranHpTabel(judul);
+  if (tulisan === 'tetap') { t.dataset.hp = 'tetap'; return; }      /* R2 */
+  const dekl = {};
+  String(tulisan).split(';').forEach((bag) => {
+    const m = bag.split('=');
+    if (m.length !== 2 || !HP_PERAN.includes(m[0].trim())) return;
+    const p = m[0].trim();
+    m[1].split(/[,|]/).map((s) => s.trim()).filter(Boolean).forEach((k) => {
+      if (k === '*bulan3') judul.filter((j) => /^[A-Z][a-z]{2} \d{4}$/.test(j)).slice(-3).forEach((j) => { dekl[j] = p; });
+      else dekl[k === '_' ? '' : k] = p;
+    });
+  });
+  const ditulis = !!tulisan || th.some((h) => HP_PERAN.includes(h.dataset.hp));
+  const peran = th.map((h, i) => {
+    const d = h.dataset.hp || (Object.prototype.hasOwnProperty.call(dekl, judul[i]) ? dekl[judul[i]] : '');
+    if (HP_PERAN.includes(d)) return d;
+    if (judul[i] === '' || judul[i] === 'Aksi') return 'aksi';      /* R1 */
+    return ditulis ? 'sisa' : '';
+  });
+  const bebas = (i) => peran[i] === '';
+  if (!peran.includes('judul')) {
+    let i = -1;
+    for (const k of HP_JUDUL) { i = judul.findIndex((j, x) => j === k && bebas(x) && !angka[x]); if (i >= 0) break; }
+    if (i < 0) i = judul.findIndex((j, x) => bebas(x));
+    if (i >= 0) peran[i] = 'judul';
+  }
+  if (!peran.includes('nilai')) {
+    let i = -1;
+    for (const k of HP_NILAI) { i = judul.findIndex((j, x) => j === k && bebas(x) && angka[x]); if (i >= 0) break; }
+    if (i < 0) { const a = judul.map((j, x) => x).filter((x) => bebas(x) && angka[x]); i = a.length ? a[a.length - 1] : -1; }
+    if (i < 0) i = judul.findIndex((j, x) => j === 'Status' && bebas(x));      /* R4 */
+    if (i >= 0) peran[i] = 'nilai';
+  }
+  const nKet = () => peran.filter((p) => p === 'ket').length;
+  for (const k of HP_KET) { if (nKet() >= 3) break; const i = judul.findIndex((j, x) => j === k && bebas(x)); if (i >= 0) peran[i] = 'ket'; }
+  for (let i = 0; i < peran.length && nKet() < 3; i++) if (bebas(i)) peran[i] = 'ket';
+  for (let i = 0; i < peran.length; i++) if (bebas(i)) peran[i] = 'sisa';
+  /* Bawaan: satu kolom sisa ditampilkan saja, tidak disembunyikan di balik "+1 lainnya". Tabel
+     yang dideklarasikan mengikuti deklarasinya (lampiran menulis sisa tunggal dengan sengaja). */
+  if (!ditulis && peran.filter((p) => p === 'sisa').length === 1) peran[peran.indexOf('sisa')] = 'ket';
+  th.forEach((h, i) => { h.dataset.hpPeran = peran[i]; });
+  const dua = peran.filter((p) => p !== 'aksi' && p !== 'aksi-bawah').length === 2 && peran.includes('judul') && peran.includes('nilai')
+    && !t.dataset.hpPeran;
+  t.dataset.hp = dua ? 'dua' : 'ringkas';
+  baris.forEach((r) => {
+    let sisa = 0;
+    const nilaiGanda = peran.filter((x) => x === 'nilai').length > 1;
+    [...r.cells].forEach((sel, i) => {
+      const p = peran[i] || 'sisa';
+      sel.dataset.hp = p === 'aksi-menu' ? 'aksi' : p;
+      if (p === 'aksi-menu') sel.dataset.hpMenu = '';
+      const teks = sel.textContent.trim();
+      if (p === 'sisa' && teks) sisa++;
+      if ((p === 'ket' || p === 'sisa') && teks && (angka[i] || HP_ANGKA.test(teks))) sel.dataset.hpNama = '';
+      /* Angka utama yang punya PASANGAN ("Debit|Kredit", "Masuk|Keluar") diberi nama kolomnya — dua-duanya positif,
+         jadi tanpa nama arah uangnya hilang di HP (peninjau rilis; pemilik 3 Des 2026, "Nama kolom kecil di depan"). */
+      if (p === 'nilai' && nilaiGanda && teks) sel.dataset.hpNama = '';
+    });
+    satuTombolHp(r);
+    const aksi = r.querySelector(':scope > td[data-hp="aksi"]');
+    if (aksi) ukurAksiHp(aksi);
+    /* Baris yang SUDAH membuka dokumen tetap membuka dokumennya — rinciannya ada di sana. */
+    const bisaKlik = r.classList.contains('baris-klik') || r.matches('[data-buka-sumber], [data-lapshift], [tabindex]');
+    if (sisa >= 1 && !bisaKlik) r.dataset.hpLagi = '+' + sisa + ' lainnya';
+    else delete r.dataset.hpLagi;
+  });
 }
 
 /**
@@ -682,19 +926,286 @@ function rapikanTabel(akar) {
  * kedua puluh satu. Biayanya kecil — hanya simpul yang BARU ditambahkan yang
  * disisir, dan tabel yang sudah dirapikan ditandai supaya tidak disentuh lagi.
  */
+/**
+ * Paket 5 butir 5.6 (HP saja, pemilik 3 Des 2026): kartu "Download laporan ini" / "Cetak laporan
+ * ini" (`.kartu-unduh`) disembunyikan CSS di ≤ 620 px dan tindakannya muncul di menu ⋮ — di
+ * ujung kanan baris tab Laporan Keuangan, dan di sebelah Uji kebenaran di Jurnal & Tutup Buku
+ * (pemilik, kartu: "Ujung kanan baris tab"). Isinya DIBANGUN dari kartu yang sedang tampil,
+ * bukan disusun ulang di tiap laporan: tidak ada kartu (atau wadahnya tersembunyi) = tidak ada ⋮.
+ * Tablet/PC tidak berubah — ⋮ ini disembunyikan CSS di sana.
+ */
+function segarkanUnduhHp(idHasil, idSlot) {
+  const slot = $(idSlot), hasil = $(idHasil);
+  if (!slot || !hasil) return;
+  const k = hasil.classList.contains('sembunyi') ? null : hasil.querySelector('.kartu-unduh');
+  let isi = '';
+  const b = k && k.querySelector('[data-ekspor][data-format]');
+  if (b) {
+    let par = {};
+    try { par = JSON.parse(b.dataset.params || '{}'); } catch (_) { /* params selalu JSON dari tombolEkspor */ }
+    isi = Admin.butirEkspor(b.dataset.ekspor, par);
+  } else if (k && k.querySelector('#btnCetakKerugian')) {
+    isi = `<button class="popover-item" role="menuitem" data-cetak-kerugian>${ikonAksi('cetak')}<span>Cetak A4</span></button>`;
+  }
+  const kunci = idSlot.replace('#', '');
+  slot.innerHTML = isi ? Admin.menuTindakan({ id: 'menu' + kunci, idTombol: 'btn' + kunci, kunci, isi }) : '';
+  /* Jalur tab berhenti sebelum ⋮ (CSS 5.6): tab AKTIF digeser masuk pandangan, supaya tidak terpotong di
+     ujung jalur ("Laba Rug…", sesi diskusi, pencocokan Paket 5). Tanpa ⋮ jalurnya tidak bergeser. */
+  const jalur = slot.parentElement && slot.parentElement.querySelector(':scope > .tab-modal');
+  const akt = jalur && jalur.querySelector('button.aktif');
+  if (isi && akt && jalur.scrollWidth > jalur.clientWidth) {
+    const rj = jalur.getBoundingClientRect(), ra = akt.getBoundingClientRect();
+    if (ra.right > rj.right) jalur.scrollLeft += Math.ceil(ra.right - rj.right) + 8;
+    else if (ra.left < rj.left) jalur.scrollLeft -= Math.ceil(rj.left - ra.left) + 8;
+  }
+}
+
+/**
+ * Paket 5 butir 5.3 (HP saja): `.petunjuk` yang berdiri di kartu atau bar dan lebih dari dua
+ * baris dilipat jadi DUA baris + tombol "Selengkapnya". Pelipatnya CSS (hanya ≤ 620 px); di
+ * sini hanya calon ditandai dan tombolnya dipasang bila teksnya MEMANG terpotong. Diukur lewat
+ * ResizeObserver, bukan sekali saat digambar: layar yang digambar selagi tersembunyi baru punya
+ * ukuran ketika ditampilkan, dan HP yang diputar/dilebarkan ke tablet harus melepas tombolnya.
+ * Sesudah dibuka tetap terbuka sampai layarnya digambar ulang (simpul baru = terlipat lagi).
+ * `.pesan` bukan `.petunjuk` — tidak pernah dilipat. Sel tabel, pop-up, popover, dan layar
+ * Kasir tidak disentuh.
+ */
+const CALON_LIPAT = '.kartu > p.petunjuk, .kartu > div.petunjuk, .bar-alat > p.petunjuk';
+let _pengamatLipat = null;
+function periksaLipat(p) {
+  if (!p.isConnected) { _pengamatLipat.unobserve(p); return; }
+  if (p.classList.contains('terbuka')) return;
+  const n = p.nextElementSibling;
+  const tombol = n && n.classList.contains('selengkapnya') ? n : null;
+  const potong = p.clientHeight > 0 && p.scrollHeight > p.clientHeight + 1;
+  if (potong && !tombol) p.insertAdjacentHTML('afterend', '<button type="button" class="selengkapnya" aria-expanded="false">Selengkapnya</button>');
+  else if (!potong && tombol) tombol.remove();
+}
+function lipatPetunjuk(akar) {
+  if (!akar || akar.nodeType !== 1 || typeof ResizeObserver !== 'function') return;
+  const calon = akar.matches(CALON_LIPAT) ? [akar] : akar.querySelectorAll(CALON_LIPAT);
+  calon.forEach((p) => {
+    if (p.classList.contains('petunjuk-lipat') || p.closest('.modal, td, th, .popover-akun, .layar.kasir')) return;
+    p.classList.add('petunjuk-lipat');
+    if (!_pengamatLipat) _pengamatLipat = new ResizeObserver((es) => es.forEach((e) => periksaLipat(e.target)));
+    _pengamatLipat.observe(p);
+  });
+}
+
+/**
+ * FILTER HP (Paket 5 butir 5.4): tombol .tombol-filter-hp membuka/menutup panel saringannya di
+ * bawah bar (bukan pop-up — hasilnya tetap terlihat). Lencananya = jumlah saringan di panel yang
+ * tidak di nilai bawaan (`data-bawaan`). Keadaan buka diingat per panel selama aplikasi hidup:
+ * layar yang menggambar ulang bar sesudah saringan diganti tidak menutup panelnya.
+ */
+const _filterHpBuka = new Set();
+function segarkanFilterHp(akar) {
+  if (!akar || akar.nodeType !== 1) return;
+  const daftar = akar.matches('.tombol-filter-hp') ? [akar] : akar.querySelectorAll('.tombol-filter-hp');
+  daftar.forEach((b) => {
+    const panel = document.getElementById(b.getAttribute('aria-controls'));
+    if (!panel) return;
+    const aktif = [...panel.querySelectorAll('select[data-bawaan]')].filter((s) => s.value !== s.dataset.bawaan).length;
+    const l = b.querySelector('.lencana-filter');
+    if (l) { l.textContent = aktif; l.hidden = !aktif; }
+    b.setAttribute('aria-label', aktif ? 'Filter — ' + aktif + ' aktif' : 'Filter');
+    const buka = _filterHpBuka.has(panel.id);
+    b.setAttribute('aria-expanded', buka ? 'true' : 'false');
+    const bar = b.closest('.bar-alat');
+    if (bar) bar.classList.toggle('filter-buka', buka);
+  });
+}
+/* Teks bantu kotak cari versi HP (Paket 5 butir 5.8): `data-ph-hp` dipakai ≤ 620 px, teks
+   panjang aslinya di tablet/PC. Ditukar saat digambar dan saat lebar layar melintasi 620. */
+const _hpSempit = window.matchMedia ? window.matchMedia('(max-width: 620px)') : { matches: false };
+function tukarTeksCariHp(akar) {
+  if (!akar || akar.nodeType !== 1) return;
+  const daftar = akar.matches('[data-ph-hp]') ? [akar] : akar.querySelectorAll('[data-ph-hp]');
+  daftar.forEach((el) => {
+    if (!el.dataset.phLebar) el.dataset.phLebar = el.placeholder;
+    el.placeholder = _hpSempit.matches ? el.dataset.phHp : el.dataset.phLebar;
+  });
+}
+function pasangFilterHp() {
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('.tombol-filter-hp');
+    if (!b) return;
+    const id = b.getAttribute('aria-controls');
+    if (_filterHpBuka.has(id)) _filterHpBuka.delete(id); else _filterHpBuka.add(id);
+    segarkanFilterHp(b);
+  });
+  document.addEventListener('change', (e) => {
+    const p = e.target.closest('.panel-filter-hp');
+    if (p) document.querySelectorAll(`.tombol-filter-hp[aria-controls="${p.id}"]`).forEach(segarkanFilterHp);
+  });
+  if (_hpSempit.addEventListener) _hpSempit.addEventListener('change', () => tukarTeksCariHp(document.body));
+}
+
+/**
+ * DASHBOARD DILIPAT DI HP (Paket 5 butir 5.7, pemilik: "Ikut, mock dulu", lalu "Diingat per HP").
+ * Setiap .kartu-dash / .kartu-cab Dashboard bisa dilipat: judulnya (h4) jadi tombol buka/tutup
+ * selebar kartu. Kartu yang tertutup tetap menampilkan judul + lencana ringkasnya (".ringkas-dash",
+ * atau lencana kuning/merah di isinya; maks. 3) — "2 menunggu", "1 selisih" terbaca tanpa membuka.
+ * Bawaan: hanya Cabang sekilas terbuka. Buka/tutup DIINGAT per perangkat (localStorage; gagal =
+ * bawaan). Hanya tampilan: data tetap satu panggilan `monitor`. Strip peringatan dan KPI bukan
+ * kartu lipat. Tablet/PC: semua kartu terbuka, judul bukan tombol (atributnya dilepas).
+ */
+const KUNCI_LIPAT_DASH = 'possk-dash-lipat';
+const TERBUKA_BAWAAN_DASH = ['cabSekilas'];
+function bacaLipatDash() {
+  try { return JSON.parse(localStorage.getItem(KUNCI_LIPAT_DASH) || '{}') || {}; } catch (_) { return {}; }
+}
+function tulisLipatDash(id, buka) {
+  try { const s = bacaLipatDash(); s[id] = buka; localStorage.setItem(KUNCI_LIPAT_DASH, JSON.stringify(s)); } catch (_) { /* bawaan saja */ }
+}
+function kartuDashTerbuka(id) {
+  const s = bacaLipatDash();
+  return Object.prototype.hasOwnProperty.call(s, id) ? !!s[id] : TERBUKA_BAWAAN_DASH.includes(id);
+}
+function lipatKartuDash(akar) {
+  if (!akar || akar.nodeType !== 1) return;
+  const daftar = akar.matches('#layarDashboard :is(.kartu-dash, .kartu-cab)') ? [akar]
+    : akar.querySelectorAll('#layarDashboard :is(.kartu-dash, .kartu-cab)');
+  daftar.forEach((k) => {
+    const h = k.querySelector(':scope > h4');
+    if (!h) return;
+    const id = k.id || (h.firstChild && h.firstChild.textContent.trim()) || '';
+    k.dataset.lipat = id;
+    /* Lencana ringkas kartu tertutup — disalin dari isinya, bukan dihitung ulang. */
+    const asal = k.querySelector('.ringkas-dash') ? [...k.querySelectorAll('.ringkas-dash .lencana')]
+      : [...k.querySelectorAll('.lencana.kuning, .lencana.merah')].filter((l) => !l.closest('h4'));
+    let r = k.querySelector(':scope > .ringkas-lipat');
+    if (!r) { h.insertAdjacentHTML('afterend', '<div class="ringkas-lipat"></div>'); r = k.querySelector(':scope > .ringkas-lipat'); }
+    r.innerHTML = asal.slice(0, 3).map((l) => l.outerHTML).join('');
+    terapkanLipatDash(k);
+  });
+}
+function terapkanLipatDash(k) {
+  const h = k.querySelector(':scope > h4');
+  if (!h) return;
+  const hp = _hpSempit.matches, buka = !hp || kartuDashTerbuka(k.dataset.lipat);
+  k.classList.toggle('terlipat', !buka);
+  if (hp) { h.setAttribute('role', 'button'); h.tabIndex = 0; h.setAttribute('aria-expanded', buka ? 'true' : 'false'); }
+  else { h.removeAttribute('role'); h.removeAttribute('tabindex'); h.removeAttribute('aria-expanded'); }
+}
+function pasangLipatDash() {
+  const ganti = (e) => {
+    const h = e.target.closest('#layarDashboard :is(.kartu-dash, .kartu-cab) > h4');
+    if (!h || !_hpSempit.matches || e.target.closest('button, a, select, input, .seg')) return;
+    if (e.type === 'keydown' && e.key !== 'Enter' && e.key !== ' ') return;
+    if (e.type === 'keydown') e.preventDefault();
+    const k = h.parentElement;
+    tulisLipatDash(k.dataset.lipat, k.classList.contains('terlipat'));
+    terapkanLipatDash(k);
+  };
+  document.addEventListener('click', ganti);
+  document.addEventListener('keydown', ganti);
+  if (_hpSempit.addEventListener) _hpSempit.addEventListener('change', () =>
+    document.querySelectorAll('#layarDashboard [data-lipat]').forEach(terapkanLipatDash));
+}
+
+/* Tombol baris di HP diletakkan mutlak di kanan; barisnya memberi ruang selebar tombol itu
+   (--lebar-aksi). Diukur ResizeObserver: tombol berteks ("Terima bayar") jauh lebih lebar dari ⋮,
+   dan baris yang digambar selagi layarnya tersembunyi baru punya ukuran saat ditampilkan. */
+let _pengamatAksi = null;
+function ukurAksiHp(sel) {
+  if (typeof ResizeObserver !== 'function') return;
+  if (!_pengamatAksi) _pengamatAksi = new ResizeObserver((es) => es.forEach((e) => {
+    const td = e.target, tr = td.parentElement;
+    if (!td.isConnected || !tr) { _pengamatAksi.unobserve(td); return; }
+    const w = Math.ceil(td.getBoundingClientRect().width);
+    if (w > 0) tr.style.setProperty('--lebar-aksi', w + 'px');
+  }));
+  _pengamatAksi.observe(sel);
+}
+
+/* SATU TOMBOL PER BARIS DI HP (Paket 5 butir 5.1): baris yang punya ⋮ memindahkan tombol lainnya
+   (Label stiker Produk — ADR-0418 hanya untuk PC/tablet) ke DALAM ⋮. Tombol aslinya tetap di
+   tempat (disembunyikan CSS di HP) dan butir menunya meneruskan ketukan kepadanya, jadi
+   penangannya tidak perlu tahu ia dipanggil dari mana. Tablet/PC tidak berubah. */
+function satuTombolHp(r) {
+  const sel = r.querySelector(':scope > td[data-hp="aksi"]');
+  /* aksi-menu: belum punya ⋮ — dibuatkan satu yang hanya tampil di HP, isinya diteruskan ke tombol aslinya. */
+  if (sel && sel.hasAttribute('data-hp-menu') && !sel.querySelector('.menu-lain') && sel.querySelector('button.tombol, a.tombol')
+      && typeof Admin !== 'undefined' && Admin.menuTindakan) {   /* const Admin tidak menempel di window */
+    const k = 'hpm' + Math.random().toString(36).slice(2, 9);
+    sel.insertAdjacentHTML('beforeend', Admin.menuTindakan({ id: 'menu' + k, idTombol: 'btn' + k, kunci: 'baris-hp', baris: true, isi: ' ' })
+      .replace('class="menu-lain menu-baris"', 'class="menu-lain menu-baris menu-hp-saja"'));
+    const m = sel.querySelector('.menu-hp-saja .popover-menu');
+    if (m) m.innerHTML = '';
+  }
+  const menu = sel && sel.querySelector('.menu-lain .popover-menu');
+  if (!menu || menu.querySelector('[data-hp-teruskan]')) return;
+  [...sel.querySelectorAll('button.tombol, a.tombol')].filter((b) => !b.closest('.menu-lain')).forEach((b, k) => {
+    b.dataset.hpAsal = String(k);
+    b.classList.add('hp-dalam-menu');
+    const nama = b.getAttribute('aria-label') || b.title || b.textContent.trim();
+    const ikon = b.querySelector('svg');
+    menu.insertAdjacentHTML('afterbegin', `<button type="button" class="popover-item hanya-hp" role="menuitem" data-hp-teruskan="${k}">${
+      ikon ? ikon.outerHTML : ''}<span>${esc(nama)}</span></button>`);
+  });
+}
+
+/* Ketuk baris ringkas di HP: kolom sisa dibuka/ditutup di tempat (Paket 5 butir 5.1). Tombol,
+   tautan, isian, dan menu ⋮ di dalam baris tetap menjalankan dirinya sendiri. */
+function pasangBukaBarisHp() {
+  document.addEventListener('click', (e) => {
+    const terus = e.target.closest('[data-hp-teruskan]');
+    if (terus) {
+      const asal = terus.closest('tr') && terus.closest('tr').querySelector(`[data-hp-asal="${terus.dataset.hpTeruskan}"]`);
+      if (asal) setTimeout(() => asal.click(), 0);
+      return;
+    }
+    const tr = e.target.closest('tr[data-hp-lagi]');
+    if (!tr || !window.matchMedia('(max-width: 620px)').matches) return;
+    if (e.target.closest('button, a, select, input, textarea, label, .menu-lain')) return;
+    tr.classList.toggle('hp-buka');
+    tr.setAttribute('aria-expanded', tr.classList.contains('hp-buka') ? 'true' : 'false');
+  });
+}
+
+function pasangPengawasUnduhHp() {
+  [['#hasilKeuangan', '#keuUnduhHp'], ['#hasilJurnal', '#jrnUnduhHp']].forEach(([h, s]) => {
+    const el = $(h);
+    if (!el) return;
+    new MutationObserver(() => segarkanUnduhHp(h, s))
+      .observe(el, { childList: true, attributes: true, attributeFilter: ['class'] });
+  });
+}
+
 function pasangPengawasTabel() {
   rapikanTabel(document.body);
   rapikanTanggal(document.body);
   rapikanTabelUang(document.body);
   rapikanSelTanggal(document.body);
+  lipatPetunjuk(document.body);
+  segarkanFilterHp(document.body);
+  tukarTeksCariHp(document.body);
   new MutationObserver((daftarUbah) => {
     for (const u of daftarUbah) for (const n of u.addedNodes) {
       rapikanTabel(n);
       rapikanTanggal(n);
       rapikanTabelUang(n);
       rapikanSelTanggal(n);
+      lipatPetunjuk(n);
+      segarkanFilterHp(n);
+      tukarTeksCariHp(n);
+      lipatKartuDash(n);
     }
   }).observe(document.body, { childList: true, subtree: true });
+  /* Paket 5 (HP ringkas): ⋮ unduh (5.6) dan ketuk baris ringkas (5.1). */
+  pasangPengawasUnduhHp();
+  pasangBukaBarisHp();
+  pasangFilterHp();
+  pasangLipatDash();
+  /* "Selengkapnya" (Paket 5 butir 5.3): membuka petunjuk di atasnya, tombolnya hilang. */
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('.selengkapnya');
+    if (!b) return;
+    const p = b.previousElementSibling;
+    if (p) p.classList.add('terbuka');
+    b.remove();
+  });
 }
 
 /**
@@ -1215,7 +1726,7 @@ const ISTILAH_LAZIM = {
     pulsa: { Shift: 'Shift', 'Sumber Saldo': 'Balance Sources', Laporan: 'Report', Saldo: 'Balance' },
     produksi: { 'Catat produksi': 'Record Production', 'Saldo aplikasi': 'App Balance', Laporan: 'Report' },
     cabang: { 'Daftar cabang': 'Branch List', 'Meja & lini usaha': 'Desks & Business Lines' },
-    audit: { 'Jejak audit': 'Audit Trail', 'Error aplikasi': 'App Errors' },
+    audit: { 'Jejak audit': 'Audit Trail', 'Error aplikasi': 'App Errors', 'Harga janggal': 'Price Exceptions' },
     pengaturan: { Printer: 'Printer', 'Kertas label': 'Label Paper', 'Data & sinkronisasi': 'Data & Sync' }
   }
 };
@@ -1831,7 +2342,9 @@ function pilihNamaAbsen(kode) {
   b.dataset.kode = p.kode;
   b.dataset.arah = arah;
   b.disabled = !arah;
-  b.textContent = arah ? 'Absen ' + arah + ' — ' + p.nama : 'Sudah masuk ' + p.masuk + ' dan pulang ' + p.pulang;
+  /* Ikon kamera selama tombolnya memotret (Paket 5 butir 5.11); yang sudah lengkap terkunci, tanpa ikon. */
+  b.innerHTML = arah ? svgIkon('kamera') + '<span>' + esc('Absen ' + arah + ' — ' + p.nama) + '</span>'
+                     : '<span>' + esc('Sudah masuk ' + p.masuk + ' dan pulang ' + p.pulang) + '</span>';
 }
 
 /* Foto yang sudah diambil disimpan selama pertanyaan "digantikan siapa?"
@@ -5137,13 +5650,16 @@ let barisShiftTampil = [];
 function angkaShiftLayar(d) {
   const rows = d.shift || [], [shift, nota, jual, selisih] = angkaShiftLaporan(d);
   const jalan = rows.filter(r => !r.tutup).length, belum = rows.filter(r => r.tutup && r.setoran === 'BELUM');
+  /* Paket 2 butir 2.6 (layar Shift): keempat angka = jumlah daftar shift di bawahnya — diketuk menggulir ke sana. */
+  const ke = atributGulir('daftar shift', '#isiRiwayatShift');
   return [
-    { ...shift, ekor: jalan ? jalan + ' berjalan' : 'semua sudah tutup' },
-    { ...jual, ekor: nota.nilai + ' nota' + (jalan ? ' · ' + (rows.length - jalan) + ' tutup' : '') },
-    selisih,
-    { label: 'Belum disetor', nilai: rp(belum.reduce((a, r) => a + (+r.kas_fisik || 0), 0)), ekor: belum.length ? belum.length + ' shift' : 'tidak ada' }
+    { ...shift, ekor: jalan ? jalan + ' berjalan' : 'semua sudah tutup', atribut: ke },
+    { ...jual, ekor: nota.nilai + ' nota' + (jalan ? ' · ' + (rows.length - jalan) + ' tutup' : ''), atribut: ke },
+    { ...selisih, atribut: ke },
+    { label: 'Belum disetor', nilai: rp(belum.reduce((a, r) => a + (+r.kas_fisik || 0), 0)), ekor: belum.length ? belum.length + ' shift' : 'tidak ada', atribut: ke }
   ];
 }
+
 
 /* Papan hari ini per cabang (bagian 546): dari muatan daftar yang sama. Jam
    ambang "belum dibuka" keputusan pemilik; sebelum itu "–". `segar` = jawaban
@@ -5286,6 +5802,8 @@ async function bukaLaporanShift(idShift, cabang, dariDaftar) {
         ${baris('Kas sistem', rp(k.sistem), true)}
         ${baris('Kas fisik dihitung', rpAtau(k.fisik))}
         ${baris('Selisih', rpAtau(k.selisih), true)}
+        ${/* Paket 2 butir 2.6 B11: selisih kas → jurnal shift ini (sumber SHIFT, uuid_dokumen = id shift). */
+          Number(k.selisih) ? '<p style="margin:10px 0 0">' + tombolJurnalDok(atributJurnalDokumen(idShift, 'selisih shift ' + idShift), 'Buka jurnal selisih') + '</p>' : ''}
       </div>
       ${d.koreksi_menunggu
         /* bagian 443/464: satu pengajuan per shift; selama menunggu, semua
@@ -6129,11 +6647,16 @@ function urutPelangganLaporan(d) {
 function angkaPelangganLaporan(d) {
   const rows = d.pelanggan || [], um = d.umum || { nota: 0, bersih: 0 };
   const jml = (f) => rows.reduce((a, b) => a + (Number(b[f]) || 0), 0);
+  const ke = keBagian('Per pelanggan'), JUDUL_UMUM = 'Umum (tanpa pelanggan)';
   return [
-    { label: 'Pelanggan berbelanja', nilai: rows.filter(x => x.nota > 0).length, ekor: '' },
-    { label: 'Nota pelanggan', nilai: jml('nota'), ekor: '' },
-    { label: 'Bersih pelanggan', nilai: rp(jml('bersih')), ekor: rp(jml('retur')) + ' retur' },
-    { label: 'Umum (tanpa pelanggan)', nilai: rp(um.bersih), ekor: um.nota + ' nota' }
+    { label: 'Pelanggan berbelanja', nilai: rows.filter(x => x.nota > 0).length, ekor: '', atribut: ke },
+    { label: 'Nota pelanggan', nilai: jml('nota'), ekor: '', atribut: ke },
+    { label: 'Bersih pelanggan', nilai: rp(jml('bersih')), ekor: rp(jml('retur')) + ' retur', atribut: ke },
+    /* Nota tanpa pelanggan terdaftar tidak punya daftar sendiri — asal angkanya saja, tidak pura-pura menunjuk tabel. */
+    { label: 'Umum (tanpa pelanggan)', nilai: rp(um.bersih), ekor: um.nota + ' nota', atribut: atributAsalAngka({ judul: JUDUL_UMUM,
+      ket: 'Nota tanpa pelanggan terdaftar pada rentang ini — tidak ikut daftar Per pelanggan. Nota-notanya ada di Riwayat transaksi.',
+      baris: [{ label: 'Nota', nilai: String(um.nota || 0) }, { label: 'Belanja', nilai: um.belanja || 0 }, { label: '(−) Retur', nilai: -(um.retur || 0) }],
+      total: { label: 'Bersih', nilai: um.bersih || 0 } }) }
   ];
 }
 function gambarLapPelanggan(w, d) {
@@ -6191,12 +6714,13 @@ const cabangKolomProduk = (d) =>
   LAP.produkSaring.rincian === 'cabang' && (d.cabang || []).length > 1 ? d.cabang.slice().sort() : [];
 function angkaProdukLaporan(d, g) {
   const t = g.total;
+  const ke = keBagian('Per produk');
   return [
-    { label: 'Kategori terjual', nilai: g.kat.length, ekor: d.margin ? g.nProduk + ' produk' : '' },
-    { label: 'Qty', nilai: qtyTeks(t.qty), ekor: '' },
-    { label: 'Omzet barang', nilai: rp(t.omzet), ekor: 'sebelum diskon nota' },
-    d.margin ? { label: 'Laba kotor', nilai: rp(t.laba), ekor: t.margin_persen + '% margin' }
-             : { label: 'Produk terjual', nilai: g.nProduk, ekor: '' }
+    { label: 'Kategori terjual', nilai: g.kat.length, ekor: d.margin ? g.nProduk + ' produk' : '', atribut: ke },
+    { label: 'Qty', nilai: qtyTeks(t.qty), ekor: '', atribut: ke },
+    { label: 'Omzet barang', nilai: rp(t.omzet), ekor: 'sebelum diskon nota', atribut: ke },
+    d.margin ? { label: 'Laba kotor', nilai: rp(t.laba), ekor: t.margin_persen + '% margin', atribut: ke }
+             : { label: 'Produk terjual', nilai: g.nProduk, ekor: '', atribut: ke }
   ];
 }
 /** Baris total satu kategori, bentuknya sama dengan baris produk. */
@@ -6437,9 +6961,14 @@ const KOLOM_LAP = {
     { judul: 'Cabang', render: x => esc(x.cabang) },
     { judul: 'Nota', angka: true, render: x => x.nota, sel: x => atributSaringNota({ cabang: x.cabang, judul: x.cabang }) },
     { judul: 'Omzet', angka: true, render: x => rp(x.total), sel: x => atributSaringNota({ cabang: x.cabang, judul: x.cabang }) },
-    { judul: 'Retur', angka: true, render: x => rp(x.retur) },
+    /* Paket 2 butir 2.6: Retur → tabel Retur di bawah; Laba kotor → asal angkanya (dari nota, bukan jurnal). */
+    { judul: 'Retur', angka: true, render: x => rp(x.retur), sel: x => Number(x.retur) ? keBagian('Retur') : '' },
     ...((d.per_cabang || [])[0]?.laba_kotor !== undefined
-      ? [{ judul: 'Laba kotor', angka: true, render: x => rp(x.laba_kotor) }] : [])
+      ? [{ judul: 'Laba kotor', angka: true, render: x => rp(x.laba_kotor), sel: x => atributAsalAngka({ ket: 'Dari nota cabang ini: harga modal saat barang dijual, bukan jurnal.',
+          judul: 'Laba kotor · ' + x.cabang, baris: [{ label: 'Omzet', nilai: Number(x.total) || 0, atribut: atributSaringNota({ cabang: x.cabang, judul: x.cabang }) },
+            { label: '(−) Retur', nilai: -(Number(x.retur) || 0), atribut: Number(x.retur) ? keBagian('Retur') : '' },
+            { label: '(−) PPN dan modal barang terjual', nilai: -((Number(x.total) || 0) - (Number(x.retur) || 0) - (Number(x.laba_kotor) || 0)) }],
+          total: { label: 'Laba kotor', nilai: Number(x.laba_kotor) || 0 } }) }] : [])
   ],
   produk: (d) => [
     { judul: 'SKU', render: x => esc(x.sku) },
@@ -6609,32 +7138,44 @@ const barisItemVoid = (rows) => rows.flatMap(n => (n.item || []).map(i => ({ ...
 function angkaRingkasLaporan(d) {
   const r = d.ringkas, l = d.lalu || {};
   const pi = d.piutang || { total: 0, sisa: 0, daftar: [] };
+  /* Paket 2 butir 2.6 tahap 2: jumlah nota → Riwayat transaksi (rentang & cabang layar ini); retur,
+     void, piutang lahir → tabelnya di bawah / tab Void; diskon → tab Diskon; hitungan → asal angka. */
+  const keNota = atributSaringNota({ tab: 'nota', judul: 'periode ini' });
+  const keRetur = keBagian('Retur');
+  const bersih = { label: 'Penjualan bersih', nilai: r.penjualan_bersih };
   const daftar = [
-    { label: 'Jumlah nota', nilai: r.jumlah_nota, ekor: selisihLaporan(r.jumlah_nota, l.jumlah_nota) },
-    { label: 'Omzet kotor', nilai: rp(r.total), ekor: selisihLaporan(r.total, l.total) },
+    { label: 'Jumlah nota', nilai: r.jumlah_nota, ekor: selisihLaporan(r.jumlah_nota, l.jumlah_nota), atribut: keNota },
+    { label: 'Omzet kotor', nilai: rp(r.total), ekor: selisihLaporan(r.total, l.total), atribut: keNota },
     { label: 'Retur', nilai: rp(-(+r.retur_nilai || 0)),   // minus merah penuh (bagian 256)
-      ekor: r.jumlah_retur ? r.jumlah_retur + ' dokumen' : 'tidak ada' },
-    { label: 'Penjualan bersih', nilai: rp(r.penjualan_bersih), ekor: '' }
+      ekor: r.jumlah_retur ? r.jumlah_retur + ' dokumen' : 'tidak ada', atribut: keRetur },
+    { label: 'Penjualan bersih', nilai: rp(r.penjualan_bersih), ekor: '', atribut: atributAsalAngka({ ket: 'Dari nota periode ini: Omzet kotor dikurangi PPN dan retur.',
+      judul: 'Penjualan bersih',
+      baris: [{ label: 'Omzet kotor', nilai: r.total, atribut: keNota }, { label: '(−) PPN', nilai: -(+r.ppn || 0) },
+              { label: '(−) Retur', nilai: -(+r.retur_nilai || 0), atribut: keRetur }], total: bersih }) }
   ];
   if (r.laba_kotor !== undefined) {
-    daftar.push({ label: 'Laba kotor', nilai: rp(r.laba_kotor), ekor: selisihLaporan(r.laba_kotor, l.laba_kotor) });
+    daftar.push({ label: 'Laba kotor', nilai: rp(r.laba_kotor), ekor: selisihLaporan(r.laba_kotor, l.laba_kotor), atribut: atributAsalAngka({
+      ket: 'Dari nota: harga modal saat barang DIJUAL, bukan jurnal — Laba Rugi di Laporan Keuangan bisa berbeda (lihat keterangan di bawah).', judul: 'Laba kotor',
+      baris: [bersih, { label: '(−) Modal barang terjual', nilai: -((+r.penjualan_bersih || 0) - (+r.laba_kotor || 0)) }],
+      total: { label: 'Laba kotor', nilai: r.laba_kotor } }) });
   }
   daftar.push(
-    { label: 'Diskon', nilai: rp(r.diskon), ekor: '' },
-    { label: 'Nota void', nilai: r.jumlah_batal, ekor: r.jumlah_batal ? rp(r.nilai_batal) : '' },
+    { label: 'Diskon', nilai: rp(r.diskon), ekor: '', atribut: atributSaringNota({ tab: 'diskon', judul: 'Diskon' }) },
+    { label: 'Nota void', nilai: r.jumlah_batal, ekor: r.jumlah_batal ? rp(r.nilai_batal) : '', atribut: atributSaringNota({ tab: 'void', judul: 'Nota void' }) },
     { label: 'Piutang lahir', nilai: rp(pi.total),
-      ekor: pi.sisa ? `<span class="delta turun">${rp(pi.sisa)} belum lunas</span>` : 'lunas semua' }
+      ekor: pi.sisa ? `<span class="delta turun">${rp(pi.sisa)} belum lunas</span>` : 'lunas semua', atribut: keBagian('Piutang yang lahir di periode ini') }
   );
   return daftar;
 }
 
 function angkaNotaLaporan(d) {
   const r = d.ringkas || {};
+  const ke = keBagian('Riwayat transaksi');
   return [
-    { label: 'Nota', nilai: r.nota || 0, ekor: d.terpotong ? 'daftar dipotong' : '' },
-    { label: 'Barang keluar', nilai: r.item || 0, ekor: '' },
-    { label: 'Omzet', nilai: rp(r.total || 0), ekor: r.diskon ? 'diskon ' + rp(r.diskon) : '' },
-    { label: 'Nota void', nilai: r.batal || 0, ekor: r.batal ? rp(r.nilai_batal) : 'tidak ada' }
+    { label: 'Nota', nilai: r.nota || 0, ekor: d.terpotong ? 'daftar dipotong' : '', atribut: ke },
+    { label: 'Barang keluar', nilai: r.item || 0, ekor: '', atribut: ke },
+    { label: 'Omzet', nilai: rp(r.total || 0), ekor: r.diskon ? 'diskon ' + rp(r.diskon) : '', atribut: ke },
+    { label: 'Nota void', nilai: r.batal || 0, ekor: r.batal ? rp(r.nilai_batal) : 'tidak ada', atribut: atributSaringNota({ tab: 'void', judul: 'Nota void' }) }
   ];
 }
 
@@ -6642,22 +7183,24 @@ function angkaShiftLaporan(d) {
   const rows = d.shift || [];
   const jml = (f) => rows.reduce((a, b) => a + (Number(b[f]) || 0), 0);
   const selisihAda = rows.filter(x => Math.abs(Number(x.selisih) || 0) > 0.5);
+  const ke = keBagian('Per shift');
   return [
-    { label: 'Shift', nilai: rows.length, ekor: rows.filter(x => x.status === 'BUKA').length + ' masih buka' },
-    { label: 'Nota', nilai: jml('jumlah_nota'), ekor: '' },
-    { label: 'Penjualan', nilai: rp(jml('total_penjualan')), ekor: '' },
+    { label: 'Shift', nilai: rows.length, ekor: rows.filter(x => x.status === 'BUKA').length + ' masih buka', atribut: ke },
+    { label: 'Nota', nilai: jml('jumlah_nota'), ekor: '', atribut: ke },
+    { label: 'Penjualan', nilai: rp(jml('total_penjualan')), ekor: '', atribut: ke },
     { label: 'Selisih kas', nilai: rp(jml('selisih')),
-      ekor: selisihAda.length ? selisihAda.length + ' shift tidak pas' : 'semua pas' }
+      ekor: selisihAda.length ? selisihAda.length + ' shift tidak pas' : 'semua pas', atribut: ke }
   ];
 }
 
 function angkaPetugasLaporan(d) {
   const rk = d.ringkas || {}, petugas = d.petugas || [];
+  const ke = keBagian('Per petugas');
   return [
-    { label: 'Petugas', nilai: rk.petugas || petugas.length, ekor: '' },
-    { label: 'Klaim', nilai: rk.klaim || 0, ekor: (rk.nota || 0) + ' nota diklaim' },
-    { label: 'Poin', nilai: rk.poin || 0, ekor: '' },
-    { label: 'Omzet diklaim', nilai: rp(rk.omzet || 0), ekor: rk.laba !== undefined ? 'laba ' + rp(rk.laba) : '' }
+    { label: 'Petugas', nilai: rk.petugas || petugas.length, ekor: '', atribut: ke },
+    { label: 'Klaim', nilai: rk.klaim || 0, ekor: (rk.nota || 0) + ' nota diklaim', atribut: ke },
+    { label: 'Poin', nilai: rk.poin || 0, ekor: '', atribut: ke },
+    { label: 'Omzet diklaim', nilai: rp(rk.omzet || 0), ekor: rk.laba !== undefined ? 'laba ' + rp(rk.laba) : '', atribut: ke }
   ];
 }
 
@@ -6692,7 +7235,12 @@ function gambarLapRingkas(w, d) {
       <div class="lap-ringkas"><div class="lap-ringkas-isi">
       ${tabel('Per hari', KOLOM_LAP.perHari(), d.per_hari || [], 'Tidak ada penjualan di rentang ini.', b => atributSaringNota({ tanggal: b.tanggal, judul: tglTampil(b.tanggal) }), PETUNJUK_KLIK_BARIS('Klik baris untuk membuka nota-notanya.'))}
       ${tabel('Per kasir', KOLOM_LAP.perKasir(), d.per_kasir || [], 'Tidak ada penjualan di rentang ini.', b => atributSaringNota({ id_user: b.id_user, judul: b.nama }), PETUNJUK_KLIK_BARIS('Klik baris untuk membuka nota-notanya.'))}
-      ${tabel('Per metode bayar', KOLOM_LAP.perMetode(), d.per_metode || [], 'Belum ada pembayaran.')}
+      ${tabel('Per metode bayar', KOLOM_LAP.perMetode(), d.per_metode || [], 'Belum ada pembayaran.',
+        /* Angka berisiko (pemilik 3 Des 2026, "Kotak asal angka"): nota bayar campur — Riwayat tidak memilah porsi
+           per metode, jadi baris ini membuka asal angkanya, bukan daftar nota yang jumlahnya akan beda. */
+        b => atributAsalAngka({ ket: 'Jumlah pembayaran dengan metode ini pada nota periode ini. Nota yang dibayar campur dihitung porsinya saja — Riwayat transaksi tidak memilah per metode.',
+          judul: labelMetode(b.metode), baris: [{ label: 'Nominal', nilai: Number(b.jumlah) || 0 }, { label: '(−) Biaya MDR', nilai: -(Number(b.mdr) || 0) }],
+          total: { label: 'Netto', nilai: (Number(b.jumlah) || 0) - (Number(b.mdr) || 0) } }))}
       ${tabel('Per cabang', KOLOM_LAP.perCabang(d), d.per_cabang || [], 'Tidak ada data.', null, PETUNJUK_KLIK_BARIS('Klik angka Nota atau Omzet untuk membuka nota-notanya.'))}
       </div></div>
       ${tabel('Produk terlaris', KOLOM_LAP.produk(d), (d.produk_teratas || []).slice(0, 25), 'Belum ada penjualan.', b => atributKartuStok(b.sku, LAP.cabang), petunjukStok())}
@@ -6810,8 +7358,11 @@ function gambarLapPetugas(w, d) {
       <h3>Bobot peran</h3>
       <p class="petunjuk">${kalimatBobot(d.bobot)}</p>
     </div>
-    ${lapTabel('Per petugas', KOLOM_LAP.petugas(d), d.petugas || [], 'Belum ada klaim petugas pada rentang ini.')}
-    ${lapTabel('Per cabang', KOLOM_LAP.petugasCabang(), d.per_cabang || [], 'Tidak ada data.')}`;
+    ${/* Paket 2 butir 2.6 tahap 3: angka klaim → menu Poin (Rincian klaim per petugas/cabang). */
+      lapTabel('Per petugas', KOLOM_LAP.petugas(d), d.petugas || [], 'Belum ada klaim petugas pada rentang ini.',
+        () => atributSumber('poin', 'Buka rincian klaim di menu Poin', 'layar', { ke: 'poin' }))}
+    ${lapTabel('Per cabang', KOLOM_LAP.petugasCabang(), d.per_cabang || [], 'Tidak ada data.',
+        () => atributSumber('poin', 'Buka rincian klaim di menu Poin', 'layar', { ke: 'poin' }))}`;
 }
 
 /* ---------- Tab: void ---------- */
@@ -7091,14 +7642,17 @@ function angkaKerugianLaporan(d) {
   const kurang = op.reduce((a, o) => a + (Number(o.nilai_kurang) || 0), 0);
   const lebih  = op.reduce((a, o) => a + (Number(o.nilai_lebih) || 0), 0);
   const nRusak = rs.reduce((a, r) => a + (Number(r.hpp_total) || 0), 0);
+  const keOp = keBagian('Susut stok opname', true), keRusak = keBagian('Barang rusak dari retur', true);
   return [
     { label: 'Susut opname', nilai: rp(kurang),
-      ekor: '5-1200 · ' + op.length + ' dokumen diposting' },
-    { label: 'Barang lebih', nilai: rp(lebih), ekor: 'mengurangi susut' },
+      ekor: '5-1200 · ' + op.length + ' dokumen diposting', atribut: keOp },
+    { label: 'Barang lebih', nilai: rp(lebih), ekor: 'mengurangi susut', atribut: keOp },
     { label: 'Barang rusak', nilai: rp(nRusak),
-      ekor: '5-1300 · ' + rs.length + ' baris retur' },
+      ekor: '5-1300 · ' + rs.length + ' baris retur', atribut: keRusak },
     { label: 'Kerugian bersih', nilai: rp((kurang - lebih) + nRusak),
-      ekor: 'pada harga modal' }
+      ekor: 'pada harga modal', atribut: atributAsalAngka({ ket: 'Pada harga modal, dari dua tabel di bawah.', judul: 'Kerugian bersih',
+        baris: [{ label: 'Susut opname', nilai: kurang, atribut: keOp }, { label: '(−) Barang lebih', nilai: -lebih, atribut: keOp },
+                { label: 'Barang rusak', nilai: nRusak, atribut: keRusak }], total: { label: 'Kerugian bersih', nilai: (kurang - lebih) + nRusak } }) }
   ];
 }
 
@@ -7108,17 +7662,19 @@ function angkaRisikoLaporan(d) {
   const nilai = dm.reduce((a, x) => a + (Number(x.nilai) || 0), 0);
   const tua = dm.filter(x => x.setahun === true);
   const nilaiTua = tua.reduce((a, x) => a + (Number(x.nilai) || 0), 0);
+  const keDiam = d.bisa_diam ? keBagian('Stok yang tidak terjual', true) : '';
   return [
     { label: 'Stok tidak bergerak', nilai: d.bisa_diam ? rp(nilai) : '—',
-      ekor: d.bisa_diam ? dm.length + ' SKU pada periode ini' : 'tidak bisa dihitung' },
+      ekor: d.bisa_diam ? dm.length + ' SKU pada periode ini' : 'tidak bisa dihitung', atribut: keDiam },
     { label: uf ? 'Belum terjual sejak ' + tglTampil(uf.mulai) : 'Diam lebih dari setahun',
-      nilai: d.punya_setahun ? rp(nilaiTua) : '—',
+      nilai: d.punya_setahun ? rp(nilaiTua) : '—', atribut: d.punya_setahun ? keDiam : '',
       ekor: !d.punya_setahun ? 'daftar setahun tidak terbaca'
             : tua.length + ' SKU' + (uf ? ' · datanya baru ' + uf.hari + ' hari' : '') },
+    /* Paket 2 butir 2.6: daftar keduanya di layar Stok (kotak "Belum pernah bergerak", status stok). */
     { label: 'Belum pernah bergerak', nilai: d.belum_bergerak,
-      ekor: 'SKU, stoknya nol — tidak ada uang tertahan' },
+      ekor: 'SKU, stoknya nol — tidak ada uang tertahan', atribut: atributSumber('stok', 'Buka layar Stok', 'layar', { ke: 'stok' }) },
     { label: 'Stok minus', nilai: d.minus.jumlah,
-      ekor: d.minus.jumlah ? 'baris, dikecualikan — lihat catatan' : 'tidak ada' }
+      ekor: d.minus.jumlah ? 'baris, dikecualikan — lihat catatan' : 'tidak ada', atribut: atributSumber('stok', 'Buka layar Stok', 'layar', { ke: 'stok' }) }
   ];
 }
 
@@ -7402,7 +7958,7 @@ async function jalankanCetakLaporan() {
  * dulu berkas ini punya versi kembarnya, dan dua salinan berarti dua tempat yang harus
  * diingat setiap kali bentuk tombolnya berubah.
  */
-const tombolUnduh = (jenis, par) => `<div class="kartu"><div class="bar-alat">
+const tombolUnduh = (jenis, par) => `<div class="kartu kartu-unduh"><div class="bar-alat">
   <strong>Download laporan ini</strong><div style="flex:1"></div>
   ${Admin.tombolEkspor(jenis, par)}
 </div></div>`;
@@ -7426,10 +7982,24 @@ let jrnDimuat = false;
  * (mis. hasil Uji kebenaran) — sorotannya dilepas semua, supaya deret tab
  * tidak mengaku sedang menampilkan sesuatu yang tidak sedang ditampilkan.
  */
+/**
+ * Baris "Dihitung pukul HH:MM" + Hitung ulang (Paket 5 butir 5.10). Server mengirim `dihitung` hanya untuk
+ * bulan BERJALAN (angka dari saldo_bulanan yang boleh tertinggal ≤ 5 menit); bulan lewat dan tab Kerugian
+ * tanpa baris ini. d kosong = sembunyikan (ganti tab/periode/cabang, sebelum jawaban datang).
+ */
+function tandaDihitung(d) {
+  const el = $('#keuDihitung');
+  if (!el) return;
+  const jam = d && d.dihitung ? jamTampil(d.dihitung).slice(0, 5) : '';
+  el.hidden = !jam;
+  if (jam) $('#keuDihitungJam').textContent = 'Dihitung pukul ' + jam;
+}
+
 function pilihTabKeu(tab) {
   const peta = { labarugi: tampilkanLabaRugi, neraca: tampilkanNeraca,
                  neracasaldo: tampilkanNeracaSaldo,   /* bagian 518 */
                  bukubesar: tampilkanBukuBesar, kerugian: tampilkanKerugianKeu };
+  tandaDihitung(null);
   $$('#tabKeu button').forEach(b => b.classList.toggle('aktif', b.dataset.tabKeu === tab));
   if (!tab) return;
   keuTerakhir = peta[tab] || tampilkanLabaRugi;
@@ -7706,6 +8276,15 @@ function bukaDokumenSumber(d) {
 /** Satu pintu klik baris → sumber (bagian 548). Barisnya dibuat atributSumber (pos.js). */
 function bukaSumber(tr, jenis, isi) {
   if (jenis === 'tombol') { const b = tr.querySelector(isi.sel); return b && !b.disabled ? b.click() : undefined; }
+  if (jenis === 'gulir') return gulirKeSumber(isi.sel);
+  if (jenis === 'jurnal_dok') return bukaJurnalDokumen(isi);
+  /* Pindah ke layar lain (Paket 2 butir 2.6): angka yang sumbernya satu LAYAR utuh (Piutang, Accurate,
+     Neraca POS). `tab` = tab Laporan Keuangan yang dibuka. */
+  if (jenis === 'layar') {
+    bukaLayar(isi.ke);
+    if (isi.ke === 'keuangan' && isi.tab) setTimeout(() => pilihTabKeu(isi.tab), 0);
+    return;
+  }
   if (jenis === 'jurnal') return bukaRincianJurnal(isi.uuid, isi.akun);
   if (jenis === 'pembelian') return Admin.bukaPembelian(isi.uuid, isi.cabang);
   if (jenis === 'dokumen') return bukaDokumenSumber(isi);
@@ -7714,12 +8293,33 @@ function bukaSumber(tr, jenis, isi) {
   if (jenis === 'opname') return Admin.bukaOpname(isi.uuid, isi.cabang);
   return Admin.bukaRincianBaris(jenis, isi);
 }
+
 const SUMBER_JURNAL = { PENJUALAN: 'Nota', POS: 'Nota', VOID: 'Void nota', PEMBELIAN: 'Pembelian', KAS: 'Kas & Bank', RETUR: 'Retur',
   RETUR_BELI: 'Retur beli', OPNAME: 'Stok opname', TRANSFER: 'Transfer',
   PENYESUAIAN: 'Penyesuaian', PENYUSUTAN: 'Penyusutan', PEROLEHAN_ASET: 'Aset masuk',
   LEPAS_ASET: 'Aset keluar', TUTUP_TAHUN: 'Tutup tahun', PULSA: 'Pulsa',
   PRODUKSI: 'Produksi', PRODUKSI_BATAL: 'Batal produksi', INJECT: 'Isi saldo inject', INJECT_COCOK: 'Cocokkan saldo inject', INJECT_BONUS: 'Redeem bonus inject',
   PRODUKSI_TERIMA: 'Terima produksi' };
+
+/**
+ * Jurnal sebuah dokumen (Paket 2 butir 2.6 B11): satu jurnal → langsung rinciannya; beberapa (jurnal +
+ * koreksi/pembalik/biaya) → daftar yang tiap barisnya membuka rinciannya; nol → dikatakan, tidak dikarang.
+ */
+async function bukaJurnalDokumen(isi) {
+  const masih = Admin.bukaMemuat('Jurnal ' + (isi.judul || 'dokumen'), 'jurnal');
+  let d;
+  try { d = await API.jurnalDokumen({ uuid: isi.uuid, awalan: isi.awalan, penanda: isi.penanda }); }
+  catch (e) { return masih() && Admin.dokumen('Jurnal', `<div class="pesan galat">${esc(e.message)}</div>`); }
+  if (!masih()) return;
+  const j = d.jurnal || [];
+  if (j.length === 1) return bukaRincianJurnal(j[0].uuid);
+  Admin.dokumen('Jurnal ' + (isi.judul || 'dokumen'), j.length ? `
+    <p class="petunjuk" style="margin:0 0 10px">${j.length} jurnal menunjuk dokumen ini — jurnal asal dan koreksi/pembaliknya. Ketuk untuk rinciannya.</p>
+    <div class="gulir-x"><table><thead><tr><th>Tanggal</th><th>No jurnal</th><th>Keterangan</th><th class="kanan">Nilai</th></tr></thead><tbody>${
+      j.map((x) => `<tr ${atributJurnal(x.uuid)}><td>${esc(tglTampil(x.tanggal))}</td><td>${esc(x.no_jurnal)}</td><td>${esc(x.keterangan || SUMBER_JURNAL[x.sumber] || x.sumber)}</td><td class="kanan">${rp(x.total)}</td></tr>`).join('')}
+    </tbody></table></div>` : '<p class="petunjuk">Belum ada jurnal yang menunjuk dokumen ini.</p>',
+    '<button class="tombol" data-tutup="1">' + ikonAksi('batal') + '<span>Tutup</span></button>');
+}
 
 /** Rincian satu jurnal (baca-saja), dibuka dari baris Buku besar. `akun` disorot. */
 async function bukaRincianJurnal(uuid, akun) {
@@ -7811,8 +8411,10 @@ function bukaRiwayatSaring(o) {
     LAP.dari = LAP.dari || o.dari || o.tanggal || 'pindah';
     bukaLayar('laporan');
   }
+  /* `o.tab` (Paket 2 butir 2.6, perluasan blok 3): angka void/diskon mendarat di tab Void/Diskon
+     dengan rentang & cabang yang sama, bukan di Riwayat transaksi. */
   LAP.saringNota = { id_shift: o.id_shift || '', id_user: o.id_user || '', judul: o.judul || '' };
-  LAP.tab = 'nota';
+  LAP.tab = ['void', 'diskon', 'petugas', 'pelanggan', 'produk', 'shift'].includes(o.tab) ? o.tab : 'nota';
   let ganti = pindah;
   const dari = o.dari || o.tanggal, sampai = o.sampai || o.tanggal;
   if (dari && sampai && !($('#lapDari').value === dari && $('#lapSampai').value === sampai)) {
@@ -7821,7 +8423,7 @@ function bukaRiwayatSaring(o) {
   }
   const sel = $('#lapCabang');
   if (o.cabang && sel && sel.value !== o.cabang && [...sel.options].some(x => x.value === o.cabang)) { sel.value = o.cabang; ganti = true; }
-  return ganti ? tampilkanLaporan() : gambarTabLaporan('nota');
+  return ganti ? tampilkanLaporan() : gambarTabLaporan(LAP.tab);
 }
 
 /** Tipe akun NERACA (sama dengan TIPE_NERACA, 08_Accounting.gs). Akun Laba Rugi dimulai dari nol
@@ -7842,7 +8444,7 @@ function atributSaldoAwalBB(d, cabang) {
 async function tampilkanBukuBesar() {
   const w = $('#hasilKeuangan');
   const tiket = ++_keuTiket;
-  const par = { periode: $('#keuPeriode').value, cabang: $('#keuCabang').value };
+  const par = { periode: $('#keuPeriode').value, cabang: $('#keuCabang').value, jam_hitung: true };   /* 5.10: boleh ≤ 5 menit, bertanda */
   if (!_bbAkun) _bbAkun = bacaBbAkun();
   const diminta = _bbAkun;
   /* Daftar akun + buku besarnya SATU simpanan (bagian 365): akun yang
@@ -7877,6 +8479,7 @@ async function tampilkanBukuBesar() {
     return { akun, kode, d: kode ? await API.bukuBesar({ ...par, kode_akun: kode }) : null };
   };
   const gambarBB = (h, segar) => {
+    tandaDihitung(h.d);
     const akun = h.akun || [];
     _bbAkun = h.kode;
     if (segar) ingatBbAkun(h.kode);
@@ -7991,10 +8594,11 @@ function jalankanSumber(tr) {
 async function tampilkanLabaRugi() {
   const w = $('#hasilKeuangan');
   const tiket = ++_keuTiket;
-  const par = { periode: $('#keuPeriode').value, cabang: $('#keuCabang').value };
+  const par = { periode: $('#keuPeriode').value, cabang: $('#keuCabang').value, jam_hitung: true };   /* 5.10: boleh ≤ 5 menit, bertanda */
   /* Skeleton berbentuk laporannya, bukan kata 'Menghitung…' (ADR-0606 butir 3.3); bentuknya diingat per tab. */
   if (!bacaSimpanLap('laba_rugi', par)) Rangka.pasang(w, rangkaLaporan());
   const gambarLR = (d) => {
+    tandaDihitung(d);
     /* Atribut class SATU: atr (atributBukaAkun) membawa class="baris-klik" sendiri, dan atribut
        kedua yang senama dibuang pengurai HTML — kursor tangannya hilang (peninjau-rilis bagian 538). */
     /* Kelas baris DIGABUNG dengan kelas yang dibawa atribut klik (baris-klik), bukan dua atribut class. */
@@ -8065,14 +8669,19 @@ async function tampilkanLabaRugi() {
 async function tampilkanNeraca() {
   const w = $('#hasilKeuangan');
   const tiket = ++_keuTiket;
-  const par = { periode: $('#keuPeriode').value, cabang: $('#keuCabang').value };
+  const par = { periode: $('#keuPeriode').value, cabang: $('#keuCabang').value, jam_hitung: true };   /* 5.10: boleh ≤ 5 menit, bertanda */
   /* Skeleton berbentuk laporannya, bukan kata 'Menghitung…' (ADR-0606 butir 3.3); bentuknya diingat per tab. */
   if (!bacaSimpanLap('neraca', par)) Rangka.pasang(w, rangkaLaporan());
   const gambarNeraca = (d) => {
-    const tabel = (judul, arr, total) => `<div class="kartu laporan-uang"><div class="bar-alat"><h3>${judul}</h3></div><div class="gulir-x"><table>
-      ${arr.filter(a => !(String(a.kode) === '1-1200' && Math.abs(Number(a.jumlah) || 0) < 0.5))   /* 1-1200 ditutup — hanya tampil bila tak nol (bagian 430) */
-        .map(a => `<tr ${String(a.kode) === '3-9100' ? 'title="Dihitung dari Laba Rugi Januari s.d. bulan ini — bukan satu akun"' : atributBukaAkun(a.kode, d.periode, par.cabang)}><td>${esc(a.kode)} ${esc(a.nama)}</td><td class="angka">${rp(a.jumlah)}</td></tr>`).join('')}
-      <tr class="tebal pisah"><td>TOTAL</td><td class="angka">${rp(total)}</td></tr></table></div></div>`;
+    tandaDihitung(d);
+    /* Paket 2 butir 2.6: 3-9100 = Laba Rugi Januari s.d. bulan ini (bukan satu akun) → asal angkanya; TOTAL =
+       komponennya tepat di atas → keterangan "jumlah N baris di atas", tanpa pop-up (keputusan F, 1 Des 2026). */
+    const tabel = (judul, arr, total) => { const tampil = arr.filter(a => !(String(a.kode) === '1-1200' && Math.abs(Number(a.jumlah) || 0) < 0.5));
+      return `<div class="kartu laporan-uang"><div class="bar-alat"><h3>${judul}</h3></div><div class="gulir-x"><table>
+      ${tampil   /* 1-1200 ditutup — hanya tampil bila tak nol (bagian 430) */
+        .map(a => `<tr ${String(a.kode) === '3-9100' ? atributAsalAngka({ ket: 'Dihitung dari Laba Rugi Januari s.d. ' + d.periode + ' — bukan satu akun. Laba Rugi per bulan ada di tab Laba Rugi.', judul: a.kode + ' ' + a.nama,
+          baris: [{ label: 'Laba Rugi Januari s.d. ' + d.periode, nilai: Number(a.jumlah) || 0, atribut: atributSumber('laporan_keuangan', 'Buka tab Laba Rugi', 'layar', { ke: 'keuangan', tab: 'labarugi' }) }] }) : atributBukaAkun(a.kode, d.periode, par.cabang)}><td>${esc(a.kode)} ${esc(a.nama)}</td><td class="angka">${rp(a.jumlah)}</td></tr>`).join('')}
+      <tr class="tebal pisah"><td>TOTAL${tampil.length > 1 ? '<small class="ket-total">jumlah ' + tampil.length + ' baris di atas</small>' : ''}</td><td class="angka">${rp(total)}</td></tr></table></div></div>`; };
     w.innerHTML = tombolUnduh('neraca', par) + `
       <div class="pesan ${d.seimbang ? 'sukses' : 'galat'}">
         ${d.seimbang ? '✓ Neraca seimbang' : '✗ Neraca TIDAK seimbang — selisih ' + rp(d.selisih)}
@@ -8094,10 +8703,11 @@ async function tampilkanNeraca() {
 async function tampilkanNeracaSaldo() {
   const w = $('#hasilKeuangan');
   const tiket = ++_keuTiket;
-  const par = { periode: $('#keuPeriode').value, cabang: $('#keuCabang').value };
+  const par = { periode: $('#keuPeriode').value, cabang: $('#keuCabang').value, jam_hitung: true };   /* 5.10: boleh ≤ 5 menit, bertanda */
   /* Skeleton berbentuk laporannya, bukan kata 'Menghitung…' (ADR-0606 butir 3.3); bentuknya diingat per tab. */
   if (!bacaSimpanLap('neraca_saldo', par)) Rangka.pasang(w, rangkaLaporan());
   const gambarNS = (d) => {
+    tandaDihitung(d);
     const baris = (a) => `<tr${a.hitungan ? ' style="color:var(--teks-redup)" title="Dihitung, bukan akun di buku: laba Januari s.d. bulan lalu"' : ' ' + atributBukaAkun(a.kode, d.periode, par.cabang)}>
       <td data-l="Kode">${esc(a.kode)}</td><td data-l="Akun">${esc(a.nama)}</td>
       <td class="angka" data-l="Saldo awal">${rp(a.saldo_awal)}</td>
@@ -8115,10 +8725,10 @@ async function tampilkanNeracaSaldo() {
         <thead><tr><th>Kode</th><th>Akun</th><th class="kanan">Saldo awal</th>
           <th class="kanan">Debit</th><th class="kanan">Kredit</th><th class="kanan">Saldo akhir</th></tr></thead>
         <tbody>${d.akun.map(baris).join('')}
-          <tr class="tebal pisah"><td data-l=""></td><td data-l="">Jumlah mutasi</td><td data-l=""></td>
+          <tr class="tebal pisah"><td data-l=""></td><td data-l="">Jumlah mutasi${d.akun.length > 1 ? '<small class="ket-total">jumlah ' + d.akun.length + ' baris di atas</small>' : ''}</td><td data-l=""></td>
             <td class="angka" data-l="Debit">${rp(d.total_debit)}</td>
             <td class="angka" data-l="Kredit">${rp(d.total_kredit)}</td><td data-l=""></td></tr>
-          <tr class="tebal"><td data-l=""></td><td data-l="">Saldo akhir sisi debit / kredit</td><td data-l=""></td>
+          <tr class="tebal"><td data-l=""></td><td data-l="">Saldo akhir sisi debit / kredit${d.akun.length > 1 ? '<small class="ket-total">jumlah ' + d.akun.length + ' baris di atas</small>' : ''}</td><td data-l=""></td>
             <td class="angka" data-l="Sisi debit">${rp(d.saldo_debit)}</td>
             <td class="angka" data-l="Sisi kredit">${rp(d.saldo_kredit)}</td><td data-l=""></td></tr>
         </tbody></table></div>
@@ -8128,6 +8738,30 @@ async function tampilkanNeracaSaldo() {
     await denganSimpananLap(w, 'neraca_saldo', par, () => API.neracaSaldo(par), gambarNS,
       () => tiket === _keuTiket && keuTerakhir === tampilkanNeracaSaldo);
   } catch (e) { if (tiket === _keuTiket) w.innerHTML = `<div class="pesan galat">${esc(e.message)}</div>`; }
+}
+
+/**
+ * Kolom Nilai Uji kebenaran yang bisa diketuk (Paket 2 butir 2.6 B10): "Buku besar Rp X" → Buku besar akunnya
+ * pada periode uji; sisi daftar (kartu stok, piutang, utang, saldo pulsa) → layarnya, HANYA untuk bulan berjalan
+ * (pemilik 3 Des 2026, "Bulan berjalan saja" — layar daftar menunjukkan keadaan SEKARANG, bukan akhir bulan lalu).
+ * Aset vs L+E → Neraca periode itu. Pemeriksaan tanpa `tujuan` tetap teks.
+ */
+function selNilaiUji(h, periode) {
+  const t = h.tujuan;
+  if (!t) return `<td>${esc(h.nilai)}</td>`;
+  let atr = '';
+  if (t.layar === 'neraca') atr = atributSumber('laporan_keuangan', 'Buka Neraca', 'layar', { ke: 'keuangan', tab: 'neraca' });
+  else if (t.akun) {
+    const kini = String(periode) === tanggalLokal().slice(0, 7);
+    const izinLayar = { stok: 'stok', piutang: 'piutang', utang: 'utang', pulsa: 'pulsa' }[t.layar];
+    atr = atributAsalAngka({ ket: kini ? 'Buku besar akhir ' + periode + ' dibanding ' + t.banding + ' sekarang.'
+        : 'Buku besar akhir ' + periode + '. ' + t.banding + ' hanya bisa dibuka untuk bulan berjalan — layarnya menunjukkan keadaan sekarang, bukan akhir ' + periode + '.',
+      judul: h.uji, baris: [{ label: 'Buku besar ' + t.akun, nilai: Number(t.nilai_gl) || 0, atribut: atributBukaAkun(t.akun, periode, '*') },
+        { label: t.banding + (kini ? '' : ' (sekarang)'), nilai: Number(t.nilai_banding) || 0,
+          atribut: kini ? atributSumber(izinLayar, 'Buka ' + t.banding, 'layar', { ke: t.layar }) : '' }],
+      total: { label: 'Selisih', nilai: (Number(t.nilai_gl) || 0) - (Number(t.nilai_banding) || 0) } });
+  }
+  return atr ? `<td class="baris-klik" ${atr.replace(/^class="baris-klik"\s*/, '')}>${esc(h.nilai)}</td>` : `<td>${esc(h.nilai)}</td>`;
 }
 
 async function tampilkanUji() {
@@ -8147,7 +8781,7 @@ async function tampilkanUji() {
            dijalankan — biasanya karena datanya gagal dibaca — dan itu bukan
            lulus maupun gagal. Menggambarnya sebagai salah satunya membuat
            pemeriksaan yang mati terlihat persis sama dengan yang hidup. */''}
-      ${d.hasil.map(h => `<tr><td>${esc(h.uji)}</td><td>${esc(h.nilai)}</td>
+      ${d.hasil.map(h => `<tr><td>${esc(h.uji)}</td>${selNilaiUji(h, d.periode)}
         <td class="${h.lulus === null ? 'uji-tak' : h.lulus ? 'uji-lulus' : 'uji-gagal'}">${
           h.lulus === null ? 'TIDAK BISA DIPERIKSA' : h.lulus ? 'LULUS' : 'GAGAL'}</td></tr>`).join('')}
       </table></div></div>`;
@@ -8199,7 +8833,7 @@ async function tampilkanKerugianKeu() {
     await denganSimpananLap(w, 'kerugian', par, () => tarikKerugian(par), (d, segar) => {
       if (segar) _keuKerugian = { d, par };
       gambarLapKerugian(w, d);
-      if (bolehTabKerugian()) w.insertAdjacentHTML('afterbegin', `<div class="kartu tanpa-cetak"><div class="bar-alat">
+      if (bolehTabKerugian()) w.insertAdjacentHTML('afterbegin', `<div class="kartu tanpa-cetak kartu-unduh"><div class="bar-alat">
         <strong>Cetak laporan ini</strong><div style="flex:1"></div>
         <button type="button" class="tombol" id="btnCetakKerugian">${ikonAksi('cetak')}<span>Cetak A4</span></button>
       </div></div>`);
@@ -9801,12 +10435,20 @@ function pasangEvent() {
      Laporan yang terakhir dibuka dihitung ulang saat periodenya berganti —
      tiga tombolnya memilih laporan mana, bukan "tampilkan". */
   $('#wadahPeriodeKeu').innerHTML = Periode.html(PERIODE_KEU);
-  Periode.pasang(PERIODE_KEU, () => { if (keuTerakhir) keuTerakhir(); });
+  Periode.pasang(PERIODE_KEU, () => { tandaDihitung(null); if (keuTerakhir) keuTerakhir(); });
+  /* Hitung ulang (5.10): paksa hitung bulan berjalan di server, lalu tab yang terbuka dimuat ulang. */
+  $('#btnHitungUlang').innerHTML = ikonAksi('segarkan') + '<span>Hitung ulang</span>';
+  $('#btnHitungUlang').addEventListener('click', () => API.tugas(async () => {
+    try {
+      await API.hitungUlangBulan({ periode: $('#keuPeriode').value });
+      if (keuTerakhir) await keuTerakhir();
+    } catch (e) { Admin.toast(e.message, 'galat'); }
+  }));
   /* Cabang berganti → laporan yang sedang dibuka dihitung ulang, sama seperti
      periode (bagian 329). Sampai v1.295.0 pemilih cabang ini TIDAK punya
      pendengar: nilainya baru terbaca saat tab diklik lagi, dan pemilik
      membacanya sebagai "dropdown-nya tidak berfungsi" (4 Okt 2026). */
-  $('#keuCabang').addEventListener('change', () => { if (keuTerakhir) keuTerakhir(); });
+  $('#keuCabang').addEventListener('change', () => { tandaDihitung(null); if (keuTerakhir) keuTerakhir(); });
   /* Jurnal & Tutup Buku (bagian 306): bulan/cabang berganti → daftar jurnal
      dimuat ulang, dan hasil uji bulan sebelumnya dibuang — hasil uji yang
      tertinggal di bawah bulan lain terbaca sebagai milik bulan itu. */
@@ -9815,7 +10457,7 @@ function pasangEvent() {
   Periode.pasang(PERIODE_JRN, muatUlangJurnal);
   $('#jrnCabang').addEventListener('change', muatUlangJurnal);
   $('#hasilKeuangan').addEventListener('click', e => {
-    if (e.target.closest('#btnCetakKerugian') && !document.body.classList.contains('tunggu')) cetakKerugianKeu();
+    if (e.target.closest('#btnCetakKerugian, [data-cetak-kerugian]') && !document.body.classList.contains('tunggu')) cetakKerugianKeu();
   });
   $('#tabKeu').addEventListener('click', e => {
     const t = e.target.closest('[data-tab-keu]');
@@ -9867,6 +10509,14 @@ function pasangEvent() {
   const klikBarisSumber = (e) => {
     if (document.body.classList.contains('tunggu')) return;
     if (e.target.closest('button, a[href], input, select, textarea, label, [role="menu"], .menu-lain, [data-tanpa-klik]')) return;
+    /* Kotak angka yang = jumlah daftar di layar yang sama (Paket 2 butir 2.6 blok 4): wadahnya membawa
+       `data-kotak-gulir` (pemilih daftarnya); ketukan kotak menggulir ke sana. Satu tanda di wadah,
+       bukan atribut di tiap pembuat kotak lokal. */
+    const kg = e.target.closest('[data-kotak-gulir] > :is(.mini, .statistik)');
+    if (kg && !kg.closest('[data-asal-angka], [data-buka-sumber], [data-lap-saring]')) {
+      if (e.type === 'keydown') { if (e.key !== 'Enter' && e.key !== ' ') return; e.preventDefault(); }
+      return gulirKeSumber(kg.parentElement.dataset.kotakGulir);
+    }
     /* Baris, SEL, atau KOTAK (Paket 2 butir 2.6 blok 1): yang terdekat ke titik klik menang, jadi
        sel yang membawa tujuannya sendiri mengalahkan tujuan barisnya. */
     const tr = e.target.closest('[data-bb-akun], [data-jurnal], [data-lr-cabang], [data-nota], [data-lap-saring], [data-buka-sumber], [data-lapshift]');

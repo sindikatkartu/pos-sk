@@ -43,8 +43,10 @@
     <div id="ahPesan"></div>
 
     <div class="abs-aksi" id="ahTombol">
-      <button type="button" class="tombol utama" id="ahMasuk">Absen masuk</button>
-      <button type="button" class="tombol" id="ahPulang" disabled>Absen keluar</button>
+      <!-- Ikon kamera (Paket 5 butir 5.11): salinan IKON.kamera pos.js, dijaga uji.js. absen-hp.js
+           mengambil SVG ini dari tombolnya sendiri, jadi salinannya hanya satu. -->
+      <button type="button" class="tombol utama" id="ahMasuk"><svg class="ikon-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M13.997 4a2 2 0 0 1 1.76 1.05l.486.9A2 2 0 0 0 18.003 7H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.997a2 2 0 0 0 1.759-1.048l.489-.904A2 2 0 0 1 10.004 4z"/><circle cx="12" cy="13" r="3"/></svg><span>Absen masuk</span></button>
+      <button type="button" class="tombol" id="ahPulang" disabled><svg class="ikon-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M13.997 4a2 2 0 0 1 1.76 1.05l.486.9A2 2 0 0 0 18.003 7H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.997a2 2 0 0 0 1.759-1.048l.489-.904A2 2 0 0 1 10.004 4z"/><circle cx="12" cy="13" r="3"/></svg><span>Absen keluar</span></button>
     </div>
     <!-- Arah yang berlaku hari ini (ADR-0606 butir 3.1); diisi absen-hp.js. -->
     <p class="petunjuk" id="ahKetTombol">Belum absen masuk hari ini.</p>

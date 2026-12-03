@@ -526,6 +526,9 @@
           <button data-tab-keu="neraca">Neraca</button>
           <button data-tab-keu="kerugian" class="sembunyi">Kerugian persediaan</button>
         </div>
+        <!-- Paket 5 butir 5.6 (HP saja): ⋮ pengganti kartu "Download/Cetak laporan ini", di ujung
+             kanan baris tab; diisi segarkanUnduhHp (app.js) dari kartu yang sedang tampil. -->
+        <div class="unduh-hp tanpa-cetak" id="keuUnduhHp"></div>
       <div class="tab-badan">
       <div class="kartu">
         <div class="saring-baris">
@@ -549,6 +552,11 @@
              Bagian 306: keduanya ikut tab Jurnal pindah ke menu Jurnal & Tutup
              Buku (grup Akuntansi). Layar ini kini murni LAPORAN — dibaca, tidak
              mencatat dan tidak mengunci apa pun. -->
+      </div>
+      <!-- Paket 5 butir 5.10: jam hitungan bulan berjalan + Hitung ulang, baris sendiri di atas isi laporan. -->
+      <div class="baris-dihitung tanpa-cetak" id="keuDihitung" hidden>
+        <span id="keuDihitungJam"></span>
+        <button type="button" class="tombol" id="btnHitungUlang" aria-label="Hitung ulang" title="Hitung ulang"></button>
       </div>
       <div id="hasilKeuangan"></div>
       </div></div>
@@ -575,6 +583,7 @@
           <div class="aksi">
           <button class="tombol" id="btnUji"><svg class="ikon-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg><span>Uji kebenaran</span></button>
           <button class="tombol bahaya sembunyi" id="btnTutupBuku">Tutup buku</button>
+          <span class="unduh-hp" id="jrnUnduhHp"></span>
           </div>
         </div>
         <p class="petunjuk">Jurnal penyesuaian untuk membetulkan catatan yang bukan uang tunai, lalu penutupan periode. Sebelum Tutup buku: baca Daftar koreksi bulan itu, lalu jalankan Uji kebenaran — periode yang dikunci tidak menerima transaksi baru.</p>

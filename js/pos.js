@@ -619,8 +619,11 @@ const _KOLATOR = (typeof Intl !== 'undefined' && Intl.Collator)
 function rangkaBaris(n, lebar, tinggiPx) {
   const l = lebar && lebar.length ? lebar : ['90%', '72%', '84%', '66%'];
   const gaya = (w) => tinggiPx ? ' tinggi" style="width:' + w + ';height:' + tinggiPx + 'px' : '" style="width:' + w;
+  /* Pita kedua (rangka-ket) hanya tampil di HP: baris tabel di sana dua tingkat — judul + angka,
+     lalu keterangan (Paket 5 butir 5.1). Tablet/PC tetap satu pita. */
   return Array.from({ length: n }, (_, i) =>
-    '<div class="rangka-baris"><span class="rangka' + gaya(l[i % l.length]) + '"></span></div>').join('');
+    '<div class="rangka-baris"><span class="rangka' + gaya(l[i % l.length]) + '"></span>' +
+    (tinggiPx ? '' : '<span class="rangka rangka-ket"></span>') + '</div>').join('');
 }
 
 /* ==================== RANGKA MENIRU BENTUK ASLI (bagian 262) ====================
@@ -1664,6 +1667,15 @@ const atributTombol = (judul, sel) => atributSumber('', judul, 'tombol', { sel }
 const atributKartuStok = (sku, cabang) => sku ? atributSumber('stok', 'Buka kartu stok ' + sku, 'stok', { sku: String(sku), cabang: cabang && cabang !== '*' ? String(cabang) : '' }) : '';
 /** Baris satu jurnal → rincian jurnalnya; `akun` disorot. */
 const atributJurnal = (uuid, akun) => uuid ? atributSumber('laporan_keuangan', 'Buka rincian jurnal', 'jurnal', { uuid: String(uuid), akun: akun || '' }) : '';
+/** Angka satu DOKUMEN tanpa penampil sendiri → jurnal-jurnalnya (Paket 2 butir 2.6 B11). `awalan`: TB-x & TB-x-B. */
+const atributJurnalDokumen = (uuid, judul, awalan) => uuid ? atributSumber('laporan_keuangan', 'Buka jurnal ' + (judul || 'dokumen ini'), 'jurnal_dok',
+  { uuid: String(uuid), judul: judul || '', awalan: !!awalan }) : '';
+/** Tombol "Buka jurnal" di dalam dokumen (Paket 2 butir 2.6 B11). Bukan <button>: pendengar klik sumber
+ *  (app.js) sengaja melewati tombol sungguhan; ini elemen ber-atribut sumber yang berpenampilan tombol. */
+const tombolJurnalDok = (atr, teks) => atr ? `<span class="tombol" role="button" ${String(atr).replace(/^class="baris-klik"\s*/, '')}>${ikonAksi('jurnal')}<span>${esc(teks || 'Buka jurnal')}</span></span>` : '';
+/** Jurnal satu ASET (perolehan + penyusutan/amortisasi, Paket 2 butir 2.6 B12): penanda "| ASET:<kode>" di baris jurnal. */
+const atributJurnalAset = (kode, judul) => kode ? atributSumber('laporan_keuangan', 'Buka jurnal aset ' + kode, 'jurnal_dok',
+  { penanda: '| ASET:' + kode, judul: judul || 'aset ' + kode }) : '';
 
 /* Jenis alasan void & retur jual (bagian 545) — awalan kolom alasan, "Jenis — keterangan".
    Daftarnya wajib sama dengan 00_Config.gs. Alasan lama/klien lama = "Belum berjenis". */
@@ -1697,11 +1709,29 @@ function menitAntara(a, b) {
 }
 
 /* Kotak angka laporan — dipakai Laporan (app.js) dan menu Void Nota/Retur Jual (admin.js, bagian 545). */
-const lapKotak = (label, nilai, ekor) => `<div class="kartu statistik">
+/* `atribut` (Paket 2 butir 2.6 tahap 2–3): kotak yang membuka SUMBER angkanya — atributSaringNota,
+   atributAsalAngka, atributGulir, atributSumber …; kelas baris-klik digabung ke kelas kotaknya. */
+const lapKotak = (label, nilai, ekor, atribut) => `<div class="kartu statistik${atribut ? ' baris-klik' : ''}"${
+  atribut ? ' ' + String(atribut).replace(/^class="baris-klik"\s*/, '') : ''}>
   <div class="label">${esc(label)}</div><div class="nilai">${nilai}</div>
   <div class="mini-ekor" title="${esc(String(ekor || '').replace(/<[^>]*>/g, ''))}">${ekor || ''}</div></div>`;
 const petakAngka = (daftar, kelas) =>
-  `<div class="petak ${kelas || ''}">${daftar.map(a => lapKotak(a.label, a.nilai, a.ekor)).join('')}</div>`;
+  `<div class="petak ${kelas || ''}">${daftar.map(a => lapKotak(a.label, a.nilai, a.ekor, a.atribut)).join('')}</div>`;
+/** Kotak/baris → bagian lain di LAYAR YANG SAMA (tabel penyusun angkanya), digulir dan disorot
+ *  (Paket 2 butir 2.6 blok 4 "saring di tempat"). `sel` relatif terhadap layar yang aktif. */
+const atributGulir = (judul, sel) => atributSumber('', 'Ke ' + judul, 'gulir', { sel });
+/** Kotak → tabel ber-`data-bagian` (lapTabel) di layar yang sama; `awalan` = judul tabelnya berekor. */
+const keBagian = (judul, awalan) => atributGulir(judul, '[data-bagian' + (awalan ? '^' : '') + '="' + judul + '"]');
+/** Bagian penyusun angka di layar yang sama: digulir ke sana dan disorot sebentar (dipakai app.js & admin.js). */
+function gulirKeSumber(sel) {
+  const el = document.querySelector('.layar.aktif ' + sel) || document.querySelector(sel);
+  if (!el) return;
+  el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  el.classList.remove('sorot-sumber');
+  void el.offsetWidth;
+  el.classList.add('sorot-sumber');
+  setTimeout(() => el.classList.remove('sorot-sumber'), 1800);
+}
 /* pantau = menu Void Nota (bagian 545): dua kotak pertama sama dengan tab Void di Laporan
    Penjualan (sumber yang sama), dua berikutnya cara bayar dan lama tunggu keputusan.
    Ekornya RINGKAS ("terbesar 3,5 jt") — rupiah penuh terpotong di HP. */
@@ -1714,6 +1744,8 @@ function angkaVoidLaporan(d, pantau) {
     const besar = rows.reduce((a, b) => Math.max(a, Number(b.total) || 0), 0);
     const tunggu = rows.map(n => menitAntara(n.waktu_minta, n.waktu_putus)).filter(m => m !== null && m >= 0).sort((a, b) => a - b);
     const tengah = tunggu.length ? (tunggu[(tunggu.length - 1) >> 1] + tunggu[tunggu.length >> 1]) / 2 : null;
+    /* Menu Void Nota (Paket 2 butir 2.6): keempat angka dari daftar Riwayat void di bawahnya. */
+    const keRiwayat = atributGulir('Riwayat void', '[data-bagian="Riwayat void"]');
     return [
       { label: 'Nota void', nilai: rows.length, ekor: rows.length ? tanpa + ' tanpa nota lanjut' : '' },
       { label: 'Nilai', nilai: rp(nilai), ekor: rows.length ? 'terbesar ' + esc(Grafik.ringkas(besar).replace('.', ',')) : '' },
@@ -1722,18 +1754,22 @@ function angkaVoidLaporan(d, pantau) {
         : { label: 'Dibayar tunai', nilai: tunai, ekor: rows.length ? (rows.length - tunai) + ' bukan tunai' : '' },
       { label: 'Tunggu keputusan', nilai: tengah === null ? '—' : teksSelang(tengah),
         ekor: tunggu.length ? 'terlama ' + teksSelang(tunggu[tunggu.length - 1]) : 'tanpa pengajuan' }
-    ];
+    ].map((k) => ({ ...k, atribut: keRiwayat }));
   }
   const perOrang = {};
   rows.forEach(n => {
     const k = n.dibatalkan_oleh || '(tidak tercatat)';
     perOrang[k] = (perOrang[k] || 0) + 1;
   });
+  /* Paket 2 butir 2.6: tab Void Laporan Penjualan — angka = jumlah tabel di bawahnya (atributGulir). */
+  const ke = atributGulir('Riwayat void', '[data-bagian="Riwayat void"]');
   return [
-    { label: 'Nota void', nilai: rows.length, ekor: '' },
-    { label: 'Nilai', nilai: rp(nilai), ekor: '' },
-    { label: 'Barang kembali', nilai: rows.reduce((a, b) => a + (b.item || []).length, 0), ekor: 'baris nota' },
-    { label: 'Pelaku void', nilai: Object.keys(perOrang).length,
+    { label: 'Nota void', nilai: rows.length, ekor: '', atribut: ke },
+    { label: 'Nilai', nilai: rp(nilai), ekor: '', atribut: ke },
+    { label: 'Barang kembali', nilai: rows.reduce((a, b) => a + (b.item || []).length, 0), ekor: 'baris nota',
+      atribut: atributGulir('Barang pada nota yang di-void', '[data-bagian="Barang pada nota yang di-void"]') },
+    { label: 'Pelaku void', nilai: Object.keys(perOrang).length, atribut: atributAsalAngka({ ket: 'Orang yang mem-void nota pada periode ini.', judul: 'Pelaku void',
+        baris: Object.keys(perOrang).map((k) => ({ label: k, nilai: perOrang[k] + ' nota' })), total: { label: 'Nota void', nilai: String(rows.length) } }),
       ekor: Object.keys(perOrang).slice(0, 2).map(k => esc(k) + ' ' + perOrang[k] + 'x').join(' · ') }
   ];
 }
@@ -1859,6 +1895,9 @@ var IKON_SUMBER = {
   megafon   : 'megaphone',
   /* Absen petugas (bagian 519): tombol header/login dan kelompok setelannya. */
   absen     : 'user-check',
+  /* Tombol yang memotret saat ditekan: Absen masuk/keluar (Paket 5 butir 5.11).
+     absen.html menyalin jalurnya (halaman itu tidak memuat pos.js); salinannya dijaga uji.js. */
+  kamera    : 'camera',
   kasir     : 'shopping-cart',
   riwayat   : 'history',
   shift     : 'clock',
@@ -1984,6 +2023,7 @@ var IKON = {
   pesan     : '<path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719"/>',
   megafon   : '<path d="M11 6a13 13 0 0 0 8.4-2.8A1 1 0 0 1 21 4v12a1 1 0 0 1-1.6.8A13 13 0 0 0 11 14H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z"/><path d="M6 14a12 12 0 0 0 2.4 7.2 2 2 0 0 0 3.2-2.4A8 8 0 0 1 10 14"/><path d="M8 6v8"/>',
   absen     : '<path d="m16 11 2 2 4-4"/><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/>',
+  kamera    : '<path d="M13.997 4a2 2 0 0 1 1.76 1.05l.486.9A2 2 0 0 0 18.003 7H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.997a2 2 0 0 0 1.759-1.048l.489-.904A2 2 0 0 1 10.004 4z"/><circle cx="12" cy="13" r="3"/>',
   kasir     : '<path d="m2.05 2.05 1.099-.028a1 1 0 0 1 1.008.815l2.69 14.347A1 1 0 0 0 7.83 18H18"/><path d="M4.563 5h16.435a1 1 0 0 1 .981 1.204l-1.026 6.226A2 2 0 0 1 18.962 14H6.25"/><circle cx="18" cy="20" r="2"/><circle cx="8" cy="20" r="2"/>',
   riwayat   : '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/>',
   /* Shift = jam kerja kasir. `history` di atas punya panah di luar
@@ -2315,6 +2355,9 @@ const saringBankAktif = (daftarKode, setting) => {
    Di pos.js, bukan app.js: admin.js ikut memakainya (lencanaTabHtml di
    templat tabnya), dan admin.js tidak boleh bergantung pada app.js. */
 const TAB_LENCANA = { kas: 'setoran', audit: 'galat', gaji: 'gaji' };
+/* Menu yang tugasnya di DUA tab (Paket 5 butir 5.9): tiap tab membaca kuncinya sendiri dari lencana_nav —
+   menu Audit = Error aplikasi (audit_galat) + Harga janggal (audit_harga); lencana sidebar tetap `audit` (jumlahnya). */
+const TAB_LENCANA_KUNCI = { 'audit|galat': 'audit_galat', 'audit|harga': 'audit_harga' };
 function isiLencanaTab(el, peta) {
   const n = Number((peta || (typeof APP_STATE !== 'undefined' && APP_STATE.lencanaNav) || {})[el.dataset.lencanaTab]) || 0;
   el.hidden = !n;
@@ -2324,9 +2367,10 @@ function isiLencanaTab(el, peta) {
 }
 /** Sisipan untuk tombol tab: kosong bila tab ini bukan tab tugas menunya. */
 function lencanaTabHtml(menu, tab) {
-  if (TAB_LENCANA[menu] !== tab) return '';
-  const n = Number(((typeof APP_STATE !== 'undefined' && APP_STATE.lencanaNav) || {})[menu]) || 0;
-  return `<span class="sisi-lencana lencana-tab" data-lencana-tab="${menu}" title="${n} menunggu tindakan"${n ? '' : ' hidden'}>${n > 99 ? '99+' : (n || '')}</span>`;
+  const kunci = TAB_LENCANA_KUNCI[menu + '|' + tab] || (TAB_LENCANA[menu] === tab ? menu : '');
+  if (!kunci) return '';
+  const n = Number(((typeof APP_STATE !== 'undefined' && APP_STATE.lencanaNav) || {})[kunci]) || 0;
+  return `<span class="sisi-lencana lencana-tab" data-lencana-tab="${kunci}" title="${n} menunggu tindakan"${n ? '' : ' hidden'}>${n > 99 ? '99+' : (n || '')}</span>`;
 }
 
 // Ekspor untuk pengujian di Node
@@ -2340,7 +2384,7 @@ if (typeof module !== 'undefined' && module.exports) {
                      angkaTelepon, cocokPelanggan, daftarTokoGrosir, jenisToko, kodePelangganBaku,
                      JENIS_VOID, JENIS_RETUR, uraiAlasan, rakitAlasan,
                      BANK_SEMUA, bankAktif, akunBankAktif, metodeBankAktif, saringBankAktif, metodeCabang,
-                     metodeTersediaCabang, TAB_LENCANA, isiLencanaTab, lencanaTabHtml };
+                     metodeTersediaCabang, TAB_LENCANA, TAB_LENCANA_KUNCI, isiLencanaTab, lencanaTabHtml };
 }
 
 /* ==================== LAPORAN: DATA TERAKHIR DULU (bagian 365; di pos.js sejak bagian 369) ====================

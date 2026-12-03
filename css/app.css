@@ -1013,6 +1013,12 @@ td.sel-menu { width: 1%; white-space: nowrap; text-align: right; padding-left: 4
 .rangka.tinggi { height: 20px; }
 .rangka-baris { padding: 10px 2px; border-bottom: 1px solid var(--garis-halus); }
 .rangka-baris:last-child { border-bottom: none; }
+/* Paket 5 butir 5.1: di HP baris tabel dua tingkat, rangkanya juga (pita keterangan lebih pendek). */
+.rangka-baris > .rangka-ket { display: none; }
+@media (max-width: 620px) {
+  .rangka-baris { padding: 9px 2px; }
+  .rangka-baris > .rangka-ket { display: block; width: 55%; margin-top: 9px; }
+}
 .rangka-alat { display: flex; gap: 8px; flex-wrap: wrap; }
 /* Siluet layar terakhir (bagian 405, Rangka di pos.js): tiap keping diletakkan
    mutlak di tempat isinya dulu tergambar. Bingkai kartu memakai garis kartu;
@@ -2390,6 +2396,28 @@ tr.pisah td { border-top: 1px solid var(--garis); }
 :is(a.mini-tautan, .mini.baris-klik) .mini-kepala .mini-label { flex: 1; min-width: 0; }
 :is(a.mini-tautan, .mini.baris-klik) .mini-kepala::after { content: '›'; flex: none; color: var(--teks-redup); font-size: 1.1em; line-height: 1; }
 .mini.baris-klik { cursor: pointer; }
+/* Kotak statistik yang bisa diklik (Paket 2 butir 2.6 tahap 2–3): panah kecil di kanan label, sama
+   dengan .mini; sorot saat kursor lewat. Bagian tujuan "gulir" disorot sebentar (.sorot-sumber). */
+.kartu.statistik.baris-klik { cursor: pointer; }
+/* Kotak di wadah ber-data-kotak-gulir = sama dengan kotak yang bisa diklik (klikBarisSumber, app.js). */
+[data-kotak-gulir] > :is(.mini, .statistik) { cursor: pointer; }
+[data-kotak-gulir] > .statistik > .label { display: flex; align-items: center; gap: 6px; }
+[data-kotak-gulir] > .statistik > .label::after,
+[data-kotak-gulir] > .mini > .mini-kepala::after { content: '›'; margin-left: auto; color: var(--teks-redup); font-size: 1.1em; line-height: 1; }
+[data-kotak-gulir] > .mini > .mini-kepala { display: flex; align-items: center; gap: 6px; }
+.kartu.statistik.baris-klik > .label { display: flex; align-items: center; gap: 6px; }
+.kartu.statistik.baris-klik > .label::after { content: '›'; margin-left: auto; color: var(--teks-redup); font-size: 1.1em; line-height: 1; }
+.kartu.statistik.baris-klik:hover { box-shadow: var(--bayang-1); outline: 1px solid var(--garis-kuat); }
+.kartu.statistik.baris-klik:focus-visible { outline: 2px solid var(--utama); outline-offset: 2px; }
+.sorot-sumber { animation: sorotSumber 1.6s ease-out; }
+/* Tangga umur Piutang/Utang menyaring daftar di tempat (saringUmur, admin.js). */
+.kartu.statistik.terpilih { outline: 2px solid var(--utama); outline-offset: -2px; }
+[data-umur-aktif="lancar"] tbody > tr[data-umur]:not([data-umur="lancar"]),
+[data-umur-aktif="h30"] tbody > tr[data-umur]:not([data-umur="h30"]),
+[data-umur-aktif="h60"] tbody > tr[data-umur]:not([data-umur="h60"]),
+[data-umur-aktif="h90"] tbody > tr[data-umur]:not([data-umur="h90"]),
+[data-umur-aktif="lebih"] tbody > tr[data-umur]:not([data-umur="lebih"]) { display: none !important; }
+@keyframes sorotSumber { 0%, 40% { box-shadow: 0 0 0 3px rgba(var(--utama-rgb), .55); } 100% { box-shadow: 0 0 0 3px rgba(var(--utama-rgb), 0); } }
 .mini.baris-klik:hover { border-color: var(--garis-kuat); box-shadow: var(--bayang-1); }
 .mini.baris-klik:focus-visible { outline: 2px solid var(--utama); outline-offset: 2px; }
 /* Klik per SEL (Paket 2 butir 2.6 blok 1): sel yang membawa tujuannya sendiri. */
@@ -3235,6 +3263,25 @@ table.matriks-kons .kosong { color: var(--teks-redup); opacity: .4; }
    SATU kunci: aturan lama yang menempel pada tanda (:has) dibuang — dua kunci
    saling menutupi dan mutan "tombol tidak dikunci" lolos (bagian 369). */
 .lap-basi-tanda { margin: 0 0 var(--irama); }
+/* Paket 5 butir 5.10: "Dihitung pukul HH:MM" + Hitung ulang — baris sendiri, rata kanan, di atas #hasilKeuangan. */
+.baris-dihitung { display: flex; justify-content: flex-end; align-items: center; gap: 8px; min-height: 40px; margin: 0 0 var(--irama); }
+.baris-dihitung[hidden] { display: none; }
+.baris-dihitung > span { color: var(--teks-redup); font-size: var(--fs-12); }
+.baris-dihitung > .tombol { min-height: 40px; display: inline-flex; align-items: center; gap: 6px; }
+/* Paket 5 butir 5.9: tabel Harga janggal — kepala "Izin ubah harga" boleh patah ("Izin ubah / harga") supaya sepuluh
+   kolomnya muat di PC 1366 tanpa gulir, seperti rancangan. Kepala lain TIDAK: tanda urutnya ikut patah ke baris kedua
+   dan kepalanya jadi tidak sejajar. Sel Waktu dua baris lewat <br> (admin.js), selnya tetap nowrap (bagian 266).
+   Laptop & tablet: gulir-x seperti tabel lebar lain. */
+#hjDaftar thead th:nth-child(9) { white-space: normal; }
+/* Barang = isi baris ini: lebar yang layak (≤ 3 baris, seperti rancangan), dibayar dengan jarak sel 8 px seperti
+   .tabel-padat — bukan dengan mengecilkan huruf (sesi diskusi, pencocokan Paket 5: "Casing/Soft/Oppo/…" lima baris). */
+@media (min-width: 621px) {   /* HP memakai daftar ringkas (5.1) — tanpa ini sel ringkasnya ikut bergeser */
+  #hjDaftar th, #hjDaftar td { padding-left: 8px; padding-right: 8px; }
+  #hjDaftar tbody td:nth-child(5) { min-width: 150px; }
+  #hjDaftar tr > :last-child { padding-right: 0; }   /* tombol segaris tepi isi kartu (bagian 426) */
+}
+/* Antrean persetujuan R6 (Paket 5): bentuk PC = ⋮; bentuk HP = dua tombol, ditukar di blok HP. */
+.r6-hp { display: none; }
 .lap-basi-tanda.galat { color: var(--bahaya); }
 [data-basi] :is(button, select, input, a.tombol) { pointer-events: none; opacity: .5; }
 /* Coba lagi di tanda gagal tetap bisa ditekan (bagian 502). */
@@ -3334,7 +3381,7 @@ table.matriks-kons tr.subtotal td.akun { background: var(--panel-2); }
    spesifik daripada susunan kartu umum, jadi urutan penulisan bukan soal.
    clip-path ikut dipulihkan: susunan umum menyembunyikan kepala tabel dengan itu. */
 /* Pemantauan void (bagian 545): tiga tabel ringkas — 3 kolom atau 1; dua kolom menyisakan satu yatim. */
-.trio-ringkas { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: start; margin-bottom: 16px; }
+.trio-ringkas { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--irama); align-items: start; margin-bottom: var(--irama); }
 .trio-ringkas > .kartu { margin: 0; }
 .trio-ringkas > .kartu > .gulir-x > table > tbody > tr > td:first-child { white-space: normal; overflow-wrap: anywhere; }
 @media (max-width: 1100px) { .trio-ringkas { grid-template-columns: minmax(0, 1fr); } }
@@ -3350,7 +3397,7 @@ table.matriks-kons tr.subtotal td.akun { background: var(--panel-2); }
 }
 .tombol-semua { display: none; }
 @media (max-width: 620px) {
-  .riwayat-10:not(.semua) .daftar-utama > table > tbody > tr:nth-child(n+11) { display: none; }
+  .riwayat-10:not(.semua) .daftar-utama > table > tbody > tr:nth-child(n+11):not(#_) { display: none; }   /* :not(#_) — menang atas tr flex daftar ringkas HP (5.1) */
   .riwayat-10:not(.semua) .tombol-semua { display: flex; width: 100%; justify-content: center; margin-top: 12px; }
 }
 .ket-lr-cabang { margin: 10px 0 0; color: var(--teks-redup); font-size: var(--fs-12); }
@@ -3649,6 +3696,152 @@ html[data-tema="gelap"] .tab-jendela { --jalur: var(--bg); }
 }
 /* Cetak: bingkai dilepas di blok @media print utama (di bawah). Blok cetak
    KEDUA di sini akan dibaca penjaga "yang pertama ketemu" (jebakan §205). */
+
+/* Paket 5 butir 5.6 (HP saja): kartu "Download/Cetak laporan ini" diganti menu ⋮ — di ujung
+   kanan baris tab Laporan Keuangan (melayang di atas jalur tab, tab yang menggulir tidak
+   tertutupi karena jalurnya diberi ruang kanan) dan di sebelah Uji kebenaran di Jurnal.
+   Tablet/PC tetap kartunya; ⋮ ini tidak pernah tampil di sana. */
+.unduh-hp { display: none; }
+
+/* Paket 5 butir 5.3 (HP saja): petunjuk lebih dari dua baris dilipat + "Selengkapnya"
+   (lipatPetunjuk, app.js). Tombolnya kecil rupanya, sasaran sentuhnya 40 px lewat tinggi
+   minimum; margin negatif menariknya rapat ke teks di atasnya. */
+/* Paket 5 butir 5.5 (HP saja): jarak dirapatkan, tetap SATU irama ke dua arah (prinsip ADR-0061).
+   Jarak antarkartu & gap .petak 16 → 10 (--irama), padding kartu 16 → 12, tepi layar 14 → 10.
+   Dipasang pada .layar non-Kasir, bukan :root — layar Kasir tidak disentuh (aturan tetap).
+   :where() menjaga kekhususan padding kartu tetap (0,1,0): kartu .rapat/.kartu-dash yang
+   memang lebih rapat tetap memakai angkanya sendiri. Kendali tetap ≥ 40 px dan aturan 160/penuh. */
+@media (max-width: 620px) {
+  .layar:not(.kasir) { --irama: 10px; padding: 10px; }
+  :where(.layar:not(.kasir)) .kartu { --tepi-x: 12px; --tepi-y: 12px; }
+}
+
+.selengkapnya { display: none; }
+/* Paket 5 butir 5.2 (HP saja): KOTAK ANGKA JADI DAFTAR ANGKA — label kiri, angka kanan, keterangan
+   kecil di bawah angka rata kanan; satu kotak satu baris, pemisah garis halus, sudut membulat hanya
+   di atas butir pertama dan di bawah butir terakhir, tanpa jarak antarbutir. Berlaku untuk kotak
+   statistik (.petak > .statistik: petak-uang, petak-4, tangga umur Piutang/Utang, …) DAN kotak kecil
+   (.petak-mini > .mini: Kas, Pulsa, Gaji, Konsolidasi, KPI Dashboard 5.7, …). Kotak yang bisa diklik
+   tetap bisa diklik selebar barisnya, panahnya pindah ke ujung kanan. Layar Kasir tidak disentuh;
+   tablet/PC tetap kotak. `:not(#_)` mengalahkan aturan dua-kolom lama di blok HP utama. */
+@media (max-width: 620px) {
+  :where(.layar:not(.kasir)) .petak:has(> .statistik):not(#_),
+  :where(.layar:not(.kasir)) .petak-mini:not(#_) { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  :where(.layar:not(.kasir)) :is(.petak > .statistik, .petak-mini > .mini):not(#_) {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; align-items: baseline;
+    grid-column: auto; margin: 0; padding: 10px 12px; min-height: 0;
+    border: 0; border-bottom: 1px solid var(--garis-halus); border-radius: 0; box-shadow: none;
+  }
+  :where(.layar:not(.kasir)) :is(.petak > .statistik, .petak-mini > .mini):first-child:not(#_) { border-radius: var(--radius-lg) var(--radius-lg) 0 0; }
+  :where(.layar:not(.kasir)) :is(.petak > .statistik, .petak-mini > .mini):last-child:not(#_) { border-bottom: 0; border-radius: 0 0 var(--radius-lg) var(--radius-lg); }
+  :where(.layar:not(.kasir)) :is(.petak > .statistik, .petak-mini > .mini):only-child:not(#_) { border-radius: var(--radius-lg); }
+  :where(.layar:not(.kasir)) .petak > .statistik > .label:not(#_),
+  :where(.layar:not(.kasir)) .petak-mini > .mini > .mini-kepala:not(#_) { grid-column: 1; grid-row: 1; margin: 0; font-size: var(--fs-13); min-width: 0; }
+  :where(.layar:not(.kasir)) .petak-mini > .mini > .mini-kepala > .mini-label:not(#_) { font-size: var(--fs-13); white-space: normal; }
+  :where(.layar:not(.kasir)) .petak > .statistik > .nilai:not(#_),
+  :where(.layar:not(.kasir)) .petak-mini > .mini > .mini-nilai:not(#_) {
+    grid-column: 2; grid-row: 1; margin: 0; text-align: right; font-size: var(--fs-17); line-height: 1.3;
+    font-variant-numeric: tabular-nums; white-space: nowrap; }
+  :where(.layar:not(.kasir)) .petak > .statistik > :not(.label):not(.nilai):not(#_),
+  :where(.layar:not(.kasir)) .petak-mini > .mini > .mini-ekor:not(#_) {
+    grid-column: 1 / -1; justify-self: end; text-align: right; margin: 2px 0 0; min-height: 0; font-size: var(--fs-12); max-width: 100%; }
+  :where(.layar:not(.kasir)) .petak > .statistik > :empty:not(#_),
+  :where(.layar:not(.kasir)) .petak-mini > .mini > .mini-ekor:empty:not(#_) { display: none; }
+  /* Kotak yang bisa diklik: panah di ujung kanan baris, bukan di samping label. */
+  :where(.layar:not(.kasir)) :is(.petak > .statistik, .petak-mini > .mini):is(.baris-klik, a.mini-tautan, [data-buka-sumber], [data-asal-angka]):not(#_) {
+    grid-template-columns: minmax(0, 1fr) auto 10px; }
+  :where(.layar:not(.kasir)) :is(.petak > .statistik, .petak-mini > .mini):is(.baris-klik, a.mini-tautan, [data-buka-sumber], [data-asal-angka]):not(#_)::after {
+    content: '›'; grid-column: 3; grid-row: 1; color: var(--teks-redup); font-size: 1.1em; line-height: 1; }
+  :where(.layar:not(.kasir)) .petak-mini > :is(.mini.baris-klik, a.mini-tautan) > .mini-kepala:not(#_)::after { content: none; }
+  /* Wadah ber-data-kotak-gulir (Paket 2 butir 2.6): panahnya di ujung kanan baris juga. */
+  :where(.layar:not(.kasir)) [data-kotak-gulir] > :is(.statistik, .mini):not(#_) { grid-template-columns: minmax(0, 1fr) auto 10px; }
+  :where(.layar:not(.kasir)) [data-kotak-gulir] > :is(.statistik, .mini):not(#_)::after { content: '›'; grid-column: 3; grid-row: 1; color: var(--teks-redup); font-size: 1.1em; line-height: 1; }
+  :where(.layar:not(.kasir)) [data-kotak-gulir] > .mini > .mini-kepala:not(#_)::after,
+  :where(.layar:not(.kasir)) [data-kotak-gulir] > .statistik > .label:not(#_)::after { content: none; }
+}
+
+/* Paket 5 butir 5.4 + 5.8 — FILTER HP dan tombol ikon-saja (Produk, Stok). Tablet/PC: tombol
+   Filter tidak ada, panelnya transparan bagi tata letak (display: contents), dan urutan tampil
+   saringan Produk dijaga `order` — cari · kategori · cabang · saring · kolom, seperti sebelumnya. */
+.tombol-filter-hp { display: none; }
+.panel-filter-hp { display: contents; }
+#layarProduk .saringan > #cariProduk { order: 1; }
+#layarProduk .saringan #filterKategori { order: 2; }
+#layarProduk .saringan > :is([data-cabang-layar], .lencana) { order: 3; }
+#layarProduk .saringan #saringProduk { order: 4; }
+#layarProduk .saringan #kolomProduk { order: 5; }
+#layarProduk .saringan .terjual-rentang { order: 6; }
+@media (max-width: 620px) {
+  .bar-alat-menu:has(.tombol-filter-hp):not(#_) { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 8px; align-items: center; }
+  .bar-alat-menu:has(.tombol-filter-hp):not(#_) > :is(.saringan, .aksi) { display: contents; }
+  .bar-alat-menu:has(.tombol-filter-hp):not(#_) > .saringan > * { grid-column: 1 / -1; width: 100%; max-width: none !important; order: 0; }
+  .bar-alat-menu:has(.tombol-filter-hp):not(#_) > .saringan > .input-cari { grid-column: 1; grid-row: 1; }
+  .bar-alat-menu:has(.tombol-filter-hp):not(#_) > .saringan > .tombol-filter-hp {
+    display: inline-flex; grid-column: 2; grid-row: 1; position: relative; width: 42px; min-height: 40px; padding: 0; justify-content: center; }
+  .tombol-filter-hp > .lencana-filter { position: absolute; top: -6px; right: -6px; padding: 1px 6px; font-size: var(--fs-11);
+    background: var(--utama-tombol); color: var(--di-atas-utama); border-color: transparent; }
+  .bar-alat-menu:has(.tombol-filter-hp):not(#_) > .aksi > * { grid-row: 1; width: auto; }
+  /* "Produk baru" jadi ikon + (5.8): nama tindakannya di aria-label & title. */
+  #btnProdukBaru:not(#_) { width: 42px; min-height: 40px; padding: 0; justify-content: center; }
+  #btnProdukBaru:not(#_) > span { display: none; }
+  /* Panel: DI BAWAH bar (hasil tetap terlihat), latar --panel-2, dua per baris (setengah), ganjil terakhir penuh. */
+  .bar-alat-menu:has(.tombol-filter-hp):not(#_) > .saringan > .panel-filter-hp {
+    display: none; grid-column: 1 / -1; grid-row: 3; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px;
+    padding: 10px; border-radius: var(--radius); background: var(--panel-2); }
+  .bar-alat-menu.filter-buka:has(.tombol-filter-hp):not(#_) > .saringan > .panel-filter-hp { display: grid; }
+  .panel-filter-hp > * { width: 100%; max-width: none !important; min-width: 0; }
+  .panel-filter-hp > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+  /* Stok: Hitung ulang (bertulisan) + ⋮ di baris sendiri di bawah cabang. */
+  #layarStok .bar-alat-menu:has(.tombol-filter-hp):not(#_) > .aksi > * { grid-row: 4; }
+  #layarStok .bar-alat-menu:has(.tombol-filter-hp):not(#_) > .aksi > .tombol { grid-column: 1 / 4; }
+  #layarStok .bar-alat-menu:has(.tombol-filter-hp):not(#_) > .aksi > .menu-lain { grid-column: 4; }
+}
+
+/* Paket 5 butir 5.7 (HP saja): kartu Dashboard dilipat (lipatKartuDash, app.js). Judul = tombol
+   selebar kartu (≥ 44 px) berpanah di kanan; kartu tertutup hanya judul + lencana ringkasnya.
+   Ruang cadangan lima baris (.isi-dash min-height, ADR-0159) dibuang di HP — gunanya menyejajarkan
+   kartu bersebelahan, dan di HP kartunya satu kolom. */
+.ringkas-lipat { display: none; }
+@media (max-width: 620px) {
+  #layarDashboard :is(.kartu-dash, .kartu-cab) > h4[role="button"] {
+    min-height: 44px; margin: -6px 0 0; padding-right: 22px; position: relative; cursor: pointer; }
+  #layarDashboard :is(.kartu-dash, .kartu-cab) > h4[role="button"]::after {
+    content: '›'; position: absolute; right: 2px; top: 50%; transform: translateY(-50%) rotate(90deg);
+    color: var(--teks-redup); font-size: 1.25em; line-height: 1; transition: transform .12s; }
+  #layarDashboard :is(.kartu-dash, .kartu-cab).terlipat > h4[role="button"]::after { transform: translateY(-50%); }
+  #layarDashboard :is(.kartu-dash, .kartu-cab).terlipat > :not(h4):not(.ringkas-lipat) { display: none !important; }
+  #layarDashboard :is(.kartu-dash, .kartu-cab).terlipat > h4 .seg { display: none; }
+  #layarDashboard :is(.kartu-dash, .kartu-cab).terlipat > h4 { margin-bottom: -6px; }
+  #layarDashboard :is(.kartu-dash, .kartu-cab).terlipat > .ringkas-lipat:not(:empty) { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 4px; }
+  #layarDashboard .isi-dash { min-height: 0; }
+}
+
+/* Paket 5 butir 5.1: tombol baris yang di HP dipindah ke ⋮ (satuTombolHp, app.js). */
+.popover-item.hanya-hp { display: none; }
+.menu-lain.menu-hp-saja { display: none; }
+@media (max-width: 620px) {
+  .popover-item.hanya-hp { display: flex; }
+  .menu-lain.menu-hp-saja { display: inline-flex; }
+  td[data-hp="aksi"] .hp-dalam-menu { display: none !important; }
+}
+@media (max-width: 620px) {
+  .petunjuk-lipat:not(.terbuka) { display: -webkit-box; -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+  .petunjuk-lipat:has(+ .selengkapnya) { margin-bottom: 0; }
+  .selengkapnya { display: block; min-height: 40px; padding: 0 12px 0 0; margin: -8px 0 calc(var(--irama) - 12px);
+    background: none; border: 0; box-shadow: none; font-size: var(--fs-12); font-weight: 600;
+    color: var(--utama); text-align: left; }
+}
+@media (max-width: 620px) {
+  .kartu-unduh { display: none; }
+  .unduh-hp:not(:empty) { display: block; }
+  .tab-jendela:has(> .unduh-hp:not(:empty)) { position: relative; }
+  .tab-jendela > .unduh-hp { position: absolute; top: 4px; right: 6px; z-index: 2; }
+  /* ⋮ punya TEMPAT SENDIRI di ujung kanan baris tab (pemilik: "Ujung kanan baris tab"): jalur tab berhenti 48 px
+     sebelum tepi, jadi tab terakhir/aktif tidak lagi tertimpa ⋮ ("Laba Rug…" — sesi diskusi, pencocokan Paket 5). */
+  .tab-jendela:has(> .unduh-hp:not(:empty)) > .tab-modal { margin-right: 48px; }
+  .tab-jendela > .unduh-hp { right: 0; }
+}
 
 /* BATANG GULIR (bagian 436). Pemilik: batang gulir menu samping "jelek, bisa
    di desain ulang lebih modern" — lalu seluruh aplikasi. Pil tipis membulat,
@@ -4052,6 +4245,12 @@ tr.baris-pindai > td { animation: sorot-pindai 1.2s ease-out; }
      kanan yang tidak pernah sejajar. Itulah yang terbaca sebagai berantakan,
      bukan jumlah kendalinya. */
   .bar-alat { display: grid; grid-template-columns: 1fr; gap: 8px; }
+  /* Bar yang isinya HANYA judul + ⋮ (Mutasi kas, Piutang, Utang, Per kasir, Perangkat, Jejak audit): ⋮ sebaris
+     judulnya, paling kanan — aturan bar alat berlaku juga di HP. Dulu ⋮ turun ke baris sendiri rata kiri, 48 px
+     terbuang (sesi diskusi, pencocokan Paket 5, 3 Des 2026). Disisir semua layar + tab di 390 px (uji-hp-ringkas). */
+  .bar-alat:has(> :is(h3, h4)):has(> .menu-lain):not(:has(> :not(h3, h4, .menu-lain, div:empty))):not(#_) {
+    grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+  .bar-alat:has(> :is(h3, h4)):has(> .menu-lain):not(:has(> :not(h3, h4, .menu-lain, div:empty))):not(#_) > div:empty { display: none; }
   /* Bar alat Produk punya dua kotak di dalamnya (v1.149.0). Aturan `.bar-alat
      > *` di bawah hanya menjangkau kedua kotak itu, bukan kendali di dalamnya
      — tanpa baris ini saringannya tetap berjajar selebar 300/180/160/170 dan
@@ -4085,7 +4284,8 @@ tr.baris-pindai > td { animation: sorot-pindai 1.2s ease-out; }
   .bar-alat > * { width: 100%; max-width: none !important; min-width: 0; }
   /* Kendali tetap di HP mengisi SEL gridnya — 160 tidak muat berdua di 328 tanpa
      grid dua kolom; gridnya yang membagi, bukan angkanya. */
-  .bar-alat .kendali-tetap, .bar-alat > .kendali-tetap, .saring-baris > .kendali-tetap { width: 100%; max-width: none; flex: 1 1 auto; }
+  .bar-alat .kendali-tetap, .bar-alat > .kendali-tetap, .saring-baris > .kendali-tetap,
+  .saring-baris > .wadah-periode > .kendali-tetap { width: 100%; max-width: none; flex: 1 1 auto; }
   /* Laporan: periode │ cabang berdampingan seperti Dashboard; judul dan rentang
      kustom melintang. HANYA Laporan — kotak cari Produk/Stok tetap satu kolom. */
   #layarLaporan .bar-alat-menu > .saringan { grid-template-columns: 1fr 1fr; }
@@ -4418,6 +4618,114 @@ tr.baris-pindai > td { animation: sorot-pindai 1.2s ease-out; }
      pulangnya turun ke baris sendiri daripada terjepit di ujung kanan. */
   .spanduk-nonaktif { padding: 10px 12px; }
   .spanduk-nonaktif > .tombol { margin-left: 0; }
+
+  /* ---------- DAFTAR RINGKAS (Paket 5 butir 5.1, ADR-0610) ----------
+     Menggantikan kotak-berlabel di atas untuk tabel yang sudah diberi peran (beriPeranHp,
+     app.js). Baris = item flex yang membungkus: judul + nilai (urutan 1–2), pemisah baris
+     (::before, urutan 3), keterangan (4), "+n lainnya" (::after, 5), sisa yang dibuka (6).
+     Tombol aksi diletakkan mutlak di kanan, tegak di tengah baris. Tanpa kotak: pemisah garis
+     halus. Tabel yang tidak diberi peran (data-hp="tetap", tabel isian) tetap memakai aturan
+     kotak di atas. `:not(#_)` menaikkan SEMUA aturan blok ini ke kekhususan setingkat id yang
+     sama: aturan kotak lama (.kartu > .gulir-x … td:first-child) kalah, dan di antara aturan
+     blok ini yang ditulis belakangan menang — peran judul tidak lagi ditimpa aturan dasarnya. */
+  .gulir-x > table:is([data-hp="ringkas"], [data-hp="dua"]):not(#_) > tbody > tr:not(:has(> td[colspan])) {
+    display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 12px; row-gap: 2px; position: relative;
+    border: 0; border-bottom: 1px solid var(--garis-halus); border-radius: 0;
+    margin: 0; padding: 9px 0; background: transparent;
+  }
+  .gulir-x > table:is([data-hp="ringkas"], [data-hp="dua"]):not(#_) > tbody > tr:last-child { border-bottom: 0; }
+  .gulir-x > table[data-hp="ringkas"]:not(#_) > tbody > tr::before { content: ''; order: 3; flex-basis: 100%; height: 0; }
+  .gulir-x > table:is([data-hp="ringkas"], [data-hp="dua"]):not(#_) > tbody > tr > td[data-hp] {
+    position: static; display: block; order: 4; flex: 0 1 auto; min-width: 0; min-height: 0;
+    padding: 0; border: 0; background: none; text-align: left; white-space: nowrap;
+    font-size: var(--fs-12); line-height: 1.45; color: var(--teks-2);
+  }
+  .gulir-x > table:is([data-hp="ringkas"], [data-hp="dua"]):not(#_) > tbody > tr > td[data-hp]::before { content: none; }
+  .gulir-x > table:is([data-hp="ringkas"], [data-hp="dua"]):not(#_) > tbody > tr > td[data-hp]:empty { display: none; }
+  /* Keterangan SATU baris: isi bertingkat di dalam selnya (nomor dokumen di bawah tanggal, keterangan
+     kecil) disambung sebaris; yang tidak muat dipotong "…" — rinciannya di dokumen/bukaan baris. */
+  .gulir-x > table[data-hp="ringkas"]:not(#_) > tbody > tr > td:is([data-hp="ket"], [data-hp="nilai"]) :is(br, wbr) { display: none; }
+  .gulir-x > table[data-hp="ringkas"]:not(#_) > tbody > tr > td[data-hp="ket"] > :is(div, .petunjuk, .meta-kecil, small) {
+    display: inline !important; margin: 0 0 0 4px; font-size: inherit; }
+  .gulir-x > table[data-hp="ringkas"]:not(#_) > tbody > tr > td[data-hp="ket"] { overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+  /* Baris yang membuka dokumennya: keterangan kecil di dalam sel (jam, cabang, oleh, pelanggan)
+     tidak diulang di daftar — semuanya ada di dokumen yang dibuka ketukan baris itu. */
+  .gulir-x > table[data-hp="ringkas"]:not(#_) > tbody > tr:is(.baris-klik, [data-buka-sumber], [data-lapshift], [tabindex])
+    > td[data-hp="ket"] .meta-kecil { display: none !important; }
+  .gulir-x > table[data-hp="ringkas"]:not(#_) > tbody > tr > td[data-hp="ket"] * { white-space: inherit !important; }
+  /* Angka di keterangan diberi nama kolomnya ("Modal 2.000"); tanggal, kode, cabang, lencana tidak. */
+  .gulir-x > table[data-hp="ringkas"]:not(#_) > tbody > tr > td[data-hp-nama]::before {
+    content: attr(data-l) " "; position: static; display: inline; width: auto;
+    font-size: inherit; font-weight: 400; line-height: inherit; color: var(--teks-redup);
+  }
+  .gulir-x > table:is([data-hp="ringkas"], [data-hp="dua"]):not(#_) > tbody > tr > td[data-hp="judul"] {
+    order: 1; flex: 1 1 0; white-space: normal; color: var(--teks);
+    font-size: var(--fs-14); font-weight: 600; line-height: 1.35;
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden;
+  }
+  .gulir-x > table:is([data-hp="ringkas"], [data-hp="dua"]):not(#_) > tbody > tr > td[data-hp="judul"] * { text-align: left; }
+  /* Judul dua kolom (Pulsa › Laporan: Tanggal + Shift): yang pertama selebar isinya, yang terakhir
+     mengisi sisa baris sampai angka utama. */
+  .gulir-x > table[data-hp="ringkas"]:not(#_) > tbody > tr > td[data-hp="judul"]:has(~ td[data-hp="judul"]) { flex: 0 1 auto; }
+  .gulir-x > table:is([data-hp="ringkas"], [data-hp="dua"]):not(#_) > tbody > tr > td[data-hp="nilai"] {
+    order: 2; flex: 0 0 auto; color: var(--teks); text-align: right;
+    font-size: var(--fs-14); font-weight: 650; font-variant-numeric: tabular-nums;
+  }
+  /* 5.10 di HP: Hitung ulang ikon saja (nama di aria-label/title, 5.8). */
+  .layar:not(.kasir) #btnHitungUlang > span { display: none; }
+  .layar:not(.kasir) #btnHitungUlang { width: 40px; padding: 0; justify-content: center; }
+  /* 5.9 di HP: Tandai ditinjau ikon centang saja (nama di aria-label/title, 5.8) — judul barang (qty × harga, inti
+     baris ini) mendapat lebarnya dan muat dua baris utuh (sesi diskusi, pencocokan Paket 5). */
+  .layar:not(.kasir) #hjDaftar [data-tandai-harga] > span { display: none; }
+  .layar:not(.kasir) #hjDaftar [data-tandai-harga] { width: 40px; min-height: 40px; padding: 0; justify-content: center; }
+  /* Nama kolom kecil di depan angka berpasangan ("Masuk 500.000" / "Keluar 500.000") — app.js beriPeranHp. */
+  .gulir-x > table:is([data-hp="ringkas"], [data-hp="dua"]):not(#_) > tbody > tr > td[data-hp="nilai"][data-hp-nama]::before {
+    content: attr(data-l) " "; position: static; display: inline; width: auto;
+    font-size: var(--fs-12); font-weight: 400; line-height: inherit; color: var(--teks-redup);
+  }
+  /* Teks panjang di keterangan (Alasan, Keterangan, Galat, …) dipotong DUA baris (R5). */
+  .gulir-x > table[data-hp="ringkas"]:not(#_) > tbody > tr > td[data-hp="ket"]:is([data-l="Alasan"], [data-l="Keterangan"],
+    [data-l="Galat"], [data-l="Permintaan"], [data-l="Perubahan"]) {
+    white-space: normal;
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden;
+  }
+  /* Satu tombol per baris, di kanan, tegak di tengah; tidak memakan lebar judul. */
+  .gulir-x > table:is([data-hp="ringkas"], [data-hp="dua"]):not(#_) > tbody > tr:has(> td[data-hp="aksi"]:not(:empty)) { padding-right: calc(var(--lebar-aksi, 42px) + 10px); }
+  .gulir-x > table:is([data-hp="ringkas"], [data-hp="dua"]):not(#_) > tbody > tr > td[data-hp="aksi"] {
+    /* Ditengahkan TANPA transform: transform membuat sel ini wadah bagi menu ⋮ yang position:fixed,
+       dan menunya terkurung di bawah baris/kartu berikutnya (uji-absensi HP, suite 3 Des 2026). */
+    position: absolute; right: 0; top: 0; bottom: 0; display: flex; align-items: center;
+  }
+  .gulir-x > table:is([data-hp="ringkas"], [data-hp="dua"]):not(#_) > tbody > tr > td[data-hp="aksi"] .aksi-baris { flex-wrap: nowrap; }
+  /* R6 — antrean persetujuan: Setujui/Tolak tetap dua tombol di bawah barisnya. */
+  .gulir-x > table[data-hp="ringkas"]:not(#_) > tbody > tr > td[data-hp="aksi-bawah"] { order: 7; flex-basis: 100%; padding-top: 0; text-align: right; }   /* rata kanan: bagian 426; tanpa jarak atas — Persetujuan dua tingkat judul + tombol 40 px tetap ≤ 130 px (R6) */
+  /* COA "Pengajuan akun" & Persetujuan: di PC tetap ⋮ (bagian 274), di HP dua tombol terlihat (R6). */
+  .r6-pc:not(#_) { display: none; }
+  .r6-hp:not(#_) { display: flex; justify-content: flex-end; }
+  .gulir-x > table:is([data-hp="ringkas"], [data-hp="dua"]):not(#_) > tbody > tr .lencana { padding: 1px 7px; font-size: var(--fs-11); }
+  /* Tabel dua kolom (Laba Rugi, Neraca, rincian): nama kiri, angka kanan, SATU baris. */
+  .gulir-x > table[data-hp="dua"]:not(#_) > tbody > tr:not(:has(> td[colspan])) { padding: 8px 0; flex-wrap: nowrap; }
+  .gulir-x > table[data-hp="dua"]:not(#_) > tbody > tr > td[data-hp] { font-weight: 400; }   /* judul DAN angka biasa: hierarki total tetap terbaca */
+  .gulir-x > table[data-hp="dua"]:not(#_) > tbody > tr.tebal > td[data-hp] { font-weight: 650; }
+  /* Kolom sisa: tersembunyi; baris yang diketuk membukanya DI TEMPAT, tiap kolom bernama. */
+  .gulir-x > table[data-hp="ringkas"]:not(#_) > tbody > tr > td[data-hp="sisa"] { display: none; }
+  .gulir-x > table[data-hp="ringkas"]:not(#_) > tbody > tr[data-hp-lagi] { cursor: pointer; }
+  .gulir-x > table[data-hp="ringkas"]:not(#_) > tbody > tr[data-hp-lagi]::after {
+    content: attr(data-hp-lagi); order: 5; color: var(--utama); font-size: var(--fs-12); font-weight: 600; line-height: 1.45;
+  }
+  .gulir-x > table[data-hp="ringkas"]:not(#_) > tbody > tr.hp-buka { background: var(--panel-2); border-radius: var(--radius); padding-left: 8px; }
+  .gulir-x > table[data-hp="ringkas"]:not(#_) > tbody > tr.hp-buka::after { content: ''; flex-basis: 100%; height: 0; }
+  .gulir-x > table[data-hp="ringkas"]:not(#_) > tbody > tr.hp-buka > td[data-hp="sisa"] { display: block; order: 6; flex-basis: 100%; white-space: normal; }
+  .gulir-x > table[data-hp="ringkas"]:not(#_) > tbody > tr.hp-buka > td[data-hp="sisa"]::before {
+    content: attr(data-l) " "; position: static; display: inline; width: auto;
+    font-size: inherit; font-weight: 400; line-height: inherit; color: var(--teks-redup);
+  }
+  .gulir-x > table[data-hp="ringkas"]:not(#_) > tbody > tr.hp-buka:has(> td[data-hp="aksi"]:not(:empty)) { padding-right: calc(var(--lebar-aksi, 42px) + 16px); }
+  .gulir-x > table[data-hp="ringkas"]:not(#_) > tbody > tr.hp-buka > td[data-hp="aksi"] { right: 6px; }
+  /* Baris kaki (Total) = pita bergaris atas, bukan kotak. */
+  .gulir-x > table:is([data-hp="ringkas"], [data-hp="dua"]):not(#_) > tfoot > tr {
+    border: 0; border-top: 2px solid var(--garis); border-radius: 0; background: transparent; padding: 4px 0 0; margin-top: 0;
+  }
 }
 
 /* Contoh garis di legenda — membawa pola putus, bukan cuma warna */
@@ -4590,7 +4898,7 @@ body.tunggu-redup input[type="file"] { opacity: .45; }
    di back office saja; Kasir tidak ikut. */
 /* label + #tiraiTanya (bagian 466): label pembungkus memfokuskan isiannya, dan
    isian Tanya ("alasan …") bisa diketik saat simpan — penyapu uji-beku-popup. */
-body.tunggu:not(:has(#layarKasir.aktif)) :where(.layar:not(#layarKasir), #tiraiUmum, #tiraiLapShift, #tiraiTanya, #popSelisih, #popStiker) :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), textarea, label, tr.baris-klik, tr[data-rincian-beli], tr[data-detail-transfer], tr[data-kartu-stok], tr[data-dok-kas], [data-stiker-tambah], .sh-kartu) { pointer-events: none; }
+body.tunggu:not(:has(#layarKasir.aktif)) :where(.layar:not(#layarKasir), #tiraiUmum, #tiraiLapShift, #tiraiTanya, #popSelisih, #popStiker) :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), textarea, label, tr.baris-klik, tr[data-rincian-beli], tr[data-detail-transfer], tr[data-kartu-stok], tr[data-dok-kas], [data-stiker-tambah], .sh-kartu, [role="button"]) { pointer-events: none; }
 body.tunggu-redup :where(.layar:not(#layarKasir), #tiraiUmum, #tiraiLapShift) :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), textarea) { opacity: .45; }
 
 /* MEMUAT & MENCETAK (bagian 433): .memuat dipasang api.js pada WADAHNYA
@@ -4598,7 +4906,7 @@ body.tunggu-redup :where(.layar:not(#layarKasir), #tiraiUmum, #tiraiLapShift) :i
    orang tetap bisa pindah layar. Redup menyusul 350 ms seperti tunggu. */
 .memuat { cursor: progress; }
 /* Tombol TUTUP tidak pernah beku: modal yang memuat isinya sendiri tidak boleh menjebak. */
-.memuat :is(button:not([data-tutup]):not([data-tutup-lapshift]), a[href], select, summary, label, [role="tab"], [role="menuitem"], input, textarea, .baris-klik, tr[data-rincian-beli], tr[data-detail-transfer], tr[data-kartu-stok], tr[data-dok-kas], [data-stiker-tambah], .sh-kartu) { pointer-events: none; }
+.memuat :is(button:not([data-tutup]):not([data-tutup-lapshift]), a[href], select, summary, label, [role="tab"], [role="menuitem"], input, textarea, .baris-klik, tr[data-rincian-beli], tr[data-detail-transfer], tr[data-kartu-stok], tr[data-dok-kas], [data-stiker-tambah], .sh-kartu, [role="button"]) { pointer-events: none; }
 .memuat :is(button:not([data-tutup]):not([data-tutup-lapshift]), a[href], select, [role="tab"], input, textarea) { opacity: .5; transition: opacity .15s ease .35s; }
 /* Menu samping diredupkan LEBIH RINGAN. Ia menempati sepertiga layar; pada .45
    seluruh sisi kiri berubah jadi bayangan dan aplikasinya terbaca rusak, bukan
@@ -4989,7 +5297,7 @@ body.halaman-absen { height: auto; overflow: visible; min-height: 100vh; min-hei
 .sh-status .petunjuk { margin: 0; }
 .bar-alat > .judul-kiri { margin-right: auto; }
 #kartuRiwayatShift .bar-alat { margin-bottom: 0; }
-.sh-papan { --lajur: 4; --lajur-sempit: 2; display: grid; grid-template-columns: repeat(var(--lajur), minmax(0, 1fr)); gap: 16px; margin-bottom: 16px; }
+.sh-papan { --lajur: 4; --lajur-sempit: 2; display: grid; grid-template-columns: repeat(var(--lajur), minmax(0, 1fr)); gap: var(--irama); margin-bottom: var(--irama); }
 .sh-papan > .kartu { margin: 0; }
 .sh-papan h3 { margin: 0 0 10px; }
 .sh-brs { padding: 8px 0; border-top: 1px solid var(--garis); font-size: var(--fs-14); }
@@ -4998,7 +5306,9 @@ body.halaman-absen { height: auto; overflow: visible; min-height: 100vh; min-hei
 .sh-brs .jam { color: var(--teks-redup); font-size: var(--fs-13); }
 .sh-brs .kanan { white-space: nowrap; }
 .sh-brs .petunjuk { margin: 0; }
-#ringkasShift .petak { margin-bottom: 16px; }
+#ringkasShift .petak { margin-bottom: var(--irama); }
+/* Kotak ringkasan Aset: dulu style inline yang mengalahkan daftar angka HP (5.2) di 430–620 px. */
+@media (min-width: 621px) { .petak-mini.petak-aset { grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); } }
 .sh-hp { display: none; }
 .sh-kartu { padding: 12px 0; border-bottom: 1px solid var(--garis); cursor: pointer; }
 .sh-kartu:first-child { padding-top: 0; }

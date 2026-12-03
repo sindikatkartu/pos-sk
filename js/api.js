@@ -134,7 +134,7 @@ const API = (() => {
     'daftar_produk', 'produk_satu', 'peta_sku', 'lencana_nav', 'produk_terjual', 'daftar_pelanggan',
     'daftar_supplier', 'daftar_user', 'daftar_peran', 'daftar_cabang_admin',
     'daftar_gaji', 'saldo_poin_gaji', 'daftar_kasbon', 'matriks_pulsa', 'daftar_aset', 'daftar_coa',
-    'daftar_setting', 'daftar_piutang', 'daftar_utang', 'daftar_bayar_utang', 'log_audit', 'log_galat',
+    'daftar_setting', 'daftar_piutang', 'daftar_utang', 'daftar_bayar_utang', 'log_audit', 'log_galat', 'harga_janggal',
     'daftar_pembelian', 'rincian_pembelian', 'daftar_petugas', 'foto_petugas', 'laporan_poin', 'daftar_transfer',
     'stok_semua_cabang', 'cek_stok_terkini', 'daftar_permintaan', 'daftar_retur_beli', 'daftar_rencana_beli', 'produk_supplier',
     'cari_pembelian', 'data_grafik', 'ukuran_berkas', 'daftar_opname', 'detail_opname',
@@ -142,7 +142,7 @@ const API = (() => {
     'daftar_minta_void', 'daftar_lini', 'keadaan_pulsa_pos', 'daftar_sumber_pulsa',
     'shift_pulsa_aktif', 'daftar_shift_pulsa', 'riwayat_koreksi_shift_pulsa', 'foto_pulsa',
     'rincian_shift_pulsa', 'saldo_pulsa_cabang', 'ringkasan_konsolidasi', 'accurate_periode',
-    'daftar_jurnal_manual', 'daftar_koreksi', 'buku_besar', 'daftar_akun_bergerak', 'rincian_jurnal', 'rincian_nota',
+    'daftar_jurnal_manual', 'daftar_koreksi', 'buku_besar', 'daftar_akun_bergerak', 'rincian_jurnal', 'jurnal_dokumen', 'rincian_nota',
     /* Pengajuan diskon ke Owner (bagian 288): kasir menanyakan keputusan tiap
        beberapa detik, Owner membaca antreannya — keduanya membaca saja. */
     'cek_diskon',
@@ -266,7 +266,7 @@ const API = (() => {
     'daftar_supplier', 'daftar_user', 'daftar_peran', 'daftar_cabang_admin',
     'daftar_gaji', 'saldo_poin_gaji', 'daftar_kasbon', 'matriks_pulsa',
     'daftar_aset', 'daftar_coa', 'rekon_bank', 'kotak_persetujuan',
-    'daftar_setting', 'daftar_piutang', 'daftar_utang', 'daftar_bayar_utang', 'log_audit', 'log_galat',
+    'daftar_setting', 'daftar_piutang', 'daftar_utang', 'daftar_bayar_utang', 'log_audit', 'log_galat', 'harga_janggal',
     'daftar_pembelian',
     'rincian_pembelian', 'daftar_petugas', 'foto_petugas', 'laporan_poin', 'daftar_transfer',
     'stok_semua_cabang', 'cek_stok_terkini', 'daftar_permintaan', 'daftar_retur_beli',
@@ -279,7 +279,8 @@ const API = (() => {
     'foto_pulsa',
     'rincian_shift_pulsa', 'saldo_pulsa_cabang', 'ringkasan_konsolidasi', 'accurate_periode',
     /* tulisan yang servernya menjaga duplikat per uuid */
-    'simpan_kas', 'transfer_bank', 'dokumen_kas', 'jurnal_manual', 'daftar_jurnal_manual', 'daftar_koreksi', 'buku_besar', 'daftar_akun_bergerak', 'rincian_jurnal', 'rincian_nota',
+    'hitung_ulang_bulan',   /* Paket 5 butir 5.10 — menghitung ulang saldo_bulanan; mengulang = hasil sama */
+    'simpan_kas', 'transfer_bank', 'dokumen_kas', 'jurnal_manual', 'daftar_jurnal_manual', 'daftar_koreksi', 'buku_besar', 'daftar_akun_bergerak', 'rincian_jurnal', 'jurnal_dokumen', 'rincian_nota',
     'simpan_pembelian', 'kirim_transfer', 'buat_permintaan',
     /* ADR-0581: draft & pesan PO dijaga uuid-nya (pesan yang diulang dijawab nomor yang sama). */
     'simpan_rencana_beli', 'pesan_rencana_beli', 'daftar_rencana_beli', 'produk_supplier',
@@ -362,6 +363,7 @@ const API = (() => {
        yang penuh duplikat dari ulangan otomatis jadi lebih sulit dibaca
        persis saat orang sedang menelusuri sesuatu. */
     'tandai_galat_dibaca', 'balik_jurnal_manual',
+    'tandai_harga_ditinjau',   /* Paket 5 butir 5.9 — idempoten di server, tetap tidak diulang diam-diam */
     'simpan_lini', 'simpan_pelanggan', 'simpan_peran', 'simpan_petugas', 'simpan_foto_petugas',
     'simpan_produk_lengkap', 'simpan_setting',
     'simpan_sumber_pulsa', 'simpan_supplier', 'simpan_user', 'tambah_cabang',
@@ -904,6 +906,9 @@ let _pernahJawab = false;
     daftarBayarUtang:  (d) => panggil('daftar_bayar_utang', d),
     batalBayarUtang:   (d) => panggil('batal_bayar_utang', d),
     logAudit:          (d) => panggil('log_audit', d, { timeout: 60000 }),
+    hargaJanggal:      (d) => panggil('harga_janggal', d),            /* Paket 5 butir 5.9 */
+    hitungUlangBulan:  (d) => panggil('hitung_ulang_bulan', d, { timeout: 90000 }),   /* Paket 5 butir 5.10 */
+    tandaiHargaDitinjau: (d) => panggil('tandai_harga_ditinjau', d),  /* Paket 5 butir 5.9 */
     logGalat:          (d) => panggil('log_galat', d, { timeout: 60000 }),
     jurnalManual:      (d) => panggil('jurnal_manual', d, { timeout: 60000 }),
     balikJurnalManual: (d) => panggil('balik_jurnal_manual', d, { timeout: 60000 }),
@@ -912,6 +917,7 @@ let _pernahJawab = false;
     bukuBesar:         (d) => panggil('buku_besar', d, { timeout: 60000 }),
     daftarAkunBergerak:(d) => panggil('daftar_akun_bergerak', d, { timeout: 60000 }),
     rincianJurnal:     (d) => panggil('rincian_jurnal', d),   /* bagian 538 */
+    jurnalDokumen:     (d) => panggil('jurnal_dokumen', d),   /* Paket 2 butir 2.6 B11 */
     rincianNota:       (d) => panggil('rincian_nota', d),     /* bagian 541 */
     tandaiGalatDibaca: (d) => panggil('tandai_galat_dibaca', d),
     daftarPembelian:   (d) => panggil('daftar_pembelian', d),
