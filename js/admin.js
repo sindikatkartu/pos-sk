@@ -1504,7 +1504,9 @@ const Admin = (() => {
     const hariIni = tanggalLokal(simpan ? new Date(simpan.waktu) : new Date());
     const lama = st.filter((x) => String(x.buka || '').slice(0, 10) < hariIni), jalan = st.filter((x) => !lama.includes(x));
     const butir = (x) => `<span class="sd-butir"><strong>${esc(x.cabang)}</strong> <span class="jam">${esc(lama.includes(x) ? waktuRingkas(x.buka) : jamDari(x.buka))}</span></span>`;
-    const tautan = (l, teks) => bisa(l) ? `<span class="strip-tautan"><a href="#/${l}" data-layar="${l}">${teks} →</a></span>` : '';
+    /* Tautan = panah "›" saja di semua lebar (Paket 6.1, pemilik 4 Des 2026); namanya di aria-label/title,
+       dan seluruh pita jadi sasaran ketuk lewat ::after (app.css). */
+    const tautan = (l, teks) => bisa(l) ? `<span class="strip-tautan"><a href="#/${l}" data-layar="${l}" aria-label="${teks}" title="${teks}">›</a></span>` : '';
     let h = '';
     if (m && m.perangkat_menunggu) h += `<div class="strip-dash perlu" role="status"><span class="sd-kepala">${ikonAlat('peringatan')}<span><strong>${m.perangkat_menunggu} perangkat</strong> menunggu persetujuan</span></span>${tautan('perangkat', 'Perangkat Terdaftar')}</div>`;
     const kepalaJalan = jalan.length ? `<span class="sd-kepala">${lencanaDash(lama.length ? jalan.length + ' berjalan' : jalan.length + ' shift berjalan', 'hijau')}</span>` : '';

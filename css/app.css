@@ -2813,6 +2813,13 @@ a.mini-tautan:focus-visible { outline: 2px solid var(--utama); outline-offset: 2
 .sd-sekat { width: 1px; align-self: stretch; background: var(--garis); }
 .strip-dash .ikon-svg { width: 15px; height: 15px; color: var(--peringatan); flex: none; }
 .strip-dash .strip-tautan { margin-left: auto; white-space: nowrap; }
+/* Tautan pita = panah "›" saja, tanpa garis bawah, di semua lebar (Paket 6.1, pemilik 4 Des 2026) — bentuk
+   yang sama dengan panah kotak angka Dashboard. ::after membentang menutup pita: SELURUH pita sasaran ketuk.
+   line-height 1 supaya tinggi pita tablet/PC tidak berubah. */
+.strip-dash:has(> .strip-tautan) { position: relative; }
+.strip-dash .strip-tautan a { color: var(--teks-redup); text-decoration: none; font-size: 1.1em; line-height: 1; }
+.strip-dash .strip-tautan a::after { content: ''; position: absolute; inset: 0; border-radius: inherit; }
+.strip-dash:hover .strip-tautan a { color: var(--teks); }
 /* HP: judul dan tautannya sebaris, di bawahnya dua butir per baris yang lurus. */
 @media (max-width: 620px) {
   .strip-dash { gap: 6px 16px; }
@@ -2822,6 +2829,15 @@ a.mini-tautan:focus-visible { outline: 2px solid var(--utama); outline-offset: 2
   .strip-dash > .sd-kepala:not(:first-child) { flex: 1 0 100%; }
   .sd-butir { flex: 0 0 calc(50% - 8px); }
   .sd-sekat { display: none; }
+  /* Paket 6.1: pita bertautan = SATU baris (kepala, lencana berjalan, panah di kanan); cabang + jam di menu
+     Shift. Tanpa tautan (tanpa hak menu Shift) butirnya tetap tampil — tidak ada tempat lain melihatnya. */
+  .strip-dash:has(> .strip-tautan) { flex-wrap: nowrap; padding: 6px 12px; min-height: 40px; gap: 6px 12px; }
+  .strip-dash:has(> .strip-tautan) > .sd-butir { display: none; }
+  .strip-dash:has(> .strip-tautan) > .sd-kepala:not(:first-child) { flex: 0 1 auto; }
+  .strip-dash:has(> .strip-tautan) > .strip-tautan { order: 3; }
+  /* Tanpa tautan, kepala pertama memenuhi barisnya sendiri — kalau tidak, butir pertama naik ke samping
+     lencana dan kolom dua-per-barisnya tidak lurus lagi (ditemukan saat mengukur Paket 6.1). */
+  .strip-dash:not(:has(> .strip-tautan)) > .sd-kepala:first-child { flex: 1 0 100%; }
 }
 
 /* Dropdown periode & cabang TIDAK diperkecil di layar mana pun (keputusan
@@ -4251,6 +4267,23 @@ tr.baris-pindai > td { animation: sorot-pindai 1.2s ease-out; }
   .bar-alat:has(> :is(h3, h4)):has(> .menu-lain):not(:has(> :not(h3, h4, .menu-lain, div:empty))):not(#_) {
     grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
   .bar-alat:has(> :is(h3, h4)):has(> .menu-lain):not(:has(> :not(h3, h4, .menu-lain, div:empty))):not(#_) > div:empty { display: none; }
+  /* ⋮ BERBAGI BARIS dengan kendali TERAKHIR sebelum dirinya (Paket 7.1, ADR-0614; pemilik 4 Des 2026: "harusnya
+     tombol titik 3 itu berbagi tempat dengan tombol petugas. sisir juga layar lainnya"). Aturan UMUM, bukan per
+     layar: bar mana pun yang punya ⋮ sebagai anak langsung jadi dua kolom — semua anak tetap selebar penuh, kecuali
+     kendali tepat sebelum ⋮ (kolom 1, sisa lebar) dan ⋮ sendiri (kolom 2, selebar dirinya). Pengisi kosong dibuang.
+     Dulu ⋮ turun ke baris sendiri di Petugas, Pelanggan, Supplier, Pengguna, Cabang, Poin (bar 96–153 px → 40–97).
+     Dijaga uji-titik3-hp (semua layar + tab dari MENU, 360/390). */
+  .bar-alat:not(.bar-alat-menu):has(> .menu-lain):not(#_) { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+  .bar-alat:not(.bar-alat-menu):has(> .menu-lain):not(#_) > * { grid-column: 1 / -1; }
+  .bar-alat:not(.bar-alat-menu):has(> .menu-lain):not(#_) > div:empty { display: none; }
+  /* Pengisi kosong yang dibuang tetap "sebelum" ⋮ di DOM: kendali di depannya yang ikut kolom 1 — tanpa ini bar
+     judul + pengisi + ⋮ (Mutasi kas, Piutang, Audit) membuat ⋮ turun lagi (40 → 69 px, tertangkap saat mengukur). */
+  .bar-alat:not(.bar-alat-menu):has(> .menu-lain):not(#_) > :is(:has(+ .menu-lain), :has(+ div:empty + .menu-lain)):not(div:empty) { grid-column: 1; }
+  .bar-alat:not(.bar-alat-menu):has(> .menu-lain):not(#_) > .menu-lain { grid-column: 2; width: auto; }
+  /* Bar bermenu yang kotak tindakannya HANYA ⋮ (Produksi): ⋮ di kanan saringan pertama, bukan baris sendiri.
+     Bar dengan tombol filter HP (Stok) punya susunan kolomnya sendiri — tidak ikut. */
+  .bar-alat-menu:not(:has(.tombol-filter-hp)):has(> .aksi > .menu-lain:only-child):not(#_) { grid-template-columns: minmax(0, 1fr) auto; align-items: start; }
+  .bar-alat-menu:not(:has(.tombol-filter-hp)):has(> .aksi > .menu-lain:only-child):not(#_) > .aksi { display: block; width: auto; }
   /* Bar alat Produk punya dua kotak di dalamnya (v1.149.0). Aturan `.bar-alat
      > *` di bawah hanya menjangkau kedua kotak itu, bukan kendali di dalamnya
      — tanpa baris ini saringannya tetap berjajar selebar 300/180/160/170 dan
