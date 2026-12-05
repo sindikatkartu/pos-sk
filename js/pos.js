@@ -2357,7 +2357,7 @@ const saringBankAktif = (daftarKode, setting) => {
 const TAB_LENCANA = { kas: 'setoran', audit: 'galat', gaji: 'gaji' };
 /* Menu yang tugasnya di DUA tab (Paket 5 butir 5.9): tiap tab membaca kuncinya sendiri dari lencana_nav —
    menu Audit = Error aplikasi (audit_galat) + Harga janggal (audit_harga); lencana sidebar tetap `audit` (jumlahnya). */
-const TAB_LENCANA_KUNCI = { 'audit|galat': 'audit_galat', 'audit|harga': 'audit_harga' };
+const TAB_LENCANA_KUNCI = { 'audit|galat': 'audit_galat', 'audit|harga': 'audit_harga', 'audit|stok': 'audit_stok', 'audit|transaksi': 'audit_transaksi' };   /* + 7.5, 7.6 */
 function isiLencanaTab(el, peta) {
   const n = Number((peta || (typeof APP_STATE !== 'undefined' && APP_STATE.lencanaNav) || {})[el.dataset.lencanaTab]) || 0;
   el.hidden = !n;

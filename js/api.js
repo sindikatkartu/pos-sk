@@ -134,7 +134,7 @@ const API = (() => {
     'daftar_produk', 'produk_satu', 'peta_sku', 'lencana_nav', 'produk_terjual', 'daftar_pelanggan',
     'daftar_supplier', 'daftar_user', 'daftar_peran', 'daftar_cabang_admin',
     'daftar_gaji', 'saldo_poin_gaji', 'daftar_kasbon', 'matriks_pulsa', 'daftar_aset', 'daftar_coa',
-    'daftar_setting', 'daftar_piutang', 'daftar_utang', 'daftar_bayar_utang', 'log_audit', 'log_galat', 'harga_janggal',
+    'daftar_setting', 'daftar_piutang', 'daftar_utang', 'daftar_bayar_utang', 'log_audit', 'log_galat', 'harga_janggal', 'transaksi_janggal', 'stok_janggal',
     'daftar_pembelian', 'rincian_pembelian', 'daftar_petugas', 'foto_petugas', 'laporan_poin', 'daftar_transfer',
     'stok_semua_cabang', 'cek_stok_terkini', 'daftar_permintaan', 'daftar_retur_beli', 'daftar_rencana_beli', 'produk_supplier',
     'cari_pembelian', 'data_grafik', 'ukuran_berkas', 'daftar_opname', 'detail_opname',
@@ -266,7 +266,7 @@ const API = (() => {
     'daftar_supplier', 'daftar_user', 'daftar_peran', 'daftar_cabang_admin',
     'daftar_gaji', 'saldo_poin_gaji', 'daftar_kasbon', 'matriks_pulsa',
     'daftar_aset', 'daftar_coa', 'rekon_bank', 'kotak_persetujuan',
-    'daftar_setting', 'daftar_piutang', 'daftar_utang', 'daftar_bayar_utang', 'log_audit', 'log_galat', 'harga_janggal',
+    'daftar_setting', 'daftar_piutang', 'daftar_utang', 'daftar_bayar_utang', 'log_audit', 'log_galat', 'harga_janggal', 'transaksi_janggal', 'stok_janggal',
     'daftar_pembelian',
     'rincian_pembelian', 'daftar_petugas', 'foto_petugas', 'laporan_poin', 'daftar_transfer',
     'stok_semua_cabang', 'cek_stok_terkini', 'daftar_permintaan', 'daftar_retur_beli',
@@ -364,6 +364,7 @@ const API = (() => {
        persis saat orang sedang menelusuri sesuatu. */
     'tandai_galat_dibaca', 'balik_jurnal_manual',
     'tandai_harga_ditinjau',   /* Paket 5 butir 5.9 — idempoten di server, tetap tidak diulang diam-diam */
+    'tandai_kejadian_ditinjau',   /* Paket 7 butir 7.6 & 7.5 (juga "Tandai semua") — sama */
     'simpan_lini', 'simpan_pelanggan', 'simpan_peran', 'simpan_petugas', 'simpan_foto_petugas',
     'simpan_produk_lengkap', 'simpan_setting',
     'simpan_sumber_pulsa', 'simpan_supplier', 'simpan_user', 'tambah_cabang',
@@ -909,6 +910,10 @@ let _pernahJawab = false;
     hargaJanggal:      (d) => panggil('harga_janggal', d),            /* Paket 5 butir 5.9 */
     hitungUlangBulan:  (d) => panggil('hitung_ulang_bulan', d, { timeout: 90000 }),   /* Paket 5 butir 5.10 */
     tandaiHargaDitinjau: (d) => panggil('tandai_harga_ditinjau', d),  /* Paket 5 butir 5.9 */
+    transaksiJanggal:  (d) => panggil('transaksi_janggal', d),        /* Paket 7 butir 7.6 */
+    /* "Tandai semua" (7.5) menulis sampai 200 tanda dalam satu kunci: 90 dtk, bukan bawaan 30 dtk (peninjau rilis). */
+    tandaiKejadianDitinjau: (d) => panggil('tandai_kejadian_ditinjau', d, d && d.daftar ? { timeout: 90000 } : {}),  /* Paket 7 butir 7.6 + 7.5 */
+    stokJanggal:       (d) => panggil('stok_janggal', d),             /* Paket 7 butir 7.5 */
     logGalat:          (d) => panggil('log_galat', d, { timeout: 60000 }),
     jurnalManual:      (d) => panggil('jurnal_manual', d, { timeout: 60000 }),
     balikJurnalManual: (d) => panggil('balik_jurnal_manual', d, { timeout: 60000 }),

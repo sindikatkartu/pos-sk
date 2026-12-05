@@ -483,6 +483,9 @@ button { cursor: pointer; border: none; border-radius: var(--radius); }
                overflow: hidden; text-overflow: ellipsis; }
 .sisi-nama span { font-size: var(--fs-12); color: var(--teks-redup); white-space: nowrap;
                   overflow: hidden; text-overflow: ellipsis; }
+/* Tombol lipat didorong ke kanan oleh margin, bukan oleh pengganjal kosong: pengganjal ikut memakan satu celah
+   10 px, dan di layar sentuh (tombol 40 px) nama toko jadi kurang 3 px lalu terpotong "…" (ADR-0621). */
+#btnLipat { margin-left: auto; }
 
 .sisi-isi { flex: 1; overflow-y: auto; overflow-x: hidden; padding: 4px 10px 14px; }
 /* Tanpa batang gulir (pemilik 22 Nov 2026: "hilangkan scroll bar yang ada di
@@ -590,14 +593,21 @@ button { cursor: pointer; border: none; border-radius: var(--radius); }
 /* KUNING sejak bagian 393 (pemilik: "supaya petugas admin tahu lebih cepat
    mana yang harus segera dikerjakan"). Setiap angka di sini adalah tugas yang
    menunggu — warna peringatan memang artinya, dan abu-abu yang tenang mudah
-   terlewat. Rupa yang sama dipakai lencana di judul grup dan di tab. */
+   terlewat. Rupa yang sama dipakai lencana di judul grup, di tab, dan di flyout.
+   SOLID sejak ADR-0622 (pemilik: "lencana sidebar dan tab saja"): latar oranye penuh, angka warna panel —
+   terukur 8,75 : 1 di sidebar/tema gelap, 6,33 : 1 di tab tema terang. Lencana status di tabel/kartu
+   (`.lencana`) tidak ikut. */
 .sisi-lencana {
   flex: none; min-width: 20px; box-sizing: border-box;
   padding: 2px 6px; border-radius: 999px;
-  background: var(--peringatan-lembut); border: 1px solid var(--peringatan-garis);
-  color: var(--peringatan); font-size: var(--fs-12); font-weight: 700;
+  background: var(--peringatan); border: 1px solid var(--peringatan);
+  color: var(--panel); font-size: var(--fs-12); font-weight: 700;
   line-height: 1.5; text-align: center; font-variant-numeric: tabular-nums;
 }
+/* Di menu yang sedang AKTIF (latar lime) oranye solid hanya 1,57 : 1 terhadap sekelilingnya — pemilik
+   5 Des 2026: latar gelap + angka lime (14,65 : 1 ke dua arah, sidebar selalu gelap). Dua :not(#_) supaya
+   menang atas aturan sidebar terlipat (titik) dan mode laci, yang berpemilih #app. */
+.sisi-isi .item-nav.aktif .sisi-lencana:not(#_):not(#__) { background: var(--di-atas-utama); border-color: var(--di-atas-utama); color: var(--utama-tombol); }
 /* Judul grup: jumlah tugas di dalamnya, HANYA saat grupnya tertutup — yang
    terbuka sudah memajang lencana tiap menunya. */
 .sisi-grup-tombol .sisi-lencana { margin-left: auto; }
@@ -748,18 +758,15 @@ button { cursor: pointer; border: none; border-radius: var(--radius); }
 #app.sisi-lipat .sisi-mandiri { margin-top: 6px; padding-top: 6px; }
 /* Terlipat, rel hanya selebar 68px: logo DAN tombol lipat tidak muat berdampingan —
    dipaksakan, tombolnya meluber menimpa isi layar. Jadi keduanya ditumpuk di tempat
-   yang sama: logo yang terlihat, tombol menggantikannya saat disentuh/di-hover.
-   Tombolnya tetap bisa diklik sepanjang waktu, jadi perangkat sentuh tidak dirugikan. */
+   yang sama. Sejak ADR-0621 LOGO yang selalu terlihat — tidak lagi berganti ikon tiga
+   garis saat disentuh/di-hover (pemilik). Tombolnya tetap ada di atas logo, tak terlihat, dan tetap bisa
+   diklik sepanjang waktu; fokus keyboard memberi cincin di logo. */
 #app.sisi-lipat .sisi-atas { justify-content: center; padding: 0; }
-#app.sisi-lipat .sisi-atas > div[style] { display: none; }   /* pengganjal flex:1 */
-#app.sisi-lipat .sisi-atas .sisi-logo { transition: opacity .12s; }
 #app.sisi-lipat #btnLipat {
   position: absolute; inset: 0; margin: auto; width: 34px; height: 34px;
-  opacity: 0; transition: opacity .12s; background: var(--panel-2); color: var(--teks);
+  opacity: 0; background: var(--panel-2); color: var(--teks);
 }
-#app.sisi-lipat .sisi-atas:hover .sisi-logo { opacity: 0; }
-#app.sisi-lipat .sisi-atas:hover #btnLipat,
-#app.sisi-lipat #btnLipat:focus-visible { opacity: 1; }
+#app.sisi-lipat .sisi-atas:has(#btnLipat:focus-visible) .sisi-logo { box-shadow: var(--cincin); }
 #app.sisi-lipat .sisi-isi { padding: 4px 8px 14px; }
 #app.sisi-lipat .sisi-isi .item-nav { justify-content: center; padding: 10px 0; }
 /* Terlipat: namanya tetap ADA (dibaca pembaca layar, dan flyout mengambil
@@ -1879,6 +1886,9 @@ label {
   padding: 22px; width: 100%; max-width: 480px; max-height: 90vh; overflow: auto;
 }
 .modal h3 { margin: 0 0 16px; font-size: var(--fs-19); font-weight: 650; letter-spacing: -.25px; }
+/* Judul pop-up yang memuat nama produk (Kartu stok, ADR-0619): paling banyak 3 baris lalu "…"; nama utuh lewat title. */
+.modal h3.judul-3-baris { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
+.modal h3.judul-3-baris + [data-sku-kartu] { margin-top: -10px !important; }
 
 /* KERTAS (bagian 431, pemilik 17 Okt 2026: "pertahankan untuk detail/dokumen
    semacam itu menggunakan warna putih biarpun di dark mode. tapi buat seperti
@@ -2766,6 +2776,25 @@ a.mini-tautan:focus-visible { outline: 2px solid var(--utama); outline-offset: 2
 .petak-piutang .redup { color: var(--teks-redup); }
 /* Riwayat pembayaran utang (bagian 460): no. pembelian & referensi di baris kedua sel. */
 .riwayat-utang td small { color: var(--teks-redup); }
+/* Audit › Harga janggal (ADR-0620): ≤ 1100 px Tandai ditinjau ikon centang saja (nama di aria-label/title, 5.8) —
+   dulu hanya di HP. */
+@media (max-width: 1100px) {
+  .layar:not(.kasir) #hjDaftar [data-tandai-harga] > span { display: none; }
+  .layar:not(.kasir) #hjDaftar [data-tandai-harga] { width: 40px; min-height: 40px; padding: 0; justify-content: center; }
+}
+/* Audit › Transaksi janggal (ADR-0625, Paket 7.6) — pola Harga janggal. ≤ 1100 px: kolom Cabang jadi baris kecil di
+   bawah waktu, tombol ikon-saja 40 × 40, dan judul naik ke baris sendiri supaya tiga kendalinya sebaris. */
+@media (max-width: 1100px) {
+  .layar:not(.kasir) #tjDaftar [data-tandai-kejadian] > span { display: none; }
+  .layar:not(.kasir) #tjDaftar [data-tandai-kejadian] { width: 40px; min-height: 40px; padding: 0; justify-content: center; }
+  #tjJudul { flex-basis: 100%; }
+}
+/* Audit › Stok janggal (ADR-0626, Paket 7.5) — persis pola Transaksi janggal di atas. */
+@media (max-width: 1100px) {
+  .layar:not(.kasir) #sjDaftar [data-tandai-stok] > span { display: none; }
+  .layar:not(.kasir) #sjDaftar [data-tandai-stok] { width: 40px; min-height: 40px; padding: 0; justify-content: center; }
+  #sjJudul { flex-basis: 100%; }
+}
 .petak-piutang .peringatan { color: var(--peringatan); }
 .petak-piutang .bahaya { color: var(--bahaya); }
 .petak-piutang .total { font-weight: 700; border-bottom: 0; }
@@ -3284,17 +3313,38 @@ table.matriks-kons .kosong { color: var(--teks-redup); opacity: .4; }
 .baris-dihitung[hidden] { display: none; }
 .baris-dihitung > span { color: var(--teks-redup); font-size: var(--fs-12); }
 .baris-dihitung > .tombol { min-height: 40px; display: inline-flex; align-items: center; gap: 6px; }
-/* Paket 5 butir 5.9: tabel Harga janggal — kepala "Izin ubah harga" boleh patah ("Izin ubah / harga") supaya sepuluh
-   kolomnya muat di PC 1366 tanpa gulir, seperti rancangan. Kepala lain TIDAK: tanda urutnya ikut patah ke baris kedua
-   dan kepalanya jadi tidak sejajar. Sel Waktu dua baris lewat <br> (admin.js), selnya tetap nowrap (bagian 266).
-   Laptop & tablet: gulir-x seperti tabel lebar lain. */
-#hjDaftar thead th:nth-child(9) { white-space: normal; }
-/* Barang = isi baris ini: lebar yang layak (≤ 3 baris, seperti rancangan), dibayar dengan jarak sel 8 px seperti
-   .tabel-padat — bukan dengan mengecilkan huruf (sesi diskusi, pencocokan Paket 5: "Casing/Soft/Oppo/…" lima baris). */
+/* Tabel Harga janggal, delapan kolom (ADR-0620): kepala satu baris. Sel ditandai KELAS, bukan nomor kolom — aturan
+   nth-child tabel sepuluh kolom (5.9) mengenai kolom yang salah begitu kolomnya bergeser. Nomor nota tidak patah;
+   nama barang boleh patah (≥ 130 px); "per unit" dan izin kasir satu baris. Jarak sel 8 px seperti .tabel-padat.
+   Laptop & tablet yang tidak muat: gulir-x seperti tabel lebar lain. */
+#hjDaftar td.hj-nota { white-space: nowrap; }
+#hjDaftar .hj-utuh { white-space: nowrap; }
 @media (min-width: 621px) {   /* HP memakai daftar ringkas (5.1) — tanpa ini sel ringkasnya ikut bergeser */
   #hjDaftar th, #hjDaftar td { padding-left: 8px; padding-right: 8px; }
-  #hjDaftar tbody td:nth-child(5) { min-width: 150px; }
+  #hjDaftar td.hj-barang { white-space: normal; min-width: 130px; }
   #hjDaftar tr > :last-child { padding-right: 0; }   /* tombol segaris tepi isi kartu (bagian 426) */
+}
+#tjDaftar td.tj-waktu { white-space: nowrap; }
+#tjDaftar .tj-cabang-kecil { display: none; }
+@media (min-width: 621px) {   /* HP memakai daftar ringkas */
+  #tjDaftar th, #tjDaftar td { padding-left: 8px; padding-right: 8px; }
+  #tjDaftar td.tj-dokumen { white-space: normal; min-width: 170px; }
+  #tjDaftar tr > :last-child { padding-right: 0; }
+}
+@media (min-width: 621px) and (max-width: 1100px) {
+  #tjDaftar .tj-cabang { display: none; }
+  #tjDaftar .tj-cabang-kecil { display: block; }
+}
+#sjDaftar td.sj-waktu { white-space: nowrap; }
+#sjDaftar .sj-cabang-kecil { display: none; }
+@media (min-width: 621px) {   /* HP memakai daftar ringkas */
+  #sjDaftar th, #sjDaftar td { padding-left: 8px; padding-right: 8px; }
+  #sjDaftar td.sj-rincian { white-space: normal; min-width: 170px; }
+  #sjDaftar tr > :last-child { padding-right: 0; }
+}
+@media (min-width: 621px) and (max-width: 1100px) {
+  #sjDaftar .sj-cabang { display: none; }
+  #sjDaftar .sj-cabang-kecil { display: block; }
 }
 /* Antrean persetujuan R6 (Paket 5): bentuk PC = ⋮; bentuk HP = dua tombol, ditukar di blok HP. */
 .r6-hp { display: none; }
@@ -4109,7 +4159,7 @@ tr.baris-pindai > td { animation: sorot-pindai 1.2s ease-out; }
   #app.sisi-lipat .sisi-isi .item-nav .sisi-lencana {
     position: static; width: auto; height: auto; min-width: 20px;
     padding: 2px 6px; border-radius: 999px; overflow: visible; text-indent: 0;
-    background: var(--panel-2); border-color: var(--garis);
+    background: var(--peringatan); border-color: var(--peringatan);
   }
   #app.sisi-lipat .sisi-isi .item-nav { justify-content: flex-start; padding: 8px 10px; }
   #app.sisi-lipat .sisi-grup {
@@ -4707,10 +4757,6 @@ tr.baris-pindai > td { animation: sorot-pindai 1.2s ease-out; }
   /* 5.10 di HP: Hitung ulang ikon saja (nama di aria-label/title, 5.8). */
   .layar:not(.kasir) #btnHitungUlang > span { display: none; }
   .layar:not(.kasir) #btnHitungUlang { width: 40px; padding: 0; justify-content: center; }
-  /* 5.9 di HP: Tandai ditinjau ikon centang saja (nama di aria-label/title, 5.8) — judul barang (qty × harga, inti
-     baris ini) mendapat lebarnya dan muat dua baris utuh (sesi diskusi, pencocokan Paket 5). */
-  .layar:not(.kasir) #hjDaftar [data-tandai-harga] > span { display: none; }
-  .layar:not(.kasir) #hjDaftar [data-tandai-harga] { width: 40px; min-height: 40px; padding: 0; justify-content: center; }
   /* Nama kolom kecil di depan angka berpasangan ("Masuk 500.000" / "Keluar 500.000") — app.js beriPeranHp. */
   .gulir-x > table:is([data-hp="ringkas"], [data-hp="dua"]):not(#_) > tbody > tr > td[data-hp="nilai"][data-hp-nama]::before {
     content: attr(data-l) " "; position: static; display: inline; width: auto;
@@ -4746,15 +4792,15 @@ tr.baris-pindai > td { animation: sorot-pindai 1.2s ease-out; }
   .gulir-x > table[data-hp="ringkas"]:not(#_) > tbody > tr[data-hp-lagi]::after {
     content: attr(data-hp-lagi); order: 5; color: var(--utama); font-size: var(--fs-12); font-weight: 600; line-height: 1.45;
   }
-  .gulir-x > table[data-hp="ringkas"]:not(#_) > tbody > tr.hp-buka { background: var(--panel-2); border-radius: var(--radius); padding-left: 8px; }
+  /* Baris yang DIBUKA tidak bergeser (ADR-0618): dulu dirancang sebagai kotak berlatar (latar, sudut, padding kiri,
+     isi masuk 6 px di kanan) yang tidak pernah tampil — aturan dasar baris menimpanya — sementara geser kanannya
+     tetap hidup. Kotaknya dibuang; angka, tombol aksi, dan judul tetap di x yang sama dengan saat tertutup. */
   .gulir-x > table[data-hp="ringkas"]:not(#_) > tbody > tr.hp-buka::after { content: ''; flex-basis: 100%; height: 0; }
   .gulir-x > table[data-hp="ringkas"]:not(#_) > tbody > tr.hp-buka > td[data-hp="sisa"] { display: block; order: 6; flex-basis: 100%; white-space: normal; }
   .gulir-x > table[data-hp="ringkas"]:not(#_) > tbody > tr.hp-buka > td[data-hp="sisa"]::before {
     content: attr(data-l) " "; position: static; display: inline; width: auto;
     font-size: inherit; font-weight: 400; line-height: inherit; color: var(--teks-redup);
   }
-  .gulir-x > table[data-hp="ringkas"]:not(#_) > tbody > tr.hp-buka:has(> td[data-hp="aksi"]:not(:empty)) { padding-right: calc(var(--lebar-aksi, 42px) + 16px); }
-  .gulir-x > table[data-hp="ringkas"]:not(#_) > tbody > tr.hp-buka > td[data-hp="aksi"] { right: 6px; }
   /* Baris kaki (Total) = pita bergaris atas, bukan kotak. */
   .gulir-x > table:is([data-hp="ringkas"], [data-hp="dua"]):not(#_) > tfoot > tr {
     border: 0; border-top: 2px solid var(--garis); border-radius: 0; background: transparent; padding: 4px 0 0; margin-top: 0;

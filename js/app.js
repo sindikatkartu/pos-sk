@@ -716,8 +716,13 @@ const PERAN_HP = [
   ['Kolom|Sebelum|Sesudah', 'tetap'],
   ['Sumber|Saldo awal|Deposit masuk|Saldo akhir|Konsumsi (modal)|Penjualan|Reward', 'judul=Sumber; nilai=Saldo akhir; ket=Saldo awal,Deposit masuk,Penjualan'],
   ['Keterangan|Nominal|', 'judul=Keterangan; nilai=Nominal'],
-  /* Audit › Harga janggal (Paket 5 butir 5.9): lencana Tanda di baris kedua bersama Nota/Cabang/Kasir. */
-  ['Nota|Waktu|Cabang|Kasir|Barang|Tanda|Batas|Selisih|Izin ubah harga|', 'judul=Barang; nilai=Selisih; ket=Nota,Cabang,Kasir,Tanda'],
+  /* Audit › Harga janggal, delapan kolom (ADR-0620): lencana Tanda TETAP di baris ringkas (pemilik); Nota membawa
+     waktu dan cabang · kasir di baris kecilnya. */
+  ['Nota|Barang|Qty|Harga jual|Seharusnya|Selisih|Tanda|', 'judul=Barang; nilai=Selisih; ket=Nota,Qty,Tanda'],
+  /* Audit › Transaksi janggal (ADR-0625, 7.6): lencana Jenis tetap terlihat di baris ringkas, seperti Harga janggal. */
+  ['Waktu|Jenis|Dokumen|Cabang|Pelaku|Nilai|', 'judul=Dokumen; nilai=Nilai; ket=Jenis,Waktu,Pelaku'],
+  /* Audit › Stok janggal (ADR-0626, 7.5): sama — lencana Jenis tetap terlihat; Qty = stok kini barang minus. */
+  ['Waktu|Jenis|Rincian|Cabang|Qty|Nilai|', 'judul=Rincian; nilai=Nilai; ket=Jenis,Waktu,Qty'],
   ['Kode|Nama|Jenis|Cabang|Urutan|', 'judul=Nama; ket=Kode,Jenis,Cabang'],
   ['Tanggal|Cabang|Shift|Modal awal|Topup|Modal|Penjualan|Margin|Saldo akhir|Selisih kas|Reward|Status|', 'judul=Tanggal,Shift; nilai=Margin; ket=Cabang,Penjualan,Status'],
   ['~Cabang|Total|Shift terakhir ditutup|Keadaan', 'judul=Cabang; nilai=Total; ket=Keadaan,Shift terakhir ditutup'],
@@ -1726,7 +1731,8 @@ const ISTILAH_LAZIM = {
     pulsa: { Shift: 'Shift', 'Sumber Saldo': 'Balance Sources', Laporan: 'Report', Saldo: 'Balance' },
     produksi: { 'Catat produksi': 'Record Production', 'Saldo aplikasi': 'App Balance', Laporan: 'Report' },
     cabang: { 'Daftar cabang': 'Branch List', 'Meja & lini usaha': 'Desks & Business Lines' },
-    audit: { 'Jejak audit': 'Audit Trail', 'Error aplikasi': 'App Errors', 'Harga janggal': 'Price Exceptions' },
+    audit: { 'Jejak audit': 'Audit Trail', 'Error aplikasi': 'App Errors', 'Harga janggal': 'Price Exceptions',
+      'Stok janggal': 'Stock Exceptions', 'Transaksi janggal': 'Transaction Exceptions' },
     pengaturan: { Printer: 'Printer', 'Kertas label': 'Label Paper', 'Data & sinkronisasi': 'Data & Sync' }
   }
 };

@@ -5918,11 +5918,21 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     const cab = cabang || APP_STATE.cabang;
     const pilihan = APP_STATE.flag?.akses_lintas_cabang ? daftarKodeCabang() : [];
     if (pilihan.length && pilihan.indexOf(cab) === -1) pilihan.unshift(cab);
-    bukaModal('Kartu stok — ' + sku,
+    /* Judul = nama produk + tipe HP (ADR-0619, Paket 7.3): SKU tidak dikenali petugas. Nama dari master di
+       perangkat — tanpa panggilan server; produk yang tidak ada di sana (nonaktif/dihapus) kembali ke SKU. Semua
+       pintu masuk (baris Stok, ganti cabang di pop-up ini, Kasir lewat Admin.bukaKartuStok) lewat sini. */
+    let produk = null;
+    try { produk = await DB.get('produk', String(sku)); } catch (e) { /* master tak terbaca: judul memakai SKU, isi kartu tetap dimuat */ }
+    const nama = produk ? teksProduk(produk) : '';
+    bukaModal('Kartu stok — ' + (nama || sku),
+      `<p class="petunjuk" data-sku-kartu style="margin:0 0 10px">SKU ${esc(sku)}</p>` +
       (pilihan.length > 1 ? `<div class="saring-baris"><div class="kendali-tetap"><label for="ksCabang">Cabang</label><select id="ksCabang" class="kendali-tetap" data-sku="${esc(sku)}">${pilihan.map((c) =>
           `<option value="${esc(c)}" ${c === cab ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div></div>`
         : `<p class="petunjuk">Cabang ${esc(cab)}</p>`) +
       '<div id="isiKartuStok">' + rangkaBaris(6, ['70%', '54%', '64%', '46%']) + '</div>');
+    /* Nama sangat panjang dibatasi 3 baris lalu "…" (pemilik 5 Des 2026); nama utuhnya lewat title. */
+    const h = $('#modalUmum > h3');
+    if (h) { h.classList.add('judul-3-baris'); h.title = 'Kartu stok — ' + (nama || sku); }
     try {
       const d = await API.kartuStok({ sku, cabang: cab });
       /* Cabang sudah diganti atau pop-upnya sudah berganti isi selagi menunggu (bagian 548). */
@@ -9878,6 +9888,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
               <td data-l="Status">${lencanaSetoran(r.setoran, true) || esc(kodeRapi(r.status))}${(+r.koreksi || 0) > 0
                 /* Tanda "diedit" ala WhatsApp (bagian 260); diklik = riwayatnya. */
                 ? ` <button type="button" class="tanda-diedit" data-riwayat-koreksi="${esc(String(r.id_shift))}"
+                    data-riwayat-judul="${esc('Shift ' + kodeRapi(r.jenis_shift) + ' · ' + r.kode_cabang + ' · ' + tglTampil(r.tanggal))}"
                     title="Angka shift ini sudah dikoreksi ${+r.koreksi} kali — klik untuk melihat riwayatnya">diedit</button>` : ''}${r.catatan
                 ? ` <span class="petunjuk">${esc(String(r.catatan).slice(0, 40))}</span>` : ''}</td>
               ${adaAksiShift() ? `<td data-l="" class="sel-menu">${menuBarisShift(r, i)}</td>` : ''}
@@ -10118,12 +10129,13 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     } catch (e) { toast(e.message, 'galat'); }
   }
 
-  async function bukaRiwayatKoreksi(id) {
+  /** `judul` = "Shift Pagi · SK01 · 05/12/26" dari baris laporannya (ADR-0619): ID shift tidak dikenali petugas. */
+  async function bukaRiwayatKoreksi(id, judul) {
     let d;
     try { d = await API.riwayatKoreksiShiftPulsa({ id_shift: id }); }
     catch (e) { return toast(e.message, 'galat'); }
     const rw = d.riwayat || [];
-    bukaModal('Riwayat koreksi ' + id, rw.length ? rw.map((x) => `
+    bukaModal('Riwayat koreksi — ' + (judul || id), rw.length ? rw.map((x) => `
       <div class="riwayat-koreksi">
         <p style="margin:0 0 4px"><strong>${esc(waktuTampil(x.waktu))}</strong> · ${esc(x.nama)}${x.susulan
           ? ' · <em>dicatat susulan</em>' : ''}${x.no_jurnal
@@ -11475,7 +11487,8 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
    * baris yang sama memaksa orang membacanya satu per satu untuk sadar itu
    * masalah yang sama.
    */
-  const TAB_AUDIT = [['jejak', 'Jejak audit'], ['galat', 'Error aplikasi'], ['harga', 'Harga janggal']];
+  /* Stok janggal (7.5, ADR-0626) tab keempat, Transaksi janggal (7.6, ADR-0625) kelima — persis spesifikasi Paket 7. */
+  const TAB_AUDIT = [['jejak', 'Jejak audit'], ['galat', 'Error aplikasi'], ['harga', 'Harga janggal'], ['stok', 'Stok janggal'], ['transaksi', 'Transaksi janggal']];
 
   async function muatAudit(tab) {
     const w = $('#isiAudit');
@@ -11492,12 +11505,17 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       </div>
       <div id="hasilAudit"></div>`;
     bingkaiTab(w, $('#tabAudit'));   // bagian 436
+    /* Lima tab tidak muat di HP: tab AKTIF digeser ke tengah bilah (pola tengahkanTabKas; 7.5/7.6, ADR-0625). */
+    const barA = $('#tabAudit'), aktA = barA && barA.querySelector('.aktif');
+    if (barA && aktA) barA.scrollLeft = Math.max(0, aktA.offsetLeft - barA.offsetLeft - (barA.clientWidth - aktA.offsetWidth) / 2);
     /* Dua baris `if` + `return`, bukan ternary. Penjaga "rantai menu → API →
        izin" menelusuri layar bertab dengan mencari pemuat tab yang dikembalikan
        langsung; ternary memutus penelusurannya. Bentuknya sama persis dengan
        layar Pulsa. */
     if (aktif === 'galat') return muatGalatAudit();
     if (aktif === 'harga') return muatHargaJanggal();
+    if (aktif === 'stok') return muatStokJanggal();
+    if (aktif === 'transaksi') return muatTransaksiJanggal();
     return muatJejakAudit();
   }
 
@@ -11536,31 +11554,227 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       const rows = d.baris || [];
       $('#hjJudul').textContent = 'Harga janggal — ' + rows.length + ' nota' + (status === 'belum' ? ' belum ditinjau' : '');
       const perBarang = (r, f) => r.barang.map(f).join('<br>');
+      const labelSeharusnya = (barang) => { const j = new Set(barang.map((b) => b.jenis));
+        return j.size > 1 ? 'batas harga / modal' : j.has('hpp') ? 'modal' : 'batas harga'; };
       $('#hjDaftar').innerHTML = `
         ${rows.length ? petunjukNota() : ''}
         ${tabel([
-          { judul: 'Nota', nilai: r => r.no_nota || r.uuid, render: r => esc(r.no_nota || r.uuid) },
-          /* Jam tanpa detik, seperti rancangan (DD/MM/YY HH:MM) — ini daftar tinjauan, bukan jejak forensik. */
-          /* Tanggal / jam dua baris seperti rancangan, dipisah <br> eksplisit: selnya tetap nowrap (bagian 266) —
-             tanggalnya sendiri tidak pernah patah di tengah. */
-          { judul: 'Waktu', render: r => { const w = waktuTampil(r.waktu).slice(0, 14).split(' ');
-            return esc(w[0]) + (w[1] ? ' <br>' + esc(w[1]) : ''); } },
-          { judul: 'Cabang', kunci: 'cabang' },
-          { judul: 'Kasir', nilai: r => r.nama_user || r.id_user, render: r => esc(r.nama_user || r.id_user) },
-          { judul: 'Barang', render: r => perBarang(r, b => esc((b.nama || b.sku) + ' · ' + ribuan(b.qty) + '× @' + ribuan(b.harga))) +
-              (r.barang_lain ? `<br><span class="meta-kecil">+${esc(r.barang_lain)} barang lain — lihat notanya</span>` : '') },
+          /* Delapan kolom, kepala SATU baris (ADR-0620, Paket 7.4): waktu, cabang, kasir, dan izin pindah jadi baris
+             kecil di bawah sel induknya — tidak ada data yang hilang. Jam tanpa detik (daftar tinjauan, bukan jejak
+             forensik). */
+          { judul: 'Nota', kelas: 'hj-nota', nilai: r => r.no_nota || r.uuid, render: r => esc(r.no_nota || r.uuid) +
+              `<div class="meta-kecil">${esc(waktuTampil(r.waktu).slice(0, 14))}</div>` +
+              `<div class="meta-kecil">${esc(r.cabang)} · ${esc(r.nama_user || r.id_user)}</div>` },
+          { judul: 'Barang', kelas: 'hj-barang', render: r => perBarang(r, b => esc(b.nama || b.sku)) +
+              (r.barang_lain ? `<div class="meta-kecil">+${esc(r.barang_lain)} barang lain</div>` : '') },
+          { judul: 'Qty', angka: true, render: r => perBarang(r, b => esc(ribuan(b.qty))) },
+          { judul: 'Harga jual', angka: true, render: r => perBarang(r, b => rp(b.harga)) },
+          { judul: 'Seharusnya', angka: true, render: r => perBarang(r, b => b.batas === null || b.batas === undefined ? '—' : rp(b.batas)) +
+              /* Label menurut angka yang TAMPIL, per barang (ADR-0625, peninjau rilis): barang bertanda lantai membawa
+                 batas lantainya walau notanya juga di bawah modal. Satu baris kecil supaya baris barang tetap sejajar. */
+              `<div class="meta-kecil">${labelSeharusnya(r.barang)}</div>` },
+          /* Selisih per unit hanya bila notanya satu barang — untuk banyak barang angkanya tidak punya satu arti. */
+          { judul: 'Selisih', angka: true, render: r => (r.selisih === null ? '—' : rp(-r.selisih)) +
+              (r.barang.length === 1 && r.barang[0].batas !== null && r.barang[0].batas !== undefined
+                ? `<div class="meta-kecil hj-utuh">${rp(r.barang[0].harga - r.barang[0].batas)} per unit</div>` : '') },
           { judul: 'Tanda', render: r => (r.jenis === 'lantai' ? '<span class="lencana kuning">di bawah batas</span>' : '') +
-              (r.jenis === 'hpp' || r.di_bawah_modal ? ' <span class="lencana merah">di bawah modal</span>' : '') },
-          { judul: 'Batas', angka: true, render: r => perBarang(r, b => b.batas === null ? '—' : rp(b.batas)) },
-          { judul: 'Selisih', angka: true, render: r => r.selisih === null ? '—' : rp(-r.selisih) },
-          { judul: 'Izin ubah harga', render: r => r.izin_ubah_harga === 'tidak' ? '<span class="lencana merah">tanpa izin</span>'
-              : r.izin_ubah_harga === 'ya' ? '<span class="lencana polos">berizin</span>' : '—' },
+              (r.jenis === 'hpp' || r.di_bawah_modal ? ' <span class="lencana merah">di bawah modal</span>' : '') +
+              (r.izin_ubah_harga === 'tidak' ? '<div class="meta-kecil hj-utuh">kasir tanpa izin</div>'
+                : r.izin_ubah_harga === 'ya' ? '<div class="meta-kecil hj-utuh">kasir berizin</div>' : '') },
           { judul: '', render: r => r.ditinjau
               ? `<span class="meta-kecil">Ditinjau ${esc(r.ditinjau.oleh)} · ${esc(waktuTampil(r.ditinjau.waktu).slice(0, 14))}</span>`
               : d.boleh_tandai ? tombolBaris('', 'Tandai ditinjau', IKON.setujui, `data-tandai-harga="${esc(r.uuid)}" aria-label="Tandai ditinjau"`) : '' }
         ], rows, { kosong: status === 'belum' ? 'Tidak ada nota yang belum ditinjau di periode ini' : 'Tidak ada nota bertanda di periode ini',
                    dataAttr: r => atributBukaNota(r.cabang, r.uuid) })}`;
     } catch (e) { if (masih()) galat('#hjDaftar', e); }
+  }
+
+  /* ==================== TRANSAKSI JANGGAL (Paket 7 butir 7.6, ADR-0625) ====================
+   * Void & retur, selisih/koreksi kas shift, keluar tanpa tutup shift, dan diskon berotorisasi — semuanya baris
+   * log_audit yang sudah ditulis saat kejadiannya (server _daftarTransaksiJanggal). Semuanya sah; daftar ini untuk
+   * ditinjau. Struktur kartu sama dengan Harga janggal; bawaan "7 hari · Belum ditinjau" = syarat lencananya.
+   * Tandai ditinjau hanya Owner & Head Admin (server: laporan_keuangan·setujui). */
+  const PERIODE_TJ = { id: 'tjPeriode', dari: 'tjDari', sampai: 'tjSampai', nilai: '7' };
+  let _tjBaris = [];
+  async function muatTransaksiJanggal() {
+    $('#hasilAudit').innerHTML = `
+      <div class="kartu laporan-uang">
+        <div class="bar-alat"><h3 id="tjJudul">Transaksi janggal</h3>
+          <div class="pengisi-bar" style="flex:1"></div>
+          ${Periode.html(PERIODE_TJ)}
+          <select id="tjJenis" class="kendali-tetap" title="Jenis">
+            <option value="">Semua jenis</option><option value="void_retur">Void & retur</option>
+            <option value="kas">Kas shift</option><option value="diskon">Diskon</option></select>
+          <select id="tjStatus" class="kendali-tetap" title="Status tinjau">
+            <option value="belum">Belum ditinjau</option><option value="semua">Semua</option></select>
+        </div>
+        <p class="petunjuk">Void dan retur, selisih dan koreksi kas shift, serta diskon yang butuh persetujuan. Semuanya sah; daftar ini untuk ditinjau.</p>
+        <div id="tjDaftar"></div>
+      </div>`;
+    Periode.pasang(PERIODE_TJ, () => muatDaftarTransaksiJanggal());
+    $('#tjJenis').addEventListener('change', () => muatDaftarTransaksiJanggal());
+    $('#tjStatus').addEventListener('change', () => muatDaftarTransaksiJanggal());
+    return muatDaftarTransaksiJanggal();
+  }
+
+  /** Atribut baris: nota (void, retur → nota asalnya, diskon yang sudah jadi nota) atau laporan shift. */
+  const atributKejadian = (r) => {
+    if (r.uuid_nota) return atributBukaNota(r.cabang, r.uuid_nota, r.uuid_retur || '');
+    if (r.id_shift && r.dokumen && bolehIzin('shift', 'lihat')) {
+      return 'class="baris-klik" ' + atributBukaShift({ id_shift: r.id_shift, cabang: r.cabang });   // satu pembuat atribut (Paket 2 butir 2.6)
+    }
+    return '';
+  };
+
+  /** Baris kecil di bawah nomor dokumen: alasan atau keterangan kejadiannya. */
+  const ketKejadian = (r) => {
+    if (r.aksi === 'TUTUP_SHIFT') return 'kas fisik ' + rpKalimat(r.kas_fisik) + ' · sistem ' + rpKalimat(r.kas_sistem);   // uang di kalimat (ADR-0604)
+    if (r.aksi === 'KELUAR_TANPA_TUTUP_SHIFT') return 'keluar tanpa tutup shift' + (r.ket ? ' · ' + kodeRapi(r.ket) : '');   // kode sebab lewat kodeRapi (ADR-0505)
+    if (r.aksi === 'OTORISASI_DISKON') return 'diskon ' + ribuan(r.persen) + ' %' + (r.ket ? ' · ' + r.ket : '');
+    if (r.aksi === 'TOLAK_DISKON') return 'diskon ' + ribuan(r.persen) + ' %' +
+      (r.nilai_diminta ? ' (' + rpKalimat(r.nilai_diminta) + ')' : '') + ' ditolak' + (r.ket ? ' · ' + r.ket : '');
+    if (r.aksi === 'OTORISASI_DISKON_GAGAL') return 'PIN penyetuju salah' + (r.ket ? ' · ' + r.ket : '');
+    return r.ket ? 'Alasan: ' + r.ket : '';
+  };
+
+  async function muatDaftarTransaksiJanggal() {
+    if (!$('#tjDaftar')) return;
+    const r0 = Periode.rentang($('#tjPeriode').value) || { dari: $('#tjDari').value, sampai: $('#tjSampai').value };
+    if (!r0.dari || !r0.sampai) return;
+    const status = $('#tjStatus').value, jenis = $('#tjJenis').value;
+    const masih = memuat('#tjDaftar');
+    try {
+      const d = await API.transaksiJanggal({ dari: r0.dari, sampai: r0.sampai, status, jenis });
+      if (!masih()) return;
+      const rows = _tjBaris = d.baris || [];
+      $('#tjJudul').textContent = 'Transaksi janggal — ' + rows.length + ' kejadian' + (status === 'belum' ? ' belum ditinjau' : '');
+      const merah = { void: 1, retur: 1 };
+      $('#tjDaftar').innerHTML = `
+        ${rows.some((r) => atributKejadian(r)) ? '<p class="petunjuk">Klik baris untuk membuka sumbernya.</p>' : ''}
+        ${tabel([
+          /* Cabang punya kolom sendiri di PC; ≤ 1100 px kolomnya disembunyikan dan cabang jadi baris kecil di bawah
+             waktu (CSS #tjDaftar), supaya tabel muat di tablet (7.6 = 7.5). */
+          { judul: 'Waktu', kelas: 'tj-waktu', nilai: r => r.waktu, render: r => esc(tglTampil(String(r.waktu).slice(0, 10))) +
+              `<div class="meta-kecil">${esc(String(r.waktu).slice(11, 16))}</div>` +
+              `<div class="meta-kecil tj-cabang-kecil">${esc(r.cabang)}</div>` },
+          { judul: 'Jenis', kelas: 'tj-jenis', render: r => `<span class="lencana ${merah[r.label] ? 'merah' : 'kuning'}">${esc(r.label)}</span>` +
+              (r.lewat_hari ? ' <span class="lencana polos">lewat hari</span>' : '') },
+          { judul: 'Dokumen', kelas: 'tj-dokumen', render: r => esc(r.id_shift
+                ? (r.dokumen ? r.dokumen + (r.tanggal_shift ? ' · ' + tglTampil(r.tanggal_shift) : '') : 'Shift ' + r.cabang)
+                : (r.dokumen || (r.jenis === 'diskon' ? 'Belum jadi nota' : '—'))) +
+              (ketKejadian(r) ? `<div class="meta-kecil">${esc(ketKejadian(r))}</div>` : '') },
+          { judul: 'Cabang', kelas: 'tj-cabang', render: r => esc(r.cabang) },
+          { judul: 'Pelaku', render: r => esc(r.nama_user || r.id_user || '—') +
+              (r.persetujuan ? `<div class="meta-kecil">${esc(r.persetujuan)}</div>` : '') },
+          { judul: 'Nilai', angka: true, nilai: r => r.nilai, render: r => r.nilai === null || r.nilai === undefined ? '—' : rp(r.nilai) },
+          { judul: '', render: r => r.ditinjau
+              ? `<span class="meta-kecil">Ditinjau ${esc(r.ditinjau.oleh)} · ${esc(waktuTampil(r.ditinjau.waktu).slice(0, 14))}</span>`
+              : d.boleh_tandai ? tombolBaris('', 'Tandai ditinjau', IKON.setujui, `data-tandai-kejadian="${rows.indexOf(r)}" aria-label="Tandai ditinjau"`) : '' }
+        ], rows, { kosong: status === 'belum' ? 'Tidak ada kejadian yang belum ditinjau di periode ini' : 'Tidak ada kejadian di periode ini',
+                   dataAttr: atributKejadian })}`;
+    } catch (e) { if (masih()) galat('#tjDaftar', e); }
+  }
+
+  /* ==================== STOK JANGGAL (Paket 7 butir 7.5, ADR-0626) ====================
+   * Barang yang TERJUAL SAAT STOKNYA MINUS (satu baris per barang per cabang), selisih stok opname, dan impor stok
+   * awal (server _daftarStokJanggal). Stok minus DISENGAJA (ADR-0171): tab ini hanya memajang dan tidak menawarkan
+   * "betulkan". Struktur kartu sama dengan Harga janggal; bawaan "7 hari · Belum ditinjau" = syarat lencananya.
+   * Tandai ditinjau hanya Owner & Head Admin (server: laporan_keuangan·setujui). */
+  const PERIODE_SJ = { id: 'sjPeriode', dari: 'sjDari', sampai: 'sjSampai', nilai: '7' };
+  let _sjBaris = [];
+  async function muatStokJanggal() {
+    $('#hasilAudit').innerHTML = `
+      <div class="kartu laporan-uang">
+        <div class="bar-alat"><h3 id="sjJudul">Stok janggal</h3>
+          <div class="pengisi-bar" style="flex:1"></div>
+          ${Periode.html(PERIODE_SJ)}
+          <select id="sjJenis" class="kendali-tetap" title="Jenis">
+            <option value="">Semua jenis</option><option value="minus">Terjual saat minus</option>
+            <option value="opname">Selisih opname</option><option value="impor">Impor stok awal</option></select>
+          <select id="sjStatus" class="kendali-tetap" title="Status tinjau">
+            <option value="belum">Belum ditinjau</option><option value="sudah">Sudah</option><option value="semua">Semua</option></select>
+        </div>
+        <p class="petunjuk">Barang yang terjual saat stoknya minus, selisih stok opname, dan impor stok awal. Tab ini hanya memajang; stok tidak diubah.</p>
+        <div id="sjDaftar"></div>
+      </div>`;
+    Periode.pasang(PERIODE_SJ, () => muatDaftarStokJanggal());
+    $('#sjJenis').addEventListener('change', () => muatDaftarStokJanggal());
+    $('#sjStatus').addEventListener('change', () => muatDaftarStokJanggal());
+    return muatDaftarStokJanggal();
+  }
+
+  /** Atribut baris: barang → Kartu stok cabangnya, opname → dokumennya, impor → jejak auditnya. */
+  const atributStokJanggal = (r, i) => {
+    if (r.jenis === 'minus') return atributKartuStok(r.sku, r.cabang);
+    if (r.jenis === 'opname') return r.uuid_opname
+      ? atributSumber('opname', 'Buka stok opname ' + (r.no_dokumen || ''), 'opname', { uuid: r.uuid_opname, cabang: r.cabang }) : '';
+    return atributSumber('audit', 'Buka jejak auditnya', 'audit', { i });
+  };
+
+  async function muatDaftarStokJanggal() {
+    if (!$('#sjDaftar')) return;
+    const r0 = Periode.rentang($('#sjPeriode').value) || { dari: $('#sjDari').value, sampai: $('#sjSampai').value };
+    if (!r0.dari || !r0.sampai) return;
+    const status = $('#sjStatus').value, jenis = $('#sjJenis').value;
+    const masih = memuat('#sjDaftar');
+    try {
+      /* "Sudah" disaring di sini dari "Semua": server hanya mengenal belum/semua (pola Harga janggal). */
+      const d = await API.stokJanggal({ dari: r0.dari, sampai: r0.sampai, status: status === 'belum' ? 'belum' : 'semua', jenis });
+      if (!masih()) return;
+      const rows = _sjBaris = (d.baris || []).filter((r) => status !== 'sudah' || r.ditinjau);
+      /* Jejak audit baris impor dibuka bukaRincianAudit — ia membaca #hasilAudit._rows. */
+      $('#hasilAudit')._rows = rows.map((r) => Object.assign({}, r, { id_entitas: r.id }));
+      const belum = rows.filter((r) => !r.ditinjau);
+      $('#sjJudul').textContent = 'Stok janggal — ' + rows.length + ' kejadian' +
+        (status === 'belum' ? ' belum ditinjau' : status === 'sudah' ? ' sudah ditinjau' : '');
+      const merah = { minus: 1 };
+      const gagal = d.gagal_cabang || [];
+      $('#sjDaftar').innerHTML = `
+        ${gagal.length ? `<div class="pesan galat">Barang minus cabang ${esc(gagal.join(', '))} tidak terbaca — daftar barang minus belum lengkap. Muat ulang sebentar lagi.</div>` : ''}
+        ${rows.length ? '<p class="petunjuk">Klik baris untuk membuka sumbernya.</p>' : ''}
+        ${tabel([
+          /* Cabang punya kolom sendiri di PC; ≤ 1100 px kolomnya disembunyikan dan cabang jadi baris kecil di bawah
+             waktu (CSS #sjDaftar) — sama dengan Transaksi janggal (7.6 = 7.5). */
+          { judul: 'Waktu', kelas: 'sj-waktu', nilai: r => r.waktu, render: r => esc(tglTampil(String(r.waktu).slice(0, 10))) +
+              `<div class="meta-kecil">${esc(String(r.waktu).slice(11, 16))}</div>` +
+              `<div class="meta-kecil sj-cabang-kecil">${esc(r.cabang)}</div>` },
+          { judul: 'Jenis', kelas: 'sj-jenis', render: r => `<span class="lencana ${merah[r.jenis] ? 'merah' : 'kuning'}">${esc(r.label)}</span>` },
+          { judul: 'Rincian', kelas: 'sj-rincian', render: r => r.jenis === 'minus'
+              ? esc(teksProduk({ nama: r.nama, sku: r.sku, tipe_hp: r.tipe_hp })) +
+                `<div class="meta-kecil">${esc(r.sku)} · terjual ${esc(ribuan(r.kali))} kali sejak ${esc(tglTampil(r.sejak))}</div>`
+              : r.jenis === 'opname'
+                ? esc('Stok opname ' + (r.no_dokumen || '')) + `<div class="meta-kecil">${esc(ribuan(r.barang))} barang berselisih</div>`
+                : 'Impor stok awal' + `<div class="meta-kecil">${esc(ribuan(r.barang))} barang · ${esc(r.nama_user || r.id_user || '')}</div>` },
+          { judul: 'Cabang', kelas: 'sj-cabang', render: r => esc(r.cabang) },
+          /* Qty: stok KINI barang minus (bisa minus — disengaja, ADR-0171); opname "N barang"; impor kosong (server
+             tidak menyimpan total qty impornya). */
+          { judul: 'Qty', angka: true, nilai: r => r.qty, render: r => r.jenis === 'minus' ? esc(ribuan(r.qty))
+              : r.jenis === 'opname' ? esc(ribuan(r.barang)) + ' barang' : '' },
+          { judul: 'Nilai', angka: true, nilai: r => r.nilai, render: r => r.nilai === null || r.nilai === undefined ? '—' : rp(r.nilai) },
+          { judul: '', render: r => r.ditinjau
+              ? `<span class="meta-kecil">Ditinjau ${esc(r.ditinjau.oleh)} · ${esc(waktuTampil(r.ditinjau.waktu).slice(0, 14))}</span>`
+              : d.boleh_tandai ? tombolBaris('', 'Tandai ditinjau', IKON.setujui, `data-tandai-stok="${rows.indexOf(r)}" aria-label="Tandai ditinjau"`) : '' }
+        ], rows, { kosong: status === 'belum' ? 'Tidak ada kejadian yang belum ditinjau di periode ini'
+                     : status === 'sudah' ? 'Belum ada kejadian yang ditinjau di periode ini' : 'Tidak ada kejadian di periode ini',
+                   dataAttr: (r) => atributStokJanggal(r, rows.indexOf(r)) })}
+        ${d.boleh_tandai && belum.length > 1 ? `<div class="kaki-tabel"><span class="jumlah-baris"></span>
+            <button type="button" class="tombol" id="btnSjSemua">${ikonAlat('setujui')}<span>Tandai semua ditinjau (${ribuan(belum.length)})</span></button></div>` : ''}`;
+    } catch (e) { if (masih()) galat('#sjDaftar', e); }
+  }
+
+  /** "Tandai semua ditinjau": seluruh baris belum ditinjau yang TAMPIL (saringan periode & jenis ikut). */
+  async function tandaiSemuaStokJanggal(tombol) {
+    const belum = _sjBaris.filter((r) => !r.ditinjau);
+    if (!belum.length) return;
+    if (!(await tanya('Tandai ' + belum.length + ' kejadian sudah ditinjau?',
+          '<p class="petunjuk">Semua baris yang tampil di daftar ini ditandai. Barang minus muncul lagi bila terjual saat minus sesudahnya.</p>'))) return;
+    tombol.disabled = true;
+    try {
+      const h = await API.tandaiKejadianDitinjau({ daftar: belum.map((r) => ({ id: r.id, aksi: r.aksi, waktu: r.waktu })) });
+      toast(ribuan(h.ditandai + h.sudah) + ' kejadian ditandai sudah ditinjau.' + (h.gagal ? ' ' + ribuan(h.gagal) + ' gagal.' : ''), h.gagal ? 'galat' : undefined);
+      document.dispatchEvent(new CustomEvent('possk:segarkan-lencana'));   /* lihat tandaiGalat */
+      await muatDaftarStokJanggal();
+    } catch (x) { toast(x.message, 'galat'); } finally { tombol.disabled = false; }
   }
 
   async function muatJejakAudit() {
@@ -17965,6 +18179,31 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
         } catch (x) { toast(x.message, 'galat'); } finally { t.disabled = false; }
         return;
       }
+      if (d.tandaiStok !== undefined) {
+        const k = _sjBaris[Number(d.tandaiStok)];
+        if (!k) return;
+        t.disabled = true;
+        try {
+          await API.tandaiKejadianDitinjau({ id: k.id, aksi: k.aksi, waktu: k.waktu });
+          toast(k.jenis === 'minus' ? 'Barang ditandai sudah ditinjau.' : 'Kejadian ditandai sudah ditinjau.');
+          document.dispatchEvent(new CustomEvent('possk:segarkan-lencana'));   /* lihat tandaiGalat */
+          await muatDaftarStokJanggal();
+        } catch (x) { toast(x.message, 'galat'); } finally { t.disabled = false; }
+        return;
+      }
+      if (t.id === 'btnSjSemua') return tandaiSemuaStokJanggal(t);
+      if (d.tandaiKejadian !== undefined) {
+        const k = _tjBaris[Number(d.tandaiKejadian)];
+        if (!k) return;
+        t.disabled = true;
+        try {
+          await API.tandaiKejadianDitinjau({ id: k.id, aksi: k.aksi, waktu: k.waktu });
+          toast('Kejadian ditandai sudah ditinjau.');
+          document.dispatchEvent(new CustomEvent('possk:segarkan-lencana'));   /* lihat tandaiGalat */
+          await muatDaftarTransaksiJanggal();
+        } catch (x) { toast(x.message, 'galat'); } finally { t.disabled = false; }
+        return;
+      }
       if (d.galatBaca) {
         t.disabled = true;
         try { await tandaiGalat(d.galatBaca); } finally { t.disabled = false; }
@@ -18397,7 +18636,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       }
 
       if (d.koreksiShift) return bukaKoreksiShift(d.koreksiShift);          // bagian 260
-      if (d.riwayatKoreksi) return bukaRiwayatKoreksi(d.riwayatKoreksi);
+      if (d.riwayatKoreksi) return bukaRiwayatKoreksi(d.riwayatKoreksi, d.riwayatJudul);
       if (t.id === 'btnSimpanKoreksi') return simpanKoreksiShift();
       if (d.koreksiSaldo) {
         const k = $('#modalUmum')._koreksi;
