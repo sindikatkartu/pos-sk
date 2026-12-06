@@ -131,7 +131,7 @@ const API = (() => {
     'ping', 'tarik_master', 'shift_aktif', 'daftar_shift', 'laporan_shift',
     'stok_terkini', 'kartu_stok', 'daftar_kas', 'laporan_penjualan', 'laporan_nota', 'laporan_pelanggan', 'laporan_kunjungan', 'laporan_produk',
     'laporan_diskon', 'laba_rugi', 'hpp_stok_minus', 'neraca', 'neraca_saldo', 'uji_kebenaran', 'ringkasan_dashboard',
-    'daftar_produk', 'produk_satu', 'peta_sku', 'cek_hapus_produk', 'lencana_nav', 'produk_terjual', 'daftar_pelanggan',
+    'daftar_produk', 'produk_satu', 'peta_sku', 'daftar_nama_sku', 'cek_hapus_produk', 'lencana_nav', 'produk_terjual', 'daftar_pelanggan',
     'daftar_supplier', 'daftar_user', 'daftar_peran', 'daftar_cabang_admin',
     'daftar_gaji', 'saldo_poin_gaji', 'daftar_kasbon', 'matriks_pulsa', 'daftar_aset', 'daftar_coa',
     'daftar_setting', 'daftar_piutang', 'daftar_utang', 'daftar_bayar_utang', 'log_audit', 'log_galat', 'harga_janggal', 'transaksi_janggal', 'stok_janggal',
@@ -262,7 +262,7 @@ const API = (() => {
     'ping', 'tarik_master', 'shift_aktif', 'daftar_shift', 'laporan_shift',
     'stok_terkini', 'kartu_stok', 'daftar_kas', 'laporan_penjualan', 'laporan_nota', 'laporan_pelanggan', 'laporan_kunjungan', 'laporan_produk',
     'laporan_diskon', 'laba_rugi', 'hpp_stok_minus', 'neraca', 'neraca_saldo', 'uji_kebenaran', 'ringkasan_dashboard',
-    'daftar_produk', 'produk_satu', 'peta_sku', 'cek_hapus_produk', 'lencana_nav', 'produk_terjual', 'daftar_pelanggan',
+    'daftar_produk', 'produk_satu', 'peta_sku', 'daftar_nama_sku', 'cek_hapus_produk', 'lencana_nav', 'produk_terjual', 'daftar_pelanggan',
     'daftar_supplier', 'daftar_user', 'daftar_peran', 'daftar_cabang_admin',
     'daftar_gaji', 'saldo_poin_gaji', 'daftar_kasbon', 'matriks_pulsa',
     'daftar_aset', 'daftar_coa', 'rekon_bank', 'kotak_persetujuan',
@@ -343,6 +343,8 @@ const API = (() => {
        absen_hp_status (cek keadaan di latar, butir 3.1) juga membawa PIN. */
     'absen_hp', 'absen_hp_pin', 'absen_hp_status',
     'hapus_perangkat', 'hapus_shift_pulsa', 'batal_shift_pulsa', 'koreksi_shift_pulsa', 'koreksi_shift', 'koreksi_absen', 'hapus_absen', 'susulan_shift_pulsa', 'rapikan_setoran_ganda', 'impor_master',
+    /* ADR-0633: ulangan sesudah ganti nama berhasil tidak menemukan nama lamanya lagi dan menjawab galat. */
+    'ganti_nama_sku', 'hapus_nama_sku',
     'kirim_penjualan',
     'logout', 'nonaktifkan_produk', 'hapus_produk', 'otorisasi_diskon', 'proses_permintaan',
     'reset_pin_user', 'rotasi_arsip', 'selesai_hitung', 'setujui_perangkat',
@@ -833,6 +835,9 @@ let _pernahJawab = false;
     hapusProduk:       (d) => panggil('hapus_produk', d),
     tandaiButuhPasang: (d) => panggil('tandai_butuh_pasang', d, { timeout: 90000 }),
     tetapkanCabangProduk: (d) => panggil('tetapkan_cabang_produk', d, { timeout: 90000 }),
+    daftarNamaSku:     () => panggil('daftar_nama_sku', {}),
+    gantiNamaSku:      (d) => panggil('ganti_nama_sku', d, { timeout: 180000 }),   // ribuan baris Case sekaligus
+    hapusNamaSku:      (d) => panggil('hapus_nama_sku', d),
     daftarGaji:        (d) => panggil('daftar_gaji', d, { timeout: 60000 }),
     siapkanGaji:       (d) => panggil('siapkan_gaji', d, { timeout: 60000 }),
     hapusGaji:         (d) => panggil('hapus_gaji', d, { timeout: 60000 }),

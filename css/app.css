@@ -1986,6 +1986,9 @@ tr[data-asal-angka]:hover td, tr[data-asal-angka]:focus-visible td { background:
 /* Dokumen bergaya kertas berpadding 14 px, bukan 22 px: tanpa ini tombolnya
    tergantung 8 px di bawah layar HP landscape (ADR-0584). */
 .tirai.laci > .modal.kertas > .aksi-modal { bottom: -14px; }
+/* Panel Kelola tipe, kategori, merek (ADR-0633): judul tiap tabel = sub-bagian panel, bukan judul panel. */
+.kelola-nama h3 { font-size: var(--fs-14); margin: 18px 0 6px; }
+.kelola-nama .kol-menu { width: 52px; text-align: right; }
 /* Formulir ≠ dokumen (ADR-0584, pemilik 28 Nov 2026: "supaya pengguna bisa
    membedakan mana dokumen mana bagian dari aplikasi"). Dokumen tetap kertas
    putih (.kertas); panel formulir memakai warna LATAR aplikasi (--bg) dengan
@@ -2684,19 +2687,18 @@ a.mini-tautan:focus-visible { outline: 2px solid var(--utama); outline-offset: 2
 /* 64 px (dulu 54): "nota 19:00" dengan huruf Plus Jakarta Sans tidak muat di
    54 px, melipat jadi dua baris, dan menimpa cabang di bawahnya (bagian 528). */
 .jh { display: grid; grid-template-columns: 64px minmax(0, 1fr); column-gap: 8px; align-items: end; }
-.jh-nama span, .jh-nama .jh-nota { white-space: nowrap; }
+.jh-nama span { white-space: nowrap; }
 .jh + .jh { margin-top: 6px; }
 .jh-nama { display: flex; flex-direction: column; justify-content: flex-end; line-height: 1.2; padding-bottom: 2px; font-size: var(--fs-12); }
 .jh-nama span { color: var(--teks-redup); font-size: var(--fs-11); font-variant-numeric: tabular-nums; }
 .jh-baris { display: block; width: 100%; height: 34px; border-bottom: 1px solid var(--garis); }
 /* BATANG Jam ramai = kotak HTML (bagian 534, pemilik 23 Nov 2026): ujung atas bulat
-   3 px, bawah rata di garis dasar; celah di dalam satu jam 2 px; sepasang batang 70%
-   slot (35% − 1 px tiap batang), di tengah slotnya — sisanya jarak antar jam. Angka
-   piksel ditulis apa adanya: benar di lebar berapa pun dan saat layar diputar.
-   Satu batang (server lama tanpa jumlah nota): selebar slot dikurangi celah 2 px. */
+   3 px, bawah rata di garis dasar. SATU batang per jam = kunjungan (ADR-0635): selebar
+   slot dikurangi celah 2 px (.jh-satu). Angka piksel ditulis apa adanya: benar di lebar
+   berapa pun dan saat layar diputar. */
 .jh-baris { display: flex; align-items: flex-end; }
 .jh-slot { flex: 1 1 0; min-width: 0; height: 100%; display: flex; align-items: flex-end; justify-content: center; gap: 2px; }
-.jh-b { display: block; width: calc(35% - 1px); border-radius: 3px 3px 0 0; }
+.jh-b { display: block; border-radius: 3px 3px 0 0; }
 .jh-satu .jh-b { width: calc(100% - 2px); }
 .jh-sumbu { margin-top: 4px; }
 /* HP sangat sempit (bagian 536, pemilik 23 Nov 2026): di 320 px satu slot jam 12,9 px dan
@@ -2708,14 +2710,6 @@ a.mini-tautan:focus-visible { outline: 2px solid var(--utama); outline-offset: 2
 }
 .jh-sumbu .jh-nama { color: var(--teks-redup); font-size: var(--fs-11); font-weight: 600; justify-content: center; padding-bottom: 0; }
 .jh-jam { display: grid; font-size: var(--fs-11); color: var(--teks-redup); text-align: center; font-variant-numeric: tabular-nums; }
-.ket-cab { font-size: var(--fs-11); color: var(--teks-redup); margin: 6px 0 0; }
-/* Jam ramai dua batang (bagian 391): jam puncak nota di bawah jam puncak omzet,
-   dan legenda pekat = omzet / muda = jumlah nota (warna cabang di batangnya;
-   kotak legenda memakai tinta teks, bukan warna seri). */
-.jh-nama .jh-nota { color: var(--teks-redup); font-size: var(--fs-11); opacity: .8; font-variant-numeric: tabular-nums; }
-.leg-jh { display: inline-flex; gap: 12px; margin-right: 8px; white-space: nowrap; }
-.leg-jh i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; background: var(--teks-redup); margin-right: 4px; vertical-align: -1px; }
-.leg-jh i.muda { opacity: .4; }
 .bar100-cab { display: grid; grid-template-columns: 52px minmax(0, 1fr) 52px; gap: 8px; align-items: center; font-size: var(--fs-12); margin-top: 6px; }
 .bar100-cab .isi { display: flex; height: 12px; border-radius: 6px; overflow: hidden; gap: 2px; background: var(--garis-halus); }
 .bar100-cab .isi span { height: 100%; }
@@ -2740,11 +2734,10 @@ a.mini-tautan:focus-visible { outline: 2px solid var(--utama); outline-offset: 2
    tengah dan sisanya kosong; kini baris-barisnya membagi rata tinggi itu. */
 @media (min-width: 621px) {
   #cabJam .isi-cab, #cabKas .isi-cab { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; }
-  /* 44 px: nama + jam puncak + "nota …" = tiga baris ±43 px; dengan 34 px baris
-     ketiga menimpa cabang berikutnya di tablet (bagian 528). */
+  /* 44 px (bagian 528): tinggi baris dipertahankan sesudah baris "nota …" dibuang
+     (ADR-0635) — tinggi kartu PC/tablet tidak berubah. */
   #cabJam .jh:not(.jh-sumbu) { flex: 1 1 0; min-height: 44px; align-items: stretch; }
   #cabJam .jh-baris { height: 100%; }
-  #cabJam .ket-cab { margin-top: 8px; }
   #cabKas .kas-ringkas .leg-cab { font-size: var(--fs-13); }
   #cabKas .bar100-cab { grid-template-columns: 58px minmax(0, 1fr) 62px; gap: 10px; font-size: var(--fs-13); }
   #cabKas .bar100-cab .isi { height: 16px; border-radius: 8px; }
@@ -5155,6 +5148,58 @@ body.tunggu-redup .sisi button:not(.sibuk) { opacity: .62; }
 @media (max-width: 620px) {
   .rentang-kustom > .kolom-tgl, .rentang-kustom > input[type=date] { width: auto; flex: 1 1 0; }
 }
+/* ==================== KALENDER RENTANG (ADR-0637, PAKET 8.6) ====================
+   Baris Kustom = SATU kotak (ikon + "09/11/26 – 21/11/26"); dua kotak tanggal tersembunyi
+   tinggal sebagai penyimpan nilai. Kalender: satu bulan, ‹ ›, Sen–Min, awal/akhir lime penuh,
+   di antaranya pita lime 24 %, Minggu merah, hari ini bergaris tepi. HP (lebar < 600) dan
+   layar pendek (tinggi < 560) di tengah bertirai; selebihnya menggantung di bawah kotaknya. */
+.rk-kotak { display: flex; align-items: center; gap: 8px; min-width: 210px; height: 40px; padding: 0 12px;
+  border: 1px solid var(--garis); border-radius: 10px; background: var(--panel); color: var(--teks);
+  font: inherit; font-variant-numeric: tabular-nums; white-space: nowrap; cursor: pointer; }
+.rk-kotak svg { width: 16px; height: 16px; flex: none; color: var(--teks-redup); }
+.rentang-satu:not([hidden]) { display: flex; }
+.rentang-satu > .rk-kotak { flex: 1 1 auto; }
+.panel-filter-dash > .rentang-kustom .rk-kotak, .bar-alat .rentang-satu .rk-kotak, .saring-baris .rentang-satu .rk-kotak { width: 100%; }
+.rk-tirai { position: fixed; inset: 0; background: rgba(0, 0, 0, .35); z-index: 9998; }
+.rk { position: fixed; z-index: 9999; width: 320px; max-width: calc(100vw - 24px); background: var(--panel); color: var(--teks);
+  border: 1px solid var(--garis); border-radius: 16px; padding: 12px 14px 14px; box-shadow: 0 18px 50px rgba(0, 0, 0, .35); }
+.rk.rk-tengah { left: 50%; top: 50%; transform: translate(-50%, -50%); }
+.rk-kepala { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+.rk-kepala b { font-size: var(--fs-15, 15px); }
+.rk-kepala button { width: 40px; height: 40px; border: 0; background: transparent; color: var(--teks); border-radius: 10px; font-size: 20px; cursor: pointer; }
+.rk-kepala button:disabled { opacity: .3; cursor: default; }
+.rk-grid { display: grid; grid-template-columns: repeat(7, 1fr); row-gap: 2px; }
+.rk-h { font-size: var(--fs-11); color: var(--teks-redup); text-align: center; padding: 4px 0 6px; }
+.rk-h.min, .rk-t.min { color: var(--bahaya); }
+.rk-t { height: 38px; display: flex; align-items: center; justify-content: center; padding: 0; border: 0; background: transparent;
+  color: var(--teks); font: inherit; font-size: var(--fs-14); font-variant-numeric: tabular-nums; border-radius: 10px; cursor: pointer; }
+.rk-t.luar { visibility: hidden; }
+.rk-t:disabled { opacity: .35; cursor: default; }
+.rk-t.dalam { background: color-mix(in srgb, var(--utama-tombol) 24%, transparent); border-radius: 0; }
+.rk-t.awal, .rk-t.akhir { background: var(--utama-tombol); color: var(--di-atas-utama); font-weight: 700; }
+.rk-t.awal.ada-akhir { border-radius: 10px 0 0 10px; }
+.rk-t.akhir { border-radius: 0 10px 10px 0; }
+.rk-t.hari-ini:not(.awal):not(.akhir) { box-shadow: inset 0 0 0 1.5px var(--teks-redup); }
+.rk-kaki { display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; margin-top: 10px; padding-top: 10px;
+  border-top: 1px solid var(--garis); font-size: var(--fs-13, 13px); color: var(--teks-redup); }
+.rk-ringkas { display: flex; align-items: flex-end; gap: 10px; }
+.rk-ringkas span { display: flex; flex-direction: column; gap: 2px; }
+.rk-ringkas i { font-style: normal; font-size: var(--fs-11); }
+.rk-ringkas b { color: var(--teks); font-size: var(--fs-14); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rk-ringkas u { text-decoration: none; font-weight: 500; color: var(--teks-redup); }
+.rk-panah { padding-bottom: 1px; }
+.rk-lama { white-space: nowrap; }
+/* HP landscape: baris 30 px — 327 px tinggi, muat di 390 bila di tengah (terukur, PAKET 8.6). */
+@media (max-height: 480px) {
+  .rk { padding: 8px 12px 10px; }
+  .rk-t { height: 30px; }
+  .rk-kepala button { height: 32px; }
+  .rk-kaki { margin-top: 6px; padding-top: 6px; }
+}
+@media (max-width: 620px) {
+  .rentang-satu > .rk-kotak { min-width: 0; width: 100%; }
+}
+
 /* Dialog "Cetak laporan": centang bagian, dua kolom bila muat. */
 .pilih-bagian-cetak { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 2px 16px; margin: 8px 0 4px; }
 .pilih-bagian-cetak label.cek { margin-bottom: 6px; }
@@ -5448,7 +5493,10 @@ html[data-tema="gelap"] .kk, html[data-tema="gelap"] .kk-kaki { --kk: #c5f135; }
 .kk-b, .kk-h { font-size: 11px; line-height: 1; color: var(--teks-redup); white-space: nowrap; }
 .kk-b { grid-row: 1; padding-bottom: 4px; }
 .kk-h { grid-column: 1; position: sticky; left: 0; z-index: 1; background: var(--panel); display: flex; align-items: center; }
-.kk-s.t-1 { outline: 1px dashed color-mix(in srgb, var(--teks-redup) 30%, transparent); outline-offset: -1px; }
+/* Belum mencatat: latar 7 % — tetap lebih pudar dari nol nota (16 %), tanpa garis putus-putus (ADR-0636). */
+.kk-s.t-1 { background: color-mix(in srgb, var(--teks-redup) 7%, transparent); }
+/* Label Minggu merah — hanya labelnya; warna kotak tidak berubah (keputusan pemilik, ADR-0636). */
+.kk-h.kk-minggu { color: var(--bahaya); font-weight: 600; }
 .kk-s.t0 { background: color-mix(in srgb, var(--teks-redup) 16%, transparent); }
 .kk-s.t1 { background: color-mix(in srgb, var(--kk) 25%, var(--panel)); }
 .kk-s.t2 { background: color-mix(in srgb, var(--kk) 50%, var(--panel)); }

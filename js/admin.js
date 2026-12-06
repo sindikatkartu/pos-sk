@@ -709,7 +709,7 @@ const Admin = (() => {
          ${isi || ''}
          ${berisian && o.jenisAlasan ? `<select id="jenisTanya" aria-label="Jenis alasan" style="margin-bottom:8px">${opsiJenisAlasan(o.jenisAlasan)}</select>` : ''}
          ${berisian ? `<input type="text" id="isiTanya" autocomplete="off"
-              placeholder="${esc(o.isian === true ? '' : o.isian)}">
+              placeholder="${esc(o.isian === true ? '' : o.isian)}"${o.nilai != null ? ` value="${esc(o.nilai)}"` : ''}>
             <div class="pesan galat rapat sembunyi" id="pesanTanya"></div>` : ''}
          <div class="aksi-modal">
            <button class="tombol ${o.tanpaBatal ? 'sembunyi' : ''}" id="btnTanyaBatal"
@@ -794,6 +794,7 @@ const Admin = (() => {
          tidak boleh menjadi jawabannya. Kecuali saat ada isian — di situ yang
          ditunggu memang ketikan — atau saat tidak ada Batal untuk difokuskan. */
       (o.jenisAlasan ? $('#jenisTanya') : (inp || (o.tanpaBatal ? ya : btl))).focus();
+      if (inp && o.nilai != null) inp.select();   // nilai awal (ADR-0633): langsung bisa ditimpa
     });
   }
 
@@ -1157,11 +1158,20 @@ const Admin = (() => {
 
   /* v1.182: pilihan periode Dashboard = daftar standar komponen Periode (pos.js),
      termasuk Bulan lalu dan Kustom… (rentang kustom dibatasi server 92 hari). */
-  const PERIODE_DASH = { id: 'periodeDash', dari: 'dashDari', sampai: 'dashSampai', judul: 'Periode' };
+  /* maksHari 92 = batas rentang kustom di server (11_Admin.gs) — kalender mematikan tanggal di luarnya (ADR-0637). */
+  const PERIODE_DASH = { id: 'periodeDash', dari: 'dashDari', sampai: 'dashSampai', judul: 'Periode', maksHari: 92 };
   let dashKustom = { dari: '', sampai: '' };
-  const paramDash = () => periodeDash === 'kustom'
+  /* periodeDash = periode yang DIMUAT. Ia baru menjadi 'kustom' saat rentangnya lengkap — satu penugasan
+     bersama dashKustom (ADR-0637). Dulu "Kustom…" langsung mengisinya, dan setiap pemuatan lain (ganti
+     cabang, masuk ulang) mengirim dari/sampai kosong: "Rentang kustom tidak sah." menggantikan Dashboard. */
+  const paramDash = () => periodeDash === 'kustom' && dashKustom.dari && dashKustom.sampai
     ? { periode: 'kustom', cabang: cabangParamDash(), dari: dashKustom.dari, sampai: dashKustom.sampai }
-    : { periode: periodeDash, cabang: cabangParamDash() };
+    : { periode: periodeDash === 'kustom' ? 'hari' : periodeDash, cabang: cabangParamDash() };
+  Periode.saatKustom(PERIODE_DASH, () => {
+    periodeDash = 'kustom';
+    dashKustom = { dari: $('#dashDari').value, sampai: $('#dashSampai').value };
+    muatDashboard();
+  });
 
   /* ==================== DATA TERAKHIR DULU (bagian 258) ====================
      Diukur 25 Sep 2026: bagian monitor 32 dtk & berat 24 dtk saat cache server
@@ -1945,11 +1955,15 @@ const Admin = (() => {
       penjualan di luar rentang ini. */
   const JAM_BUKA_DASH = [8, 22];
   function kartuJamCab() {
-    const pc = cabDash.pc.filter(c => Array.isArray(c.jam) && c.jam.length === 24);
-    if (!pc.length) return kartuCab('cabJam', 'Jam ramai per cabang', 'omzet per jam', kosongCab('Belum tersedia — menunggu server terbaru'));
+    /* KUNJUNGAN per jam (ADR-0635, PAKET 8.4, pemilik: "satu parameter saja hanya kunjungan"):
+       satu batang = jumlah nota pada jam itu (1 nota = 1 kunjungan). Menggantikan dua batang
+       omzet + nota bagian 391. Server lama tanpa jam_nota: "Belum tersedia", bukan batang omzet. */
+    const SUB = 'kunjungan per jam';
+    const pc = cabDash.pc.filter(c => Array.isArray(c.jam_nota) && c.jam_nota.length === 24);
+    if (!pc.length) return kartuCab('cabJam', 'Jam ramai per cabang', SUB, kosongCab('Belum tersedia — menunggu server terbaru'));
     const ada = [];
-    for (let j = 0; j < 24; j++) if (pc.some(c => Number(c.jam[j]) > 0)) ada.push(j);
-    if (!ada.length) return kartuCab('cabJam', 'Jam ramai per cabang', 'omzet per jam', kosongCab('Belum ada penjualan'));
+    for (let j = 0; j < 24; j++) if (pc.some(c => Number(c.jam_nota[j]) > 0)) ada.push(j);
+    if (!ada.length) return kartuCab('cabJam', 'Jam ramai per cabang', SUB, kosongCab('Belum ada penjualan'));
     /* Sumbu = JAM BUKA, tetap (bagian 336, pemilik): dulu rentangnya jam
        pertama..terakhir yang ada penjualan, jadi pagi-pagi — baru satu-dua
        jam — tiap batang melebar selebar kartu. Rentang tetap membuat batang
@@ -1959,40 +1973,27 @@ const Admin = (() => {
     for (let j = Math.min(JAM_BUKA_DASH[0], ada[0]); j <= Math.max(JAM_BUKA_DASH[1], ada[ada.length - 1]); j++) J.push(j);
     const jj = (j) => String(j).padStart(2, '0');
     /* HISTOGRAM (bagian 293, contoh dari pemilik): sumbu "Jam" baris SENDIRI di
-       bawah semua cabang; nama cabang + jam puncak di kolom kiri; nilai omzet
-       hanya lewat sorot (title), keputusan pemilik.
+       bawah semua cabang; nama cabang + jam puncak (kunjungan terbanyak, seri →
+       jam lebih awal) di kolom kiri; jumlah kunjungan hanya lewat sorot (title).
        BENTUK BATANG (bagian 534, pemilik 23 Nov 2026: "kurang menarik entah itu
        karena sudut terlalu tajam, atau saling berdempetan"): ujung atas membulat
-       3 px, celah di dalam satu jam 2 px, sepasang batang 70% slot di tengah
-       slotnya, garis tegak per jam dibuang. Batangnya KOTAK HTML, bukan SVG yang
+       3 px, satu batang selebar slot dikurangi celah 2 px (.jh-satu), garis tegak
+       per jam dibuang. Batangnya KOTAK HTML, bukan SVG yang
        diregang: di SVG ber-preserveAspectRatio "none" sudut 3 px jadi lonjong dan
        celah 2 px tidak bisa ditulis tetap; kotak HTML benar di lebar berapa pun
        dan saat layar diputar, tanpa hitungan di sini. Ukurannya milik CSS (.jh-b). */
     /* Tinggi batang dalam persen barisnya; tinggi barisnya milik CSS — 34 px di
-       HP, setinggi barisnya di PC/tablet. MIN 9: nominal kecil di sebelah jam
+       HP, setinggi barisnya di PC/tablet. MIN 9: jam yang sepi di sebelah jam
        puncak tetap terlihat sebagai batang, bukan garis. */
     const H = 100, MIN = 9;
-    /* DUA BATANG per jam (bagian 391, pemilik): pekat = omzet, muda = jumlah
-       nota — keduanya WARNA CABANG. Warna kedua yang tetap tidak lolos validator
-       buta warna terhadap keempat warna cabang sekaligus (abu vs hijau SK02
-       ΔE 5,1; kuning/merah vs oranye SKG01); beda terang-gelap terbaca semua
-       jenis buta warna. Masing-masing relatif terhadap puncaknya sendiri —
-       bukan dua sumbu angka. Server lama tanpa jam_nota: satu batang omzet. */
-    const duaBatang = pc.some(c => Array.isArray(c.jam_nota) && c.jam_nota.length === 24);
-    const OP_NOTA = 0.4;
-    return kartuCab('cabJam', 'Jam ramai per cabang', duaBatang ? 'omzet & jumlah nota per jam' : 'omzet per jam', pc.map(c => {
-      const d = J.map(j => Number(c.jam[j]) || 0), mx = Math.max(...d), pk = d.indexOf(mx), w = cabDash.warna(c.cabang);
-      const dn = J.map(j => (Array.isArray(c.jam_nota) ? Number(c.jam_nota[j]) : 0) || 0), mxN = Math.max(...dn), pkN = dn.indexOf(mxN);
-      /* Batang bernilai 0 tetap ditulis (tinggi 0): pasangannya tidak bergeser ke tengah slot. */
-      const batang = (v, m, op, ket) => { const t = v > 0 ? Math.max((H - 2) * v / m, MIN) : 0;
-        return `<i class="jh-b"${op < 1 ? ' data-jh-nota="1"' : ''} style="height:${t.toFixed(1)}%;background:${w}${op < 1 ? ';opacity:' + op : ''}"${t ? ` title="${ket}"` : ''}></i>`; };
-      return `<div class="jh" data-jam-cab="${esc(c.cabang)}"><div class="jh-nama"><strong>${esc(c.cabang)}</strong><span>${mx > 0 ? jj(J[pk]) + ':00' : '—'}</span>${duaBatang && mxN > 0 ? `<small class="jh-nota">nota ${jj(J[pkN])}:00</small>` : ''}</div>
-        <div class="jh-baris${duaBatang ? '' : ' jh-satu'}" role="img" aria-label="Jam ramai ${esc(c.cabang)}">${d.map((v, i) => {
-          const ket = esc(c.cabang) + ' ' + jj(J[i]) + ':00 · ' + esc(rpTeks(v)) + (duaBatang ? ' · ' + dn[i] + ' nota' : '');
-          return '<div class="jh-slot">' + batang(v, mx, 1, ket) + (duaBatang ? batang(dn[i], mxN, OP_NOTA, ket) : '') + '</div>';
-        }).join('')}</div></div>`;
-    }).join('') + `<div class="jh jh-sumbu"><div class="jh-nama">Jam</div><div class="jh-jam" style="grid-template-columns:repeat(${J.length}, minmax(0, 1fr))">${J.map(j => `<span>${jj(j)}</span>`).join('')}</div></div>
-      ${duaBatang ? `<p class="ket-cab"><span class="leg-jh"><span><i></i>omzet</span><span><i class="muda"></i>jumlah nota</span></span></p>` : ''}`);
+    return kartuCab('cabJam', 'Jam ramai per cabang', SUB, pc.map(c => {
+      const d = J.map(j => Number(c.jam_nota[j]) || 0), mx = Math.max(...d), pk = d.indexOf(mx), w = cabDash.warna(c.cabang);
+      const batang = (v, ket) => { const t = v > 0 ? Math.max((H - 2) * v / mx, MIN) : 0;
+        return `<i class="jh-b" style="height:${t.toFixed(1)}%;background:${w}"${t ? ` title="${ket}"` : ''}></i>`; };
+      return `<div class="jh" data-jam-cab="${esc(c.cabang)}"><div class="jh-nama"><strong>${esc(c.cabang)}</strong><span>${mx > 0 ? jj(J[pk]) + ':00' : '—'}</span></div>
+        <div class="jh-baris jh-satu" role="img" aria-label="Jam ramai ${esc(c.cabang)}">${d.map((v, i) =>
+          '<div class="jh-slot">' + batang(v, esc(c.cabang) + ' ' + jj(J[i]) + ':00 · ' + v + ' kunjungan') + '</div>').join('')}</div></div>`;
+    }).join('') + `<div class="jh jh-sumbu"><div class="jh-nama">Jam</div><div class="jh-jam" style="grid-template-columns:repeat(${J.length}, minmax(0, 1fr))">${J.map(j => `<span>${jj(j)}</span>`).join('')}</div></div>`);
   }
 
   /** Metode bayar → kelompok tetap: transfer_bca dst. ikut "transfer". */
@@ -2008,7 +2009,8 @@ const Admin = (() => {
       return { cabang: c.cabang, o, tot: Object.values(o).reduce((a, b) => a + b, 0) }; });
     const total = {};
     per.forEach(x => Object.keys(x.o).forEach(k => { total[k] = (total[k] || 0) + x.o[k]; }));
-    const urut = Object.keys(total).sort((a, b) => total[b] - total[a]);
+    /* Urutan baku (ADR-0634): tunai, transfer, QRIS, piutang, lainnya — tidak berganti tiap hari menurut nominal. */
+    const urut = Object.keys(WARNA_METODE_DASH).filter(k => total[k]);
     const semua = urut.reduce((a, k) => a + total[k], 0);
     if (!semua) return kartuCab('cabKas', 'Kas masuk per cabang', 'per metode bayar', kosongCab('Belum ada pembayaran'));
     const warna = (k) => temaDash(WARNA_METODE_DASH[k]);
@@ -2535,6 +2537,8 @@ const Admin = (() => {
     _diamFilterDash = setTimeout(() => {
       const p = $('#panelFilterDash');
       if (!filterDashBuka || !p) return;
+      /* Kalender rentang Kustom sedang terbuka: kotaknya ada di panel ini, jangan dilipat (ADR-0637). */
+      if (Periode._kal) return jadwalLipatFilterDash();
       if (matchMedia('(hover: hover)').matches && p.matches(':hover')) return jadwalLipatFilterDash();
       aturFilterDash(false);
     }, FILTER_DASH_DIAM_MS);
@@ -2552,7 +2556,12 @@ const Admin = (() => {
   document.addEventListener('click', (e) => {
     if (!e.target || !e.target.closest) return;
     if (e.target.closest('#btnFilterDash')) { aturFilterDash(!filterDashBuka); return; }
-    if (filterDashBuka && !e.target.closest('#panelFilterDash')) aturFilterDash(false);
+    /* Kalender rentang (.rk/.rk-tirai) menempel di body tapi milik panel ini (ADR-0637). Dibaca dari
+       composedPath(): tombol kalender digambar ulang SEBELUM klik sampai ke sini, jadi e.target sudah
+       lepas dari halaman dan closest() tidak lagi menemukan .rk. */
+    const milikPanel = e.composedPath().some((n) => n.id === 'panelFilterDash' ||
+      (n.classList && (n.classList.contains('rk') || n.classList.contains('rk-tirai'))));
+    if (filterDashBuka && !milikPanel) aturFilterDash(false);
   });
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape' || !filterDashBuka || !$('#panelFilterDash')) return;
@@ -3460,7 +3469,9 @@ const Admin = (() => {
       butirEkspor('produk', {}) +
       ((bolehUbah || bolehBuat) ? `<div class="popover-pisah">
          ${bolehUbah ? `<button class="popover-item" role="menuitem" id="btnTandaiPasang">${ikonAlat('setujui')}
-             <span>Tandai butuh pemasangan</span></button>` : ''}
+             <span>Tandai butuh pemasangan</span></button>
+           <button class="popover-item" role="menuitem" id="btnKelolaNamaSku">${ikonAlat('ubah')}
+             <span>Kelola tipe, kategori, merek</span></button>` : ''}
          ${bolehBuat ? `<button class="popover-item" role="menuitem" id="btnImporProduk">${ikonAlat('impor')}
              <span>Impor massal</span></button>` : ''}
        </div>` : '');
@@ -3469,6 +3480,112 @@ const Admin = (() => {
       id: 'menuProduk', idTombol: 'btnMenuProduk', kunci: 'produk', isi: butir,
       titik: '<span class="titik-tanda sembunyi" id="titikStiker" aria-hidden="true"></span>'
     });
+  }
+
+  /* ==================== KELOLA NAMA TIPE, KATEGORI, MEREK (ADR-0633, PAKET 8.2) ====================
+     Panel geser dari menu ⋮ Produk (izin ubah produk). Satu baris = satu pasangan (kode, nama); ganti nama
+     mengganti kolom Kategori/Merek SEMUA produk pasangan itu di server, hapus hanya untuk yang tanpa pemakai
+     (nyatanya: tipe tambahan). Merek berlaku lintas tipe (keputusan pemilik), jadi jumlahnya jumlah semua tipe. */
+  const kelolaNama = { data: null, tipe: '', baris: [] };
+
+  async function bukaKelolaNamaSku() {
+    bukaPanel('Kelola tipe, kategori, merek',
+      '<div class="kelola-nama"><p class="petunjuk">Nama di sini dipakai dropdown form Produk. Mengganti nama mengubah semua produk yang memakainya; kode di SKU tidak berubah.</p>' +
+      '<div class="pesan galat sembunyi" id="pesanKelolaNama" role="alert"></div>' +
+      '<div id="isiKelolaNama">' + rangkaBaris(6, ['40%', '64%', '52%', '70%']) + '</div></div>');
+    await muatKelolaNama();
+  }
+
+  async function muatKelolaNama() {
+    try {
+      const d = await API.daftarNamaSku();
+      if (!$('#isiKelolaNama')) return;
+      kelolaNama.data = d;
+      gambarKelolaNama();
+    } catch (e) { if ($('#isiKelolaNama')) $('#isiKelolaNama').innerHTML = `<div class="pesan galat">${esc(e.message)}</div>`; }
+  }
+
+  function gambarKelolaNama() {
+    const d = kelolaNama.data, wadah = $('#isiKelolaNama');
+    if (!d || !wadah) return;
+    if (!d.tipe.some((x) => x.kode === kelolaNama.tipe)) kelolaNama.tipe = (d.tipe.find((x) => x.produk) || d.tipe[0] || {}).kode || '';
+    const t = kelolaNama.tipe, telko = TIPE_TELKO.includes(t);
+    const tp = d.tipe.find((x) => x.kode === t) || { kode: t, nama: '', produk: 0 };
+    const label = { tipe: 'tipe', kategori: telko ? 'provider' : 'kategori', merek: telko ? 'masa aktif' : 'merek' };
+    kelolaNama.baris = [];
+    const menu = (b) => {
+      const i = kelolaNama.baris.push(Object.assign({ label: label[b.jenis] }, b)) - 1;
+      return menuTindakan({ id: 'menuNamaSku' + i, idTombol: 'btnNamaSku' + i, kunci: 'baris-nama-sku', baris: true, tanda: 'bahaya',
+        isi: butirBaris('', 'Ganti nama', IKON.ubah, `data-ganti-nama-sku="${i}"`, 'Ganti nama ' + label[b.jenis]) +
+             butirBaris('bahaya', 'Hapus', IKON.hapus, `data-hapus-nama-sku="${i}"`, 'Hapus ' + label[b.jenis] + ' — hanya bila tidak dipakai produk') });
+    };
+    const daftar = (judul, jenis, rows) => `<h3>${esc(judul)}</h3>` + tabel([
+      { judul: 'Kode', kunci: 'kode' },
+      { judul: 'Nama ' + label[jenis], kunci: 'nama' },
+      { judul: 'Produk', angka: true, render: (r) => esc(ribuan(r.produk)) },
+      { judul: '', kelas: 'kol-menu', render: (r) => menu(Object.assign({ jenis }, r)) }
+    ], rows, { kosong: 'Belum ada ' + label[jenis] });
+    const kat = d.kategori.filter((x) => x.tipe === t).map((x) => Object.assign({ kode: x.prefix }, x));
+    /* Merek disaring seperti dropdown-nya (isiMerekSku): masa aktif untuk tipe provider, merek untuk lainnya. */
+    const mer = d.merek.filter((x) => x.tipe.some((y) => TIPE_TELKO.includes(y) === telko))
+      .map((x) => Object.assign({ kode: x.prefix, tipe_lain: x.tipe.filter((y) => y !== t) }, x));
+    const nBahan = (d.bahan || {})[t] || 0;
+    wadah.innerHTML =
+      `<div class="saring-baris"><div class="kendali-tetap"><label for="knTipe">Tipe</label><select id="knTipe" class="kendali-tetap">${
+        d.tipe.map((x) => `<option value="${esc(x.kode)}" ${x.kode === t ? 'selected' : ''}>${esc((x.nama || x.kode) + ' · ' + x.kode + ' (' + ribuan(x.produk) + ')')}</option>`).join('')
+      }</select></div></div>` +
+      daftar('Tipe', 'tipe', [{ kode: t, tipe: t, nama: tp.nama || '', produk: tp.produk }]) +
+      daftar(telko ? 'Provider' : 'Kategori', 'kategori', kat) +
+      (nBahan ? `<p class="petunjuk">${esc(KATEGORI_BAHAN)} (${ribuan(nBahan)} produk) tidak didaftar di sini — kategori itu dipakai modul Produksi.</p>` : '') +
+      daftar(telko ? 'Masa aktif' : 'Merek', 'merek', mer);
+  }
+
+  function pesanKelolaNama(teks) {
+    const p = $('#pesanKelolaNama');
+    if (!p) return toast(teks, 'galat');
+    p.textContent = teks || '';
+    p.classList.toggle('sembunyi', !teks);
+  }
+
+  async function gantiNamaSku(i) {
+    const b = kelolaNama.baris[Number(i)];
+    if (!b) return;
+    pesanKelolaNama('');
+    const akibat = b.jenis === 'tipe'
+      ? 'Produk tidak berubah — hanya nama di dropdown form Produk.'
+      : ribuan(b.produk) + ' produk ikut berganti ' + b.label + (b.jenis === 'merek' && (b.tipe_lain || []).length ? ', termasuk di tipe ' + b.tipe_lain.join(', ') : '') +
+        '. Nama produk, SKU, dan struk lama tidak berubah.';
+    const baru = await tanya('Ganti nama ' + b.label,
+      `<p class="petunjuk">Nama baru untuk "${esc(b.nama || b.kode)}" (kode ${esc(b.kode)}).</p><p class="petunjuk">${esc(akibat)}</p>`,
+      { isian: true, nilai: b.nama, minimal: 1, ya: b.jenis === 'tipe' ? 'Ganti nama' : 'Ganti di ' + ribuan(b.produk) + ' produk' });
+    if (baru === null || baru === b.nama) return;
+    try {
+      const r = await API.gantiNamaSku({ jenis: b.jenis, tipe: b.tipe || kelolaNama.tipe, prefix: b.kode, lama: b.nama, baru });
+      petaSkuSimpan = null;                                // dropdown form Produk menarik nama baru
+      if (b.jenis !== 'tipe') {
+        if (kategoriProduk === b.nama) kategoriProduk = '';
+        await Sync.tarikMaster(true);                      // katalog perangkat ini; perangkat lain lewat versi master
+        if ($('#layarProduk')?.classList.contains('aktif')) await muat('produk');
+      }
+      toast(b.jenis === 'tipe' ? 'Nama tipe diganti.' : 'Nama ' + b.label + ' diganti di ' + ribuan(r.diubah) + ' produk.' +
+        (r.dilewati ? ' ' + ribuan(r.dilewati) + ' produk ber-SKU lama bernama sama tidak ikut: namanya juga dipakai kode lain.' : ''));
+      await muatKelolaNama();
+    } catch (x) { pesanKelolaNama(x.message); }
+  }
+
+  async function hapusNamaSku(i) {
+    const b = kelolaNama.baris[Number(i)];
+    if (!b) return;
+    pesanKelolaNama('');
+    /* Yang masih dipakai: server menolak dengan jumlahnya — ditampilkan di panel, tanpa pertanyaan lebih dulu. */
+    if (!b.produk && !(await tanya('Hapus ' + b.label + ' "' + (b.nama || b.kode) + '"?',
+          '<p class="petunjuk">Tidak ada produk yang memakainya. Nama ini hilang dari dropdown form Produk.</p>', { ya: 'Hapus', jenis: 'bahaya' }))) return;
+    try {
+      await API.hapusNamaSku({ jenis: b.jenis, tipe: b.tipe || kelolaNama.tipe, prefix: b.kode, lama: b.nama });
+      petaSkuSimpan = null;
+      toast('Nama ' + b.label + ' dihapus.');
+      await muatKelolaNama();
+    } catch (x) { pesanKelolaNama(x.message); }
   }
 
   /** true bila SKU ini hanya dijual di cabang tertentu (kolom `cabang` bukan '*'). */
@@ -4273,6 +4390,10 @@ const Admin = (() => {
    * yang berganti label, daftar pilihan, dan isian yang tidak berarti untuk voucher.
    */
   const TIPE_TELKO = ['SP', 'VD'];
+  /* Kategori BAHAN produksi (bagian 445) — sama persis dengan KATEGORI_BAHAN di 26_Produksi.gs;
+     modul Produksi dan Kasir mengenali bahan dari kategori ini. Dibandingkan lewat normNamaSku. */
+  const KATEGORI_BAHAN = 'Bahan Produksi';
+  const kategoriBahan = (n) => normNamaSku(n) === normNamaSku(KATEGORI_BAHAN);
   function produkTelko() {
     const t = $('#skTipe');
     if (t && $('#penentuSku')) return TIPE_TELKO.includes(t.value);
@@ -4289,6 +4410,7 @@ const Admin = (() => {
     const gTipe = grup('#pTipe'), gPaket = grup('#pPaket');
     if (gTipe) gTipe.classList.toggle('sembunyi', telko);
     if (gPaket) gPaket.classList.toggle('sembunyi', !telko);
+    if ($('#grupBahan')) $('#grupBahan').classList.toggle('sembunyi', !telko);
     $$('[data-tabm="cocok"]').forEach((b) => b.classList.toggle('sembunyi', telko));
     $$('.blok-pasang').forEach((b) => b.classList.toggle('sembunyi', telko));
   }
@@ -4311,10 +4433,12 @@ const Admin = (() => {
   }
 
   function isiKategoriSku() {
-    const peta = petaSkuSimpan, t = $('#skTipe').value, kat = $('#skKategori');
-    const daftar = t === '+' ? [] : (peta.katSemua[t] || []).slice()
+    const peta = petaSkuSimpan, t = $('#skTipe').value, kat = $('#skKategori'), telko = produkTelko();
+    /* Bahan produksi bukan provider (ADR-0632): ia dipilih lewat centang "Bahan produksi",
+       sementara Provider tetap menentukan kode di SKU. Dropdown Kategori aksesoris tidak disaring. */
+    const daftar = t === '+' ? [] : (peta.katSemua[t] || []).filter(([, n]) => !(telko && kategoriBahan(n)))
       .sort((a, b) => urutNama(a[1], b[1]) || urutNama(a[0], b[0]));
-    const label = produkTelko() ? 'provider' : 'kategori';
+    const label = telko ? 'provider' : 'kategori';
     kat.innerHTML = (daftar.length ? `<option value="">— pilih ${label} —</option>` : '') +
       daftar.map(([pk, n]) => `<option value="${pk}|${esc(n)}">${esc(n)} · ${pk}</option>`).join('') +
       `<option value="+">+ ${label[0].toUpperCase() + label.slice(1)} baru…</option>`;
@@ -4512,6 +4636,8 @@ const Admin = (() => {
             placeholder="mis. iPhone 13/14"></div>
           ${baru ? '<div class="grup sembunyi"><label>Paket / kuota</label><input type="text" id="pPaket" placeholder="mis. 10GB, Unli 2GB/Day"></div>' : ''}
         </div>
+        <div class="grup sembunyi" id="grupBahan"><label class="cek"><input type="checkbox" id="pBahan"${p && kategoriBahan(p.kategori) ? ' checked' : ''}> Bahan produksi (voucher kosong)</label>
+          <p class="petunjuk">Dipakai modul Produksi sebagai bahan; di Kasir hanya muncul di cabang produksi.</p></div>
         <div class="baris3">
           <div class="grup"><label>Satuan dasar</label><input type="text" id="pSatuanDasar" value="${esc(p?.satuan_dasar || 'pcs')}"></div>
           <div class="grup"><label>Stok minimum</label><input type="number" id="pStokMin" value="${p?.stok_min || 0}"></div>
@@ -4620,7 +4746,33 @@ const Admin = (() => {
     (p?.kompatibel || []).forEach(k => tambahBarisKompatibel(k));
     terapkanJenisProduk();
     if (baru) pasangPenentuSku();
-    else if ($('#btnHapusProduk')) periksaHapusProduk(p.sku);
+    else {
+      if (produkTelko() && centang('pBahan')) isiProviderBahan(p.sku);
+      if ($('#btnHapusProduk')) periksaHapusProduk(p.sku);
+    }
+  }
+
+  /**
+   * Produk provider berkategori bahan (ADR-0632): kolom Provider menampilkan nama provider
+   * dari kode di SKU, bukan "Bahan Produksi". Daftar gagal ditarik = Provider kosong; selama
+   * centangnya menyala kategori tetap tersimpan KATEGORI_BAHAN, jadi tidak ada yang terhapus.
+   */
+  async function isiProviderBahan(sku) {
+    const kat = $('#pKategori');
+    if (!kat) return;
+    kat.value = '';
+    kat.placeholder = 'Memuat provider…';
+    try {
+      const peta = await muatPetaSku(false), m = POLA_SKU_TOKO.exec(String(sku || ''));
+      const n = m && (peta.katSemua[m[1]] || []).find(([pk, x]) => pk === m[2] && !kategoriBahan(x));
+      if (kat.isConnected && !kat.value && n) kat.value = n[1];
+    } catch (e) { /* Provider dibiarkan kosong; lihat komentar di atas. */ }
+    kat.placeholder = '';
+  }
+
+  /** Kategori yang disimpan: centang bahan (form provider) menang atas nama providernya. */
+  function kategoriSimpanProduk() {
+    return produkTelko() && centang('pBahan') ? KATEGORI_BAHAN : nilai('pKategori');
   }
 
   /**
@@ -5053,7 +5205,7 @@ const Admin = (() => {
   async function simpanProduk(izinkanRugi = false) {
     const body = {
       sku: nilai('pSku'), barcode: nilai('pBarcode'), nama: nilai('pNama'),
-      kategori: nilai('pKategori'), merek: nilai('pMerek'), tipe_hp: nilai('pTipe'),
+      kategori: kategoriSimpanProduk(), merek: nilai('pMerek'), tipe_hp: nilai('pTipe'),
       satuan_dasar: nilai('pSatuanDasar') || 'pcs', stok_min: angka('pStokMin'),
       harga_beli_terakhir: $('#pHargaBeli') ? angka('pHargaBeli') : 0,
       harga_eceran: angka('pEceran'), harga_grosir: angka('pGrosir'),
@@ -5076,6 +5228,9 @@ const Admin = (() => {
     };
     if (izinkanRugi === true) body.izinkan_rugi = true;
     if (!body.sku || !body.nama) return toast('SKU dan nama wajib diisi.', 'galat');
+    /* Centang bahan dimatikan pada produk bahan yang Provider-nya belum terisi: kategori
+       kosong akan menghapus "Bahan Produksi" diam-diam (ADR-0632). */
+    if (!body.kategori && $('#pBahan')?.defaultChecked && produkTelko()) return toast('Isi Provider dulu, atau centang "Bahan produksi".', 'galat');
     /* Produk BARU (bagian 264): server menolak SKU yang sudah ada alih-alih
        menimpanya, dan memeriksa prefix kategori/merek. */
     const penentu = $('#penentuSku');
@@ -6120,8 +6275,8 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
          (bagian 500): daftar digambar dua kali (simpanan, lalu jawaban server),
          dan gambar kedua tidak boleh menimpa Kustom yang sedang diisi selagi
          jawabannya di jalan. ELEMENNYA yang dipindah, bukan nilainya disalin:
-         pemulih tanggal akhir (bagian 444) memegang elemen itu, dan tanggal
-         akhir kosong pada elemen baru tidak akan pernah dipulihkannya. Kendali
+         pendengar Periode.pasang dan "periode yang dimuat" (tujuan batal kalender
+         rentang, ADR-0637) melekat pada elemen itu. Kendali
          yang tidak diubah digambar dari nilai awal pemuatan — juga saat
          kendalinya sudah tertimpa rangka (tanpa simpanan). */
       const selL = $('#beliPeriode'), kusL = $('#beliPeriodeKustom');
@@ -14312,8 +14467,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
      Modul: bahan (produk berkategori Bahan Produksi) + saldo aplikasi inject →
      barang jadi di stok cabang produksi (SKG01) dengan modal = bahan + paket.
      Server: 26_Produksi.gs. Angka saldo & modal dibaca dari jurnal, bukan
-     dihitung ulang di sini. */
-  const KATEGORI_BAHAN = 'Bahan Produksi';
+     dihitung ulang di sini. KATEGORI_BAHAN didefinisikan di bagian penentu SKU (ADR-0632). */
   const TAB_PROD = [['produksi', 'Catat produksi'], ['saldo', 'Saldo aplikasi'], ['laporan', 'Laporan']];
   const PERIODE_PROD = { id: 'prodPeriodePilih', dari: 'prodDari', sampai: 'prodSampai', nilai: 'bulan', judul: 'Periode produksi' };
   const NAMA_AKUN_BAYAR = { '1-1150': 'Kas Admin', '1-1201': 'Bank BCA', '1-1202': 'Bank BNI', '1-1203': 'Bank BRI', '1-1204': 'Bank Mandiri' };
@@ -16426,8 +16580,9 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
      baris yang sama dengan daftar hariannya — bukan hitungan kedua di server
      yang bisa menyimpang. Saldo hutang jam datang dari server karena
      dihitung dari SEMUA catatan, bukan hanya periode yang dipilih. */
+  /* maksHari 92 = ABSEN_RENTANG_MAKS_HARI server (29_Absensi.gs) — keputusan pemilik 6 Des 2026 (ADR-0637). */
   const PERIODE_ABSEN = { id: 'absenPeriodePilih', dari: 'absenDari', sampai: 'absenSampai',
-                          nilai: 'bulan', label: 'Periode' };
+                          nilai: 'bulan', label: 'Periode', maksHari: 92 };
   let absenData = null, cabangAbsen = '*';
 
   /** 90 → "1 jam 30 mnt"; 60 → "1 jam"; 20 → "20 mnt". */
@@ -16787,7 +16942,9 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       ['Cabang', cabangRinci(r.cabang)], ['Wajib ganti PIN', yaTidak(r.wajib_ganti_pin)], ['Terakhir masuk', r.terakhir_login ? esc(waktuTampil(r.terakhir_login)) : '—'], aktifRinci(r.aktif)]],
     peran: ['Peran', () => cachePeran, 'kode_peran', (r) => [['Kode', teksRinci(r.kode_peran)], ['Nama', teksRinci(r.nama)], ['Keterangan', teksRinci(r.keterangan)], ['Batas diskon', (r.flag.diskon_maks_persen ?? 0) + '%'],
       ['Harga modal', yaTidak(r.flag.lihat_harga_modal)], ['Lintas cabang', yaTidak(r.flag.akses_lintas_cabang)],
-      ...Object.entries(r.izin || {}).map(([m, a]) => [m === '*' ? 'Semua modul' : labelIzin(m), esc((Array.isArray(a) ? a : [a]).map((x) => x === '*' ? 'semua' : labelIzin(x)).join(', '))])]],
+      /* Izin per modul menurut urutan MODUL, '*' paling atas, yang tak dikenal di akhir menurut abjad (ADR-0634). */
+      ...Object.entries(r.izin || {}).sort(([x], [y]) => { const M = Array.isArray(cacheKamus && cacheKamus.modul) ? cacheKamus.modul : [];
+        const i = (m) => m === '*' ? -1 : (M.indexOf(m) < 0 ? 9999 : M.indexOf(m)); return i(x) - i(y) || x.localeCompare(y); }).map(([m, a]) => [m === '*' ? 'Semua modul' : labelIzin(m), esc((Array.isArray(a) ? a : [a]).map((x) => x === '*' ? 'semua' : labelIzin(x)).join(', '))])]],
     perangkat: ['Perangkat', () => $('#isiPerangkat')?._perangkat, 'id_perangkat', (r) => [['Nama', teksRinci(r.nama)], ['Kode', teksRinci(r.kode)], ['Cabang', teksRinci(r.cabang)], ['Meja', teksRinci(r.lini)],
       ['Status', esc(kodeRapi(r.status))], ['Pemilik', pemilikPerangkat(r, $('#isiPerangkat')._user || [])], ['Boleh absen', yaTidak(r.absen)],
       ['Didaftarkan', r.dibuat ? esc(waktuTampil(r.dibuat)) : '—'], ['Terakhir masuk', r.login_terakhir ? esc(waktuTampil(r.login_terakhir)) : '—'],
@@ -17772,6 +17929,9 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
         return;
       }
       if (t.id === 'btnTandaiPasang')   return dialogTandaiPasang();
+      if (t.id === 'btnKelolaNamaSku')  return bukaKelolaNamaSku();
+      if (d.gantiNamaSku)               return gantiNamaSku(d.gantiNamaSku);
+      if (d.hapusNamaSku)               return hapusNamaSku(d.hapusNamaSku);
       if (t.id === 'btnJalankanTandai') return jalankanTandaiPasang();
       if (t.id === 'btnImporProduk')    return dialogImpor();
       if (t.id === 'btnPratinjauImpor') return pratinjauImpor();
@@ -19673,18 +19833,16 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
          dan menyalin perhitungan itu ke perangkat berarti dua tempat menghitung
          satu angka. */
       if (e.target.id === 'periodeDash') {
-        periodeDash = e.target.value;
-        /* Kustom: tunggu kedua tanggalnya lengkap — barnya baru digambar ulang
-           saat memuat, jadi kolom yang setengah terisi tidak boleh dipicu. */
-        if (Periode.terapkan(PERIODE_DASH, periodeDash) && periodeDash !== 'kustom') {
-          dashKustom = { dari: $('#dashDari').value, sampai: $('#dashSampai').value };
-          muatDashboard();
+        /* Kustom…: buka kalender; periodeDash TIDAK berubah sampai rentangnya lengkap (saatKustom di atas).
+           Ditutup tanpa rentang: dropdown kembali ke periode yang dimuat, tanpa panggilan server. */
+        if (e.target.value === 'kustom') {
+          const kembali = periodeDash;
+          Periode.terapkan(PERIODE_DASH, 'kustom');
+          Periode.bukaKalender(PERIODE_DASH, () => { if (kembali !== 'kustom') Periode.terapkan(PERIODE_DASH, kembali); });
+          return;
         }
-        return;
-      }
-      if (e.target.id === 'dashDari' || e.target.id === 'dashSampai') {
-        /* Tanggal awal tidak memuat (bagian 444) — penolong yang sama dengan Periode.pasang. */
-        if (periodeDash === 'kustom' && Periode.kolomBerubah(PERIODE_DASH, e.target.id)) {
+        periodeDash = e.target.value;
+        if (Periode.terapkan(PERIODE_DASH, periodeDash)) {
           dashKustom = { dari: $('#dashDari').value, sampai: $('#dashSampai').value };
           muatDashboard();
         }
@@ -19794,6 +19952,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
 
     document.addEventListener('change', (e) => {
       if (e.target.id === 'ksCabang' && !document.body.classList.contains('tunggu')) lihatKartuStok(e.target.dataset.sku, e.target.value);
+      if (e.target.id === 'knTipe') { kelolaNama.tipe = e.target.value; gambarKelolaNama(); $('#knTipe')?.focus(); }
     });
     document.addEventListener('click', (e) => {
       if (e.target.id === 'lnkTanpaNota') {

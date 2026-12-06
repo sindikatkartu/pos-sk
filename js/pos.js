@@ -1193,7 +1193,16 @@ function labelMetode(m) {
 /** Metode GABUNGAN dari server ("transfer_bca, tunai" di Laporan shift,
  *  "tunai+qris" di Riwayat) → "TRF BCA + TUNAI" (bagian 449). */
 function labelMetodeGabung(teks) {
-  return String(teks || '').split(/\s*[+,]\s*/).filter(Boolean).map(labelMetode).join(' + ');
+  return String(teks || '').split(/\s*[+,]\s*/).filter(Boolean).sort(urutMetode).map(labelMetode).join(' + ');
+}
+/**
+ * URUTAN TAMPIL metode bayar (ADR-0634, PAKET 8.3): sama dengan METODE_KASIR (app.js) dan
+ * METODE_URUT server (01_Util.gs) — dijaga uji.js. Di luar daftar: sesudahnya menurut abjad.
+ */
+const METODE_URUT = ['tunai', 'transfer_bca', 'transfer_bni', 'transfer_bri', 'transfer_mandiri', 'qris'];
+function urutMetode(a, b) {
+  const x = METODE_URUT.indexOf(String(a)), y = METODE_URUT.indexOf(String(b));
+  return (x < 0 ? 999 : x) - (y < 0 ? 999 : y) || String(a).localeCompare(String(b));
 }
 
 /**
@@ -1761,6 +1770,8 @@ function angkaVoidLaporan(d, pantau) {
     const k = n.dibatalkan_oleh || '(tidak tercatat)';
     perOrang[k] = (perOrang[k] || 0) + 1;
   });
+  /* Nota terbanyak dulu, seri → nama (ADR-0634): ekor dua nama tidak menyembunyikan pelaku terbanyak. */
+  const orang = Object.keys(perOrang).sort((a, b) => perOrang[b] - perOrang[a] || a.localeCompare(b));
   /* Paket 2 butir 2.6: tab Void Laporan Penjualan — angka = jumlah tabel di bawahnya (atributGulir). */
   const ke = atributGulir('Riwayat void', '[data-bagian="Riwayat void"]');
   return [
@@ -1769,19 +1780,35 @@ function angkaVoidLaporan(d, pantau) {
     { label: 'Barang kembali', nilai: rows.reduce((a, b) => a + (b.item || []).length, 0), ekor: 'baris nota',
       atribut: atributGulir('Barang pada nota yang di-void', '[data-bagian="Barang pada nota yang di-void"]') },
     { label: 'Pelaku void', nilai: Object.keys(perOrang).length, atribut: atributAsalAngka({ ket: 'Orang yang mem-void nota pada periode ini.', judul: 'Pelaku void',
-        baris: Object.keys(perOrang).map((k) => ({ label: k, nilai: perOrang[k] + ' nota' })), total: { label: 'Nota void', nilai: String(rows.length) } }),
-      ekor: Object.keys(perOrang).slice(0, 2).map(k => esc(k) + ' ' + perOrang[k] + 'x').join(' · ') }
+        baris: orang.map((k) => ({ label: k, nilai: perOrang[k] + ' nota' })), total: { label: 'Nota void', nilai: String(rows.length) } }),
+      ekor: orang.slice(0, 2).map(k => esc(k) + ' ' + perOrang[k] + 'x').join(' · ') }
   ];
 }
+
+/* ==================== KALENDER RENTANG (ADR-0637, PAKET 8.6) ====================
+   Pemilik: "cukup satu kalender saja bisa menitik awal dan akhir seperti di traveloka". Baris Kustom
+   = SATU kotak (ikon + "09/11/26 – 21/11/26"); dua kotak tanggal tetap ADA sebagai penyimpan nilai
+   (tersembunyi, data-tgl supaya rapikanTanggal melewatinya) — pemuat yang membaca $('#xDari').value
+   tidak disentuh. Ketukan pertama = awal, kedua = akhir (lebih awal → jadi awal baru); kedua nilai
+   diisi BERSAMAAN saat akhir diketuk, lalu layar memuat sekali. Ditutup sebelum itu: tidak ada yang
+   berubah. Nilai tanggal tidak pernah setengah terisi — menggantikan kolomBerubah (bagian 444). */
+const KAL_BULAN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+const KAL_HARI = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
+const IKON_KALENDER = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/></svg>';
+const _tambahHariIso = (iso, n) => { const d = new Date(iso + 'T00:00:00'); d.setDate(d.getDate() + n); return tanggalLokal(d); };
+const _lamaHariIso = (a, b) => Math.round((new Date(b + 'T00:00:00') - new Date(a + 'T00:00:00')) / 864e5) + 1;
 
 const Periode = {
   PILIHAN: PERIODE_PILIHAN, BULANAN: PERIODE_BULANAN,
   rentang: rentangPeriode, bulan: bulanPeriode,
+  /** id dropdown → { o, selesai }: dipakai kotak rentang (klik) dan dropdown "Kustom…". */
+  _kustom: {},
+  _kal: null,
   /**
-   * @param o { id, dari, sampai?, kustom?, nilai?, bulanan?, label?, judul?, nilaiDari?, nilaiSampai? }
+   * @param o { id, dari, sampai?, kustom?, nilai?, bulanan?, label?, judul?, nilaiDari?, nilaiSampai?, maksHari? }
    *   `label` membungkus dropdown dalam kotak berlabel (baris saringan Poin/Keuangan);
-   *   `nilaiDari/nilaiSampai` mengisi kolom kustom yang sudah pernah diketik (Dashboard
-   *   menggambar ulang barnya tiap memuat).
+   *   `nilaiDari/nilaiSampai` mengisi rentang kustom yang sudah pernah dipilih (Dashboard
+   *   menggambar ulang barnya tiap memuat). `maksHari` membatasi panjang rentang di kalender.
    */
   html(o) {
     const nilai = o.nilai || 'hari';
@@ -1795,12 +1822,32 @@ const Periode = {
       isi = '<input type="month" id="' + o.dari + '" value="' + (o.nilaiDari || bulanPeriode(nilai) || '') + '" title="Bulan">';
     } else {
       const r = rentangPeriode(nilai);
-      isi = '<input type="date" id="' + o.dari + '" value="' + (o.nilaiDari || (r ? r.dari : '')) + '" title="Dari tanggal">' +
-            '<span class="pemisah-rentang">–</span>' +
-            '<input type="date" id="' + o.sampai + '" value="' + (o.nilaiSampai || (r ? r.sampai : '')) + '" title="Sampai tanggal">';
+      const d = o.nilaiDari || (r ? r.dari : ''), s = o.nilaiSampai || (r ? r.sampai : '');
+      isi = '<input type="date" id="' + o.dari + '" value="' + aman(d) + '" data-tgl="1" hidden>' +
+            '<input type="date" id="' + o.sampai + '" value="' + aman(s) + '" data-tgl="1" hidden>' +
+            '<button type="button" class="rk-kotak" id="' + o.id + 'Kotak" data-periode-kotak="' + o.id + '" aria-haspopup="dialog" title="Pilih rentang tanggal">' +
+            IKON_KALENDER + '<span>' + aman(Periode.teks(d, s)) + '</span></button>';
     }
-    const kustom = '<span class="rentang-kustom" id="' + (o.kustom || (o.id + 'Kustom')) + '"' + (nilai === 'kustom' ? '' : ' hidden') + '>' + isi + '</span>';
+    const kustom = '<span class="rentang-kustom' + (o.bulanan ? '' : ' rentang-satu') + '" id="' + (o.kustom || (o.id + 'Kustom')) + '"' + (nilai === 'kustom' ? '' : ' hidden') + '>' + isi + '</span>';
     return (o.label ? '<div class="kendali-tetap"><label>' + aman(o.label) + '</label>' + sel + '</div>' : sel) + kustom;
+  },
+  /** Teks kotak rentang: "09/11/26 – 21/11/26" (tglTampil, standar layar). */
+  teks(dari, sampai) {
+    return dari && sampai ? tglTampil(dari) + ' – ' + tglTampil(sampai) : 'Pilih tanggal';
+  },
+  /** Tulis teks kotak dari nilai kedua kotak tanggal. */
+  segarkan(o) {
+    const k = document.getElementById(o.id + 'Kotak'), d = document.getElementById(o.dari), s = o.sampai ? document.getElementById(o.sampai) : null;
+    const span = k && k.querySelector('span');
+    if (span) span.textContent = Periode.teks(d ? d.value : '', s ? s.value : '');
+  },
+  /** Isi rentang kustom dari kode (drill-down Laporan): kedua nilai sekaligus, kotaknya ikut. */
+  isi(o, dari, sampai) {
+    Periode.terapkan(o, 'kustom');
+    const d = document.getElementById(o.dari), s = document.getElementById(o.sampai);
+    if (d) d.value = dari;
+    if (s) s.value = sampai;
+    Periode.segarkan(o);
   },
   /** Terapkan pilihan: isi kolom tanggal (atau buka kustom). @return true bila rentangnya lengkap. */
   terapkan(o, jenis) {
@@ -1816,68 +1863,181 @@ const Periode = {
     }
     const r = rentangPeriode(jenis);
     if (kustom) kustom.hidden = !!r;
-    if (r) { if (dari) dari.value = r.dari; if (sampai) { sampai.value = r.sampai; sampai.min = r.dari; } }
+    if (r) { if (dari) dari.value = r.dari; if (sampai) sampai.value = r.sampai; }
+    Periode.segarkan(o);
     return !!(dari && dari.value && sampai && sampai.value && dari.value <= sampai.value);
   },
+  /** Daftarkan apa yang dijalankan saat rentang kustom SELESAI dipilih (kedua tanggal). */
+  saatKustom(o, selesai) { Periode._kustom[o.id] = { o, selesai }; },
   /**
-   * Kolom tanggal kustom berubah (bagian 444). Pemilik 23 Okt 2026: "jika memilih
-   * tanggal awal langsung aksi, harusnya cukup di tanggal akhir". Tanggal AWAL
-   * tidak memuat: tanggal akhir DIKOSONGKAN — memilih tanggal yang sama di
-   * kalender tidak membangkitkan change, jadi tanpa dikosongkan orang yang hanya
-   * mengganti tanggal awal tidak akan pernah memuat — dibatasi tidak lebih awal
-   * (min), lalu kalendernya dibuka. Satu penolong untuk Periode.pasang, Laporan,
-   * dan Dashboard. @return true bila rentangnya lengkap dan harus dimuat.
+   * Buka kalender rentang di bawah kotaknya (PC/tablet) atau di tengah bertirai (lebar < 600 atau
+   * tinggi < 560). `batal` dijalankan bila ditutup sebelum tanggal akhir dipilih.
    */
-  kolomBerubah(o, id) {
-    const sampai = o.sampai ? document.getElementById(o.sampai) : null;
-    if (id === o.dari && sampai) {
-      const dari = document.getElementById(o.dari), lama = sampai.value;
-      sampai.min = dari.value || '';
-      sampai.value = '';
-      /* Kalender ditutup tanpa memilih: interaksi BERIKUTNYA di luar kotak
-         tanggal akhir mengembalikan tanggal akhir lama (atau tanggal awal bila
-         lama lebih awal) lalu memuat — supaya tidak ada jalur muat lain (ganti
-         cabang/tab) yang membaca tanggal akhir kosong (peninjau-rilis bagian 444). */
-      if (sampai._pulihPeriode) sampai._pulihPeriode();
-      const lepas = () => {
-        document.removeEventListener('pointerdown', pulih, true);
-        document.removeEventListener('keydown', pulih, true);
-        sampai._pulihPeriode = null;
-      };
-      const pulih = (e) => {
-        if (e.target && e.target.closest && e.target.closest('.kolom-tgl') === sampai.parentElement) return;
-        lepas();
-        if (sampai.value === '' && lama) {
-          sampai.value = lama >= dari.value ? lama : dari.value;
-          sampai.dispatchEvent(new Event('change', { bubbles: true }));
-        }
-      };
-      sampai._pulihPeriode = lepas;
-      setTimeout(() => { if (sampai._pulihPeriode === lepas) {
-        document.addEventListener('pointerdown', pulih, true);
-        document.addEventListener('keydown', pulih, true);
-      } }, 0);
-      try { sampai.showPicker(); }
-      catch (e) { const rupa = sampai.parentElement.querySelector('.tgl-rupa'); (rupa || sampai).focus(); }
-      return false;
+  bukaKalender(o, batal) {
+    Periode.tutupKalender(false);
+    const d = document.getElementById(o.dari), s = document.getElementById(o.sampai);
+    const kini = tanggalLokal(new Date());
+    const awal = d && d.value ? d.value : '', akhir = s && s.value ? s.value : '';
+    const k = Periode._kal = { o, batal, kini, awal, akhir, pilih: false,
+      bulan: (akhir || awal || kini).slice(0, 7), fokus: akhir || awal || kini };
+    const tengah = window.innerWidth < 600 || window.innerHeight < 560;
+    if (tengah) {
+      k.tirai = document.createElement('div');
+      k.tirai.className = 'rk-tirai';
+      k.tirai.addEventListener('click', () => Periode.tutupKalender(true));
+      document.body.appendChild(k.tirai);
     }
-    return Periode.terapkan(o, 'kustom');
+    k.el = document.createElement('div');
+    k.el.className = 'rk' + (tengah ? ' rk-tengah' : '');
+    k.el.setAttribute('role', 'dialog');
+    k.el.setAttribute('aria-label', 'Pilih rentang tanggal');
+    k.el.addEventListener('click', Periode._klikKalender);
+    document.body.appendChild(k.el);
+    k.tutupLuar = (e) => {
+      if (!Periode._kal || k.el.contains(e.target) || (k.tirai && e.target === k.tirai)) return;
+      const kotak = document.getElementById(o.id + 'Kotak');
+      /* Ketukan di kotaknya sendiri MENUTUP: klik yang menyusul jangan membukanya lagi. */
+      if (kotak && kotak.contains(e.target)) { e.preventDefault(); e.stopPropagation(); Periode._tutupDiKotak = Date.now(); }
+      Periode.tutupKalender(true);
+    };
+    k.tombol = (e) => {
+      if (e.key !== 'Escape') return;
+      e.stopPropagation(); e.preventDefault();
+      Periode.tutupKalender(true);
+    };
+    k.posisi = () => Periode._posisiKalender();
+    setTimeout(() => { if (Periode._kal === k) document.addEventListener('pointerdown', k.tutupLuar, true); }, 0);
+    document.addEventListener('keydown', k.tombol, true);
+    window.addEventListener('resize', k.posisi);
+    Periode._gambarKalender();
+    const f = k.el.querySelector('.rk-t.awal:not([disabled])') || k.el.querySelector('.rk-t:not([disabled])');
+    if (f) f.focus();
   },
-  /** Pasang pendengar: dropdown DAN kolom kustom (lewat kolomBerubah) memuat sendiri. */
+  /** Tutup kalender. `batal` = ditutup tanpa rentang lengkap → panggil batal pemanggil. */
+  tutupKalender(batal) {
+    const k = Periode._kal;
+    if (!k) return;
+    Periode._kal = null;
+    document.removeEventListener('pointerdown', k.tutupLuar, true);
+    document.removeEventListener('keydown', k.tombol, true);
+    window.removeEventListener('resize', k.posisi);
+    if (k.el) k.el.remove();
+    if (k.tirai) k.tirai.remove();
+    const kotak = document.getElementById(k.o.id + 'Kotak');
+    try { if (kotak && kotak.offsetParent) kotak.focus(); } catch (e) { /* kotaknya sudah digambar ulang */ }
+    if (batal && k.batal) k.batal();
+  },
+  _gambarKalender() {
+    const k = Periode._kal;
+    if (!k) return;
+    const [th, bl] = k.bulan.split('-').map(Number);
+    const maks = k.o.maksHari && k.pilih ? _tambahHariIso(k.awal, k.o.maksHari - 1) : '';
+    const ada = !!(k.awal && k.akhir);
+    let isi = KAL_HARI.map((n, i) => '<span class="rk-h' + (i === 6 ? ' min' : '') + '">' + n + '</span>').join('');
+    const depan = (new Date(th, bl - 1, 1).getDay() + 6) % 7;
+    for (let i = 0; i < depan; i++) isi += '<span class="rk-t luar" aria-hidden="true"></span>';
+    const akhirBulan = new Date(th, bl, 0).getDate();
+    for (let n = 1; n <= akhirBulan; n++) {
+      const t = new Date(th, bl - 1, n), s = tanggalLokal(t), kls = ['rk-t'];
+      if ((t.getDay() + 6) % 7 === 6) kls.push('min');
+      const mati = s > k.kini || (maks && s > maks);
+      if (s === k.kini) kls.push('hari-ini');
+      if (s === k.awal) kls.push('awal');
+      if (ada && s === k.awal && k.akhir !== k.awal) kls.push('ada-akhir');
+      if (ada && s === k.akhir && k.akhir !== k.awal) kls.push('akhir');
+      if (ada && s > k.awal && s < k.akhir) kls.push('dalam');
+      isi += '<button type="button" class="' + kls.join(' ') + '" data-tgl-kal="' + s + '"' + (mati ? ' disabled' : '') +
+        ' aria-label="' + tglTampil(s) + '"' + (s === k.awal || s === k.akhir ? ' aria-pressed="true"' : '') + '>' + n + '</button>';
+    }
+    const lanjut = k.bulan < k.kini.slice(0, 7);
+    const kanan = ada ? _lamaHariIso(k.awal, k.akhir) + ' hari' : (k.o.maksHari ? 'maks. ' + k.o.maksHari + ' hari' : '');
+    k.el.innerHTML = '<div class="rk-kepala"><button type="button" data-bulan-kal="-1" aria-label="Bulan sebelumnya">‹</button>' +
+      '<b>' + KAL_BULAN[bl - 1] + ' ' + th + '</b>' +
+      '<button type="button" data-bulan-kal="1" aria-label="Bulan berikutnya"' + (lanjut ? '' : ' disabled') + '>›</button></div>' +
+      '<div class="rk-grid">' + isi + '</div>' +
+      '<div class="rk-kaki"><div class="rk-ringkas"><span><i>Awal</i><b>' + (k.awal ? tglTampil(k.awal) : '<u>pilih</u>') + '</b></span>' +
+      '<span class="rk-panah">→</span><span><i>Akhir</i><b>' + (ada ? tglTampil(k.akhir) : '<u>pilih</u>') + '</b></span></div>' +
+      '<span class="rk-lama">' + kanan + '</span></div>';
+    Periode._posisiKalender();
+  },
+  _posisiKalender() {
+    const k = Periode._kal;
+    if (!k || !k.el) return;
+    if (k.tirai) return;   // di tengah lewat CSS (.rk-tengah)
+    const kotak = document.getElementById(k.o.id + 'Kotak');
+    const r = kotak ? kotak.getBoundingClientRect() : { left: 12, right: 12, top: 12, bottom: 12 };
+    const w = k.el.offsetWidth, h = k.el.offsetHeight;
+    k.el.style.left = Math.max(12, Math.min(window.innerWidth - w - 12, r.right - w)) + 'px';
+    /* Di bawah kotaknya; tidak muat → di atasnya; tidak muat juga → setinggi layar yang tersisa. */
+    const bawah = r.bottom + 6, atas = r.top - h - 6;
+    k.el.style.top = (bawah + h <= window.innerHeight - 8 ? bawah : (atas >= 8 ? atas : Math.max(8, window.innerHeight - h - 8))) + 'px';
+  },
+  _klikKalender(e) {
+    const k = Periode._kal;
+    if (!k) return;
+    const geser = e.target.closest('[data-bulan-kal]');
+    if (geser && !geser.disabled) {
+      const [th, bl] = k.bulan.split('-').map(Number);
+      const d = new Date(th, bl - 1 + Number(geser.dataset.bulanKal), 1);
+      k.bulan = tanggalLokal(d).slice(0, 7);
+      Periode._gambarKalender();
+      const t = k.el.querySelector('[data-bulan-kal="' + geser.dataset.bulanKal + '"]');
+      if (t && !t.disabled) t.focus();
+      return;
+    }
+    const sel = e.target.closest('[data-tgl-kal]');
+    if (!sel || sel.disabled) return;
+    const s = sel.dataset.tglKal;
+    /* Ketukan pertama = awal (rentang lama dilupakan); ketukan kedua yang lebih awal = awal baru. */
+    if (!k.pilih || s < k.awal) {
+      k.pilih = true; k.awal = s; k.akhir = '';
+      Periode._gambarKalender();
+      const f = k.el.querySelector('[data-tgl-kal="' + s + '"]');
+      if (f) f.focus();
+      return;
+    }
+    const o = k.o, dari = document.getElementById(o.dari), sampai = document.getElementById(o.sampai);
+    if (dari) dari.value = k.awal;
+    if (sampai) sampai.value = s;
+    Periode.segarkan(o);
+    Periode.tutupKalender(false);
+    const r = Periode._kustom[o.id];
+    if (r && r.selesai) r.selesai();
+  },
+  /** Pasang pendengar: dropdown memuat sendiri; Kustom… membuka kalender, rentangnya yang memuat. */
   pasang(o, muat) {
     const sel = document.getElementById(o.id);
     if (!sel || sel.dataset.periodeSiap) return;
     sel.dataset.periodeSiap = '1';
-    /* Memilih Kustom hanya MEMBUKA kolomnya — memuat baru terjadi saat tanggalnya
-       diubah. Memuat di sini berarti menembak server dengan rentang lama yang
-       sebentar lagi diganti; di Dashboard itu dua panggilan yang terbuang. */
-    sel.addEventListener('change', () => { if (Periode.terapkan(o, sel.value) && sel.value !== 'kustom') muat(sel.value); });
-    [o.dari, o.sampai].filter(Boolean).forEach(id => {
-      const el = document.getElementById(id);
-      if (el) el.addEventListener('change', () => { if (sel.value === 'kustom' && Periode.kolomBerubah(o, id)) muat('kustom'); });
+    /* Pilihan yang sedang DIMUAT: kalender yang ditutup tanpa rentang mengembalikan dropdown ke sini. */
+    let dimuat = sel.value;
+    Periode.saatKustom(o, () => { dimuat = 'kustom'; muat('kustom'); });
+    sel.addEventListener('change', () => {
+      if (sel.value === 'kustom' && !o.bulanan) {
+        const kembali = dimuat;
+        Periode.terapkan(o, 'kustom');
+        Periode.bukaKalender(o, () => { if (kembali !== 'kustom') Periode.terapkan(o, kembali); });
+        return;
+      }
+      if (Periode.terapkan(o, sel.value) && sel.value !== 'kustom') { dimuat = sel.value; muat(sel.value); }
     });
+    /* Varian bulanan: kotak bulan tetap memuat sendiri saat diganti. */
+    if (o.bulanan) {
+      const el = document.getElementById(o.dari);
+      if (el) el.addEventListener('change', () => { if (sel.value === 'kustom' && Periode.terapkan(o, 'kustom')) muat('kustom'); });
+    }
   }
 };
+/* Kotak rentang membuka kalendernya — satu pendengar untuk semua layar (kotaknya bisa digambar ulang). */
+if (typeof document !== 'undefined' && document.addEventListener) {
+  document.addEventListener('click', (e) => {
+    const kotak = e.target && e.target.closest && e.target.closest('[data-periode-kotak]');
+    if (!kotak) return;
+    if (Date.now() - (Periode._tutupDiKotak || 0) < 700) { Periode._tutupDiKotak = 0; return; }
+    const r = Periode._kustom[kotak.dataset.periodeKotak];
+    if (r) Periode.bukaKalender(r.o);
+  });
+}
 
 var IKON_SUMBER = {
   /* --- Menu sidebar --- */
@@ -2337,7 +2497,7 @@ function metodeCabang(setting, kode) {
  * kesetaraan di uji.js. Kasir sendiri sengaja tidak disentuh.
  */
 function metodeTersediaCabang(setting, kode) {
-  const SEMUA = ['tunai', 'transfer_bca', 'transfer_bni', 'transfer_bri', 'transfer_mandiri', 'qris'];
+  const SEMUA = METODE_URUT.slice();
   const bank = metodeBankAktif(setting);
   const atur = metodeCabang(setting, kode);
   if (atur) return SEMUA.filter(m => atur.includes(m) && (!/^transfer_/.test(m) || bank.includes(m)));

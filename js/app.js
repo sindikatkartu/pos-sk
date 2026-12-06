@@ -4628,6 +4628,13 @@ function gambarRosterKlaim() {
     if (ada) ada.kerja.push(x.pekerjaan);
     else peta.push({ kode: x.kode, nama: x.nama, peran: x.peran, kerja: [x.pekerjaan] });
   });
+  /* Urutan lencana (ADR-0634): orang menurut kemunculan pertamanya, lalu melayani sebelum memasang
+     (PERAN_TIM). susunPeranNota menaruh klaim BARIS sebelum klaim NOTA — tanpa ini satu orang bisa
+     tampil "memasang" lalu "melayani". Hanya urutannya; tata letak Kasir tidak berubah. */
+  const urutOrang = [];
+  r.rinci.forEach(x => { if (!urutOrang.includes(x.kode)) urutOrang.push(x.kode); });
+  const iPeran = (p) => { const i = PERAN_TIM.indexOf(p); return i < 0 ? 99 : i; };
+  peta.sort((a, b) => urutOrang.indexOf(a.kode) - urutOrang.indexOf(b.kode) || iPeran(a.peran) - iPeran(b.peran));
 
   /* "baris tanpa tim sendiri" benar tapi memaksa kasir menebak yang mana.
      Barisnya disebut namanya, sama seperti baris lain di panel ini. Dipotong
@@ -6282,10 +6289,18 @@ const PERIODE_JRN     = { id: 'jrnPeriodePilih', dari: 'jrnPeriode', bulanan: tr
  * Terapkan pilihan periode: isi kedua tanggal (atau buka kolom kustom), lalu
  * muat. Satu-satunya jalan masuk dari dropdown maupun dari pembukaan layar.
  */
+/* Periode Laporan yang DIMUAT — kalender yang ditutup tanpa rentang mengembalikan dropdown ke sini (ADR-0637). */
+let periodeLaporanDimuat = PERIODE_LAPORAN.nilai;
 function terapkanPeriodeLaporan(jenis) {
+  /* Kustom… membuka kalender; rentangnya yang memuat (Periode.saatKustom di penyiapan Laporan). */
+  if (jenis === 'kustom') {
+    const kembali = periodeLaporanDimuat;
+    Periode.terapkan(PERIODE_LAPORAN, 'kustom');
+    Periode.bukaKalender(PERIODE_LAPORAN, () => { if (kembali !== 'kustom') Periode.terapkan(PERIODE_LAPORAN, kembali); });
+    return;
+  }
+  periodeLaporanDimuat = jenis;
   Periode.terapkan(PERIODE_LAPORAN, jenis);
-  /* Kustom hanya membuka kolomnya; tanggalnya yang memuat (standar Periode). */
-  if (jenis === 'kustom') return;
   return tampilkanLaporan();
 }
 
@@ -6596,7 +6611,9 @@ function kartuKunjungan(judul, hari, nilai, ket) {
     if (b === 2 && Number(t.slice(8)) <= 7 && k > 2) bulan += `<span class="kk-b" style="grid-column:${k} / span 4">${BULAN_KK[Number(t.slice(5, 7)) - 1]}</span>`;
   });
   /* Baris 1 ikut ditutup: nama bulan yang digulir ke kiri tidak mengintip di bawah label hari. */
-  const label = ['', 'Sen', '', 'Rab', '', 'Jum', '', ''].map((x, i) => `<span class="kk-h" style="grid-row:${i + 1}">${x}</span>`).join('');
+  /* Tujuh label hari dari HARI_KK, Senin di atas (ADR-0636); Minggu merah — hanya labelnya. */
+  const label = ['', ...[1, 2, 3, 4, 5, 6, 0].map((i) => HARI_KK[i])].map((x, i) =>
+    `<span class="kk-h${x === HARI_KK[0] ? ' kk-minggu' : ''}" style="grid-row:${i + 1}">${x}</span>`).join('');
   const kolom = Math.ceil((hari.length + geser) / 7);
   return `<div class="kartu kartu-kunjungan" data-kunjungan="${esc(judul)}">
     <div class="kk-kepala"><h3>${esc(judul)}</h3><span class="petunjuk">${ribuan(jumlah)} nota · rata-rata ${ribuan(rata)}/hari</span></div>
@@ -6608,7 +6625,7 @@ function kartuKunjungan(judul, hari, nilai, ket) {
 
 function gambarLapKunjungan(w, d) {
   const hari = hariKunjungan(d.awal, d.sampai);
-  /* Hari sebelum nota pertama cabang itu = belum mencatat (kotak putus-putus), bukan nol. */
+  /* Hari sebelum nota pertama cabang itu = belum mencatat (kotak paling pudar, ADR-0636), bukan nol. */
   const seri = (d.cabang || []).map((c) => {
     const nota = c.nota || {}, ada = Object.keys(nota).filter((t) => nota[t] > 0).sort()[0] || '9999';
     return { judul: c.nama || c.kode, nilai: hari.map((t) => t < ada ? null : Number(nota[t] || 0)) };
@@ -8424,8 +8441,7 @@ function bukaRiwayatSaring(o) {
   let ganti = pindah;
   const dari = o.dari || o.tanggal, sampai = o.sampai || o.tanggal;
   if (dari && sampai && !($('#lapDari').value === dari && $('#lapSampai').value === sampai)) {
-    Periode.terapkan(PERIODE_LAPORAN, 'kustom');
-    $('#lapDari').value = dari; $('#lapSampai').value = sampai; ganti = true;
+    Periode.isi(PERIODE_LAPORAN, dari, sampai); periodeLaporanDimuat = 'kustom'; ganti = true;
   }
   const sel = $('#lapCabang');
   if (o.cabang && sel && sel.value !== o.cabang && [...sel.options].some(x => x.value === o.cabang)) { sel.value = o.cabang; ganti = true; }
@@ -10388,13 +10404,8 @@ function pasangEvent() {
   /* Komponen digambar di sini, sebelum pendengarnya dipasang. */
   $('#wadahPeriodeLaporan').innerHTML = Periode.html(PERIODE_LAPORAN);
   $('#lapPeriode').addEventListener('change', e => terapkanPeriodeLaporan(e.target.value));
-  /* Tanggal awal tidak memuat — penolong yang sama dengan Periode.pasang (bagian 444).
-     Tanggal AKHIR selalu diteruskan: tampilkanLaporan sendiri yang menulis
-     petunjuk rentang terbalik/kosong di tempat hasilnya (uji-laporan). */
-  ['lapDari', 'lapSampai'].forEach(id => $('#' + id).addEventListener('change', () => {
-    if ($('#lapPeriode').value !== 'kustom') return;
-    if (Periode.kolomBerubah(PERIODE_LAPORAN, id) || id === 'lapSampai') tampilkanLaporan();
-  }));
+  /* Rentang kustom memuat begitu tanggal AKHIR diketuk di kalender — kedua nilai terisi bersamaan (ADR-0637). */
+  Periode.saatKustom(PERIODE_LAPORAN, () => { periodeLaporanDimuat = 'kustom'; tampilkanLaporan(); });
   /* Cetak: dialog pilih bagian, lalu dokumen A4 di jendela sendiri — bukan
      pencetakan peramban atas halaman aplikasi. Lihat "CETAK LAPORAN: DOKUMEN A4". */
   $('#btnCetakLaporan').addEventListener('click', bukaDialogCetakLaporan);
@@ -10681,7 +10692,7 @@ function pasangEvent() {
        ia menunggu, dan menunggu tanpa diberitahu sama saja dengan hilang.
        Menang atas "N menunggu" yang kuning: yang ini tidak sembuh dengan
        menunggu jaringan, ia butuh orang yang login ke cabang itu. */
-    const asingCabang = Object.keys(s.tertahan_cabang || {});
+    const asingCabang = Object.keys(s.tertahan_cabang || {}).sort();   // urut kode cabang (ADR-0634)
     let judulAsing = '';
     if (asingCabang.length) {
       const n = asingCabang.reduce((a, k) => a + s.tertahan_cabang[k], 0);
