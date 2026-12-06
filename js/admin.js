@@ -4058,8 +4058,8 @@ const Admin = (() => {
     return `<div class="penentu-sku" id="penentuSku">
         <div class="baris3 penentu-pilih" id="skPilih" aria-busy="true">
           <div class="grup"><label>Tipe</label><select id="skTipe" disabled></select></div>
-          <div class="grup"><label>Kategori</label><select id="skKategori" disabled></select></div>
-          <div class="grup"><label>Merek</label><select id="skMerek" disabled></select></div>
+          <div class="grup"><label id="lblSkKategori">Kategori</label><select id="skKategori" disabled></select></div>
+          <div class="grup"><label id="lblSkMerek">Merek</label><select id="skMerek" disabled></select></div>
         </div>
         <div id="skTambah"></div>
         <p class="cek-sku sembunyi" id="skCatatan"></p>
@@ -4073,9 +4073,16 @@ const Admin = (() => {
 
   /** Bentuk ringkas yang dipakai layar: siapa memakai SKU apa, dan arti tiap prefix. */
   function susunPetaSku(d) {
-    const p = { sku: new Map(), tipe: Object.assign({}, d.nama_tipe || {}), kat: {}, mer: {},
-                maks: {}, pkAda: {}, pmAda: new Set(), awalan: {} };
-    const hitK = {}, hitM = {}, hitAwal = {};
+    const p = { sku: new Map(), tipe: Object.assign({}, d.nama_tipe || {}), kat: {}, katSemua: {}, merSemua: [],
+                maks: {}, pkAda: {}, pmAda: new Set(), awalan: {}, awalanTelko: {}, merTipe: {} };
+    const hitK = {}, hitM = {}, hitAwal = {}, hitTelko = {};
+    /* SKU yang pernah DIHAPUS (ADR-0630) ikut menaikkan nomor tertinggi: nota offline
+       yang terlambat tiba untuk SKU itu tidak boleh mendarat di produk baru bernomor
+       sama. Mengetik nomor itu sendiri tetap boleh. */
+    (d.terhapus || []).forEach((s) => {
+      const m = POLA_SKU_TOKO.exec(String(s));
+      if (m) p.maks[m[1] + m[2]] = Math.max(p.maks[m[1] + m[2]] || 0, Number(m[4]));
+    });
     (d.baris || []).forEach(([sku, nama, kategori, merek, aktif]) => {
       p.sku.set(String(sku), { nama: String(nama || ''), aktif: !!aktif });
       /* AWALAN NAMA per kategori (bagian 266): teks sebelum " <merek> " di
@@ -4096,12 +4103,37 @@ const Admin = (() => {
       p.pmAda.add(pm);
       p.maks[t + pk] = Math.max(p.maks[t + pk] || 0, Number(no));
       if (kategori) { const o = hitK[t + pk] = hitK[t + pk] || {}; o[kategori] = (o[kategori] || 0) + 1; }
-      if (merek) { const o = hitM[pm] = hitM[pm] || {}; o[merek] = (o[merek] || 0) + 1; }
+      if (merek) {
+        const o = hitM[pm] = hitM[pm] || {}; o[merek] = (o[merek] || 0) + 1;
+        /* Tipe yang memakai merek ini (ADR-0630): dropdown Merek produk provider hanya
+           memuat masa aktif, dropdown aksesoris tidak memuat masa aktif. */
+        ((p.merTipe[pm + '|' + normNamaSku(merek)] = p.merTipe[pm + '|' + normNamaSku(merek)] || {}))[t] = true;
+      }
+      /* AWALAN NAMA produk provider (ADR-0630): dua kata pertama sebelum "(masa aktif)",
+         mis. "VCR XL FlexMax 40GB (28H)" → "VCR XL". Kategori aksesoris tidak memakainya. */
+      if (kategori && nm) {
+        const aw = nm.replace(/\s*\([^)]*\)\s*$/, '').split(/\s+/).slice(0, 2).join(' ');
+        if (aw) { const o = hitTelko[kategori] = hitTelko[kategori] || {}; o[aw] = (o[aw] || 0) + 1; }
+      }
     });
     const terbanyak = (o) => Object.keys(o).sort((a, b) => o[b] - o[a] || urutNama(a, b))[0];
     Object.keys(hitK).forEach((k) => { (p.kat[k.slice(0, 2)] = p.kat[k.slice(0, 2)] || {})[k.slice(2)] = terbanyak(hitK[k]); });
-    Object.keys(hitM).forEach((pm) => { p.mer[pm] = terbanyak(hitM[pm]); });
+    /* SEMUA nama per prefix (ADR-0627). Satu prefix bisa dipakai bersama:
+       merek 01 = Samsung, Multi, (10H), (28H) … 13 nama. Dulu hanya nama
+       terbanyak yang masuk daftar, jadi "(10H)" tidak bisa dipilih dan
+       "+ Merek baru" memberinya prefix baru yang ditolak server. Nama yang
+       hanya beda huruf/spasi digabung (aturan server _normNamaSku), dengan
+       ejaan terbanyak. Peta kat (terbanyak) tinggal untuk status SKU. */
+    const semuaNama = (o) => {
+      const g = {};
+      Object.keys(o).forEach((n) => { const k = normNamaSku(n); (g[k] = g[k] || {})[n] = o[n]; });
+      return Object.keys(g).map((k) => terbanyak(g[k]));
+    };
+    Object.keys(hitK).forEach((k) => semuaNama(hitK[k]).forEach((n) =>
+      (p.katSemua[k.slice(0, 2)] = p.katSemua[k.slice(0, 2)] || []).push([k.slice(2), n])));
+    Object.keys(hitM).forEach((pm) => semuaNama(hitM[pm]).forEach((n) => p.merSemua.push([pm, n])));
     Object.keys(hitAwal).forEach((k) => { p.awalan[k] = terbanyak(hitAwal[k]); });
+    Object.keys(hitTelko).forEach((k) => { p.awalanTelko[k] = terbanyak(hitTelko[k]); });
     return p;
   }
 
@@ -4111,9 +4143,11 @@ const Admin = (() => {
    * Kosong bila kategori atau merek belum dipilih — nama setengah jadi lebih
    * menyesatkan daripada kolom kosong.
    */
-  function usulNamaProduk(peta, namaKat, namaMer, tipeHp) {
+  function usulNamaProduk(peta, namaKat, namaMer, tipeHp, telko) {
     const kat = String(namaKat || '').trim(), mer = String(namaMer || '').trim();
     if (!kat || !mer) return '';
+    /* Produk provider (ADR-0630): "[awalan] [paket] [masa aktif]" — "VCR XL 10GB (10H)". */
+    if (telko) return [(peta && peta.awalanTelko[kat]) || kat, String(tipeHp || '').trim(), mer].filter(Boolean).join(' ');
     const awal = (peta && peta.awalan[kat]) || kat;
     if (/^multi$/i.test(mer)) return awal + ' Multi_Fit';
     return [awal, mer, String(tipeHp || '').trim()].filter(Boolean).join(' ');
@@ -4125,7 +4159,9 @@ const Admin = (() => {
   function isiNamaUsulan() {
     const nama = $('#pNama');
     if (!nama || !$('#penentuSku')) return;
-    const usul = usulNamaProduk(petaSkuSimpan, $('#pKategori').value, $('#pMerek').value, $('#pTipe').value);
+    const telko = produkTelko();
+    const usul = usulNamaProduk(petaSkuSimpan, $('#pKategori').value, $('#pMerek').value,
+      telko ? ($('#pPaket') || {}).value : $('#pTipe').value, telko);
     if (!nama.value || nama.value === nama.dataset.usulan) nama.value = usul;
     nama.dataset.usulan = usul;
   }
@@ -4178,13 +4214,14 @@ const Admin = (() => {
       cekSkuPenentu();
     });
     [tipe, kat, mer].forEach((el) => el.addEventListener('change', () => {
-      if (el === tipe) { isiKategoriSku(); ikutPasangTipe(); }
+      if (el === tipe) { terapkanJenisProduk(); isiKategoriSku(); isiMerekSku(); ikutPasangTipe(); }
       hitungUsulanSku();
     }));
     /* Centang "dipasang" yang disentuh petugas tidak diikutkan lagi (bagian 267). */
     $('#pButuhPasang')?.addEventListener('change', (e) => { e.target.dataset.disentuh = '1'; });
     $('#skTambah').addEventListener('input', () => hitungUsulanSku());
     $('#pTipe').addEventListener('input', isiNamaUsulan);
+    $('#pPaket')?.addEventListener('input', isiNamaUsulan);
     try {
       await muatPetaSku(false);
     } catch (e) {
@@ -4205,12 +4242,10 @@ const Admin = (() => {
     tipe.innerHTML = kodeTipe.map((k) => `<option value="${esc(k)}">${esc(k)}${peta.tipe[k] ? ' · ' + esc(peta.tipe[k]) : ''}</option>`).join('') +
       '<option value="+">+ Tipe baru…</option>';
     if (kodeTipe.includes('CS')) tipe.value = 'CS';
-    const merek = Object.keys(peta.mer).map((pm) => [pm, peta.mer[pm]]).sort((a, b) => urutNama(a[1], b[1]));
-    mer.innerHTML = '<option value="">— pilih merek —</option>' +
-      merek.map(([pm, n]) => `<option value="${pm}">${esc(n)} · ${pm}</option>`).join('') +
-      '<option value="+">+ Merek baru…</option>';
     [tipe, kat, mer].forEach((el) => { el.disabled = false; });
+    terapkanJenisProduk();
     isiKategoriSku();
+    isiMerekSku();
     ikutPasangTipe();
     hitungUsulanSku();
     function tandaCekSku(kelas, html) {
@@ -4230,20 +4265,67 @@ const Admin = (() => {
     c.checked = $('#skTipe').value === 'TG';
   }
 
+  /**
+   * PRODUK PROVIDER TELKO (ADR-0630, pemilik: "tidak hanya menginput aksesoris saja
+   * namun dengan produk provider telko"). Tipe SP (Kartu Perdana) dan VD (Voucher)
+   * — pilihan pemilik. Di katalog keduanya memakai Kategori untuk PROVIDER
+   * ("Voucher XL") dan Merek untuk MASA AKTIF ("(30H)"); kolom databasenya tetap,
+   * yang berganti label, daftar pilihan, dan isian yang tidak berarti untuk voucher.
+   */
+  const TIPE_TELKO = ['SP', 'VD'];
+  function produkTelko() {
+    const t = $('#skTipe');
+    if (t && $('#penentuSku')) return TIPE_TELKO.includes(t.value);
+    return TIPE_TELKO.includes(String(($('#pSku') || {}).value || '').slice(0, 2));
+  }
+  function terapkanJenisProduk() {
+    const telko = produkTelko();
+    const teks = (sel, a, b) => { const el = $(sel); if (el) el.textContent = telko ? b : a; };
+    teks('#lblSkKategori', 'Kategori', 'Provider');
+    teks('#lblSkMerek', 'Merek', 'Masa aktif');
+    teks('#lblPKategori', 'Kategori', 'Provider');
+    teks('#lblPMerek', 'Merek', 'Masa aktif');
+    const grup = (sel) => { const el = $(sel); return el && el.closest('.grup'); };
+    const gTipe = grup('#pTipe'), gPaket = grup('#pPaket');
+    if (gTipe) gTipe.classList.toggle('sembunyi', telko);
+    if (gPaket) gPaket.classList.toggle('sembunyi', !telko);
+    $$('[data-tabm="cocok"]').forEach((b) => b.classList.toggle('sembunyi', telko));
+    $$('.blok-pasang').forEach((b) => b.classList.toggle('sembunyi', telko));
+  }
+
+  /** Dropdown Merek/Masa aktif: hanya merek yang dipakai tipe sejenis (provider ↔ aksesoris). */
+  function isiMerekSku() {
+    const peta = petaSkuSimpan, mer = $('#skMerek');
+    if (!peta || !mer) return;
+    const telko = produkTelko(), lama = mer.value;
+    const cocok = ([pm, n]) => {
+      const t = Object.keys(peta.merTipe[pm + '|' + normNamaSku(n)] || {});
+      return t.some((x) => TIPE_TELKO.includes(x) === telko);
+    };
+    /* Nilai pilihan = "prefix|nama": satu prefix bisa punya beberapa nama (ADR-0627). */
+    const merek = peta.merSemua.filter(cocok).sort((a, b) => urutNama(a[1], b[1]) || urutNama(a[0], b[0]));
+    mer.innerHTML = `<option value="">— pilih ${telko ? 'masa aktif' : 'merek'} —</option>` +
+      merek.map(([pm, n]) => `<option value="${pm}|${esc(n)}">${esc(n)} · ${pm}</option>`).join('') +
+      `<option value="+">+ ${telko ? 'Masa aktif' : 'Merek'} baru…</option>`;
+    if ([...mer.options].some((o) => o.value === lama)) mer.value = lama;
+  }
+
   function isiKategoriSku() {
     const peta = petaSkuSimpan, t = $('#skTipe').value, kat = $('#skKategori');
-    const daftar = t === '+' ? [] : Object.keys(peta.kat[t] || {}).map((pk) => [pk, peta.kat[t][pk]])
-      .sort((a, b) => urutNama(a[1], b[1]));
-    kat.innerHTML = (daftar.length ? '<option value="">— pilih kategori —</option>' : '') +
-      daftar.map(([pk, n]) => `<option value="${pk}">${esc(n)} · ${pk}</option>`).join('') +
-      '<option value="+">+ Kategori baru…</option>';
+    const daftar = t === '+' ? [] : (peta.katSemua[t] || []).slice()
+      .sort((a, b) => urutNama(a[1], b[1]) || urutNama(a[0], b[0]));
+    const label = produkTelko() ? 'provider' : 'kategori';
+    kat.innerHTML = (daftar.length ? `<option value="">— pilih ${label} —</option>` : '') +
+      daftar.map(([pk, n]) => `<option value="${pk}|${esc(n)}">${esc(n)} · ${pk}</option>`).join('') +
+      `<option value="+">+ ${label[0].toUpperCase() + label.slice(1)} baru…</option>`;
     kat.value = daftar.length ? '' : '+';
   }
 
   /** Isian nama/kode untuk yang "+ baru". Digambar ulang HANYA bila susunannya berubah. */
   function gambarTambahSku(perlu, prefixKat, prefixMer) {
     const wadah = $('#skTambah');
-    const kunci = perlu.join(',');
+    const telko = produkTelko();
+    const kunci = perlu.join(',') + (telko ? '|telko' : '');
     if (wadah.dataset.susun !== kunci) {
       const simpan = {};
       $$('#skTambah input').forEach((i) => { simpan[i.id] = i.value; });
@@ -4251,10 +4333,10 @@ const Admin = (() => {
         tipe: `<div class="baris2 tambah-prefix"><div class="grup"><label>Kode tipe (2 huruf)</label>
           <input type="text" id="skKodeTipe" maxlength="2" autocomplete="off"></div>
           <div class="grup"><label>Nama tipe</label><input type="text" id="skNamaTipe" autocomplete="off"></div></div>`,
-        kat: `<div class="baris2 tambah-prefix"><div class="grup"><label>Nama kategori baru</label>
+        kat: `<div class="baris2 tambah-prefix"><div class="grup"><label>Nama ${telko ? 'provider' : 'kategori'} baru</label>
           <input type="text" id="skNamaKat" autocomplete="off"></div>
           <div class="grup"><label>Prefix</label><input type="text" id="skPrefixKat" disabled></div></div>`,
-        mer: `<div class="baris2 tambah-prefix"><div class="grup"><label>Nama merek baru</label>
+        mer: `<div class="baris2 tambah-prefix"><div class="grup"><label>${telko ? 'Masa aktif baru, mis. (30H)' : 'Nama merek baru'}</label>
           <input type="text" id="skNamaMer" autocomplete="off"></div>
           <div class="grup"><label>Prefix</label><input type="text" id="skPrefixMer" disabled></div></div>`
       };
@@ -4294,15 +4376,20 @@ const Admin = (() => {
       else if (peta.tipe[t] !== undefined) galat.push('Tipe ' + t + ' sudah ada — pilih dari daftar Tipe.');
       else catatan.push('Tipe baru <strong>' + esc(t) + '</strong> — kategori pertamanya memakai prefix <strong>01</strong>.');
     }
-    const pk = vKat === '+' ? pkBaru : vKat;
-    const pm = vMer === '+' ? pmBaru : vMer;
-    let namaKat = vKat === '+' ? String($('#skNamaKat')?.value || '').trim() : ((peta.kat[t] || {})[vKat] || '');
-    let namaMer = vMer === '+' ? String($('#skNamaMer')?.value || '').trim() : (peta.mer[vMer] || '');
+    /* "prefix|nama" — prefix di depan garis tegak pertama, sisanya nama. */
+    const pisah = (v) => { const i = v.indexOf('|'); return i < 0 ? [v, ''] : [v.slice(0, i), v.slice(i + 1)]; };
+    const [vPk, vNamaKat] = pisah(vKat), [vPm, vNamaMer] = pisah(vMer);
+    const pk = vKat === '+' ? pkBaru : vPk;
+    const pm = vMer === '+' ? pmBaru : vPm;
+    let namaKat = vKat === '+' ? String($('#skNamaKat')?.value || '').trim() : vNamaKat;
+    let namaMer = vMer === '+' ? String($('#skNamaMer')?.value || '').trim() : vNamaMer;
+    /* Nama baru dibandingkan dengan SELURUH nama, bukan nama terbanyak per prefix. */
+    const sudahAda = (ada, nama) => ada.filter(([, n]) => normNamaSku(n) === normNamaSku(nama));
 
     if (vKat === '+' && vTipe !== '+') {
-      const ada = Object.keys(peta.kat[t] || {}).map((k) => [k, peta.kat[t][k]]);
-      const sama = ada.find(([, n]) => normNamaSku(n) === normNamaSku(namaKat));
-      if (sama) galat.push('Kategori "' + esc(sama[1]) + '" sudah ada (prefix ' + sama[0] + ') — pilih dari daftar Kategori.');
+      const ada = peta.katSemua[t] || [];
+      const sama = sudahAda(ada, namaKat);
+      if (sama.length) galat.push('Kategori "' + esc(sama[0][1]) + '" sudah ada (prefix ' + sama.map((x) => x[0]).join('/') + ') — pilih dari daftar Kategori.');
       else {
         catatan.push('Prefix kategori ' + esc(t) + ' bebas berikutnya: <strong>' + pk + '</strong>.');
         const mirip = namaMiripSku(namaKat, ada);
@@ -4310,9 +4397,9 @@ const Admin = (() => {
       }
     }
     if (vMer === '+') {
-      const ada = Object.keys(peta.mer).map((k) => [k, peta.mer[k]]);
-      const sama = ada.find(([, n]) => normNamaSku(n) === normNamaSku(namaMer));
-      if (sama) galat.push('Merek "' + esc(sama[1]) + '" sudah ada (prefix ' + sama[0] + ') — pilih dari daftar Merek.');
+      const ada = peta.merSemua;
+      const sama = sudahAda(ada, namaMer);
+      if (sama.length) galat.push('Merek "' + esc(sama[0][1]) + '" sudah ada (prefix ' + sama.map((x) => x[0]).join('/') + ') — pilih dari daftar Merek.');
       else {
         catatan.push('Prefix merek bebas berikutnya: <strong>' + pm + '</strong> — berlaku untuk semua tipe.');
         const mirip = namaMiripSku(namaMer, ada);
@@ -4401,7 +4488,7 @@ const Admin = (() => {
     const baru = !p;
     const modal = APP_STATE.flag.lihat_harga_modal;
 
-    bukaModal(baru ? 'Produk baru' : 'Ubah produk — ' + p.sku, `
+    bukaPanel(baru ? 'Produk baru' : 'Ubah produk — ' + p.sku, `
       <div class="tab-jendela di-modal"><div class="tab-modal">
         <button class="aktif" data-tabm="umum">Umum</button>
         <button data-tabm="cocok">Kecocokan &amp; pencarian</button>
@@ -4419,10 +4506,11 @@ const Admin = (() => {
         </div>`}
         <div class="grup"><label>Nama produk *</label><input type="text" id="pNama" value="${esc(p?.nama || '')}"></div>
         <div class="baris3${baru ? ' baris-tipe-saja' : ''}" id="barisKatMerek">
-          <div class="grup${baru ? ' sembunyi' : ''}"><label>Kategori</label><input type="text" id="pKategori" value="${esc(p?.kategori || '')}"></div>
-          <div class="grup${baru ? ' sembunyi' : ''}"><label>Merek</label><input type="text" id="pMerek" value="${esc(p?.merek || '')}"></div>
+          <div class="grup${baru ? ' sembunyi' : ''}"><label id="lblPKategori">Kategori</label><input type="text" id="pKategori" value="${esc(p?.kategori || '')}"></div>
+          <div class="grup${baru ? ' sembunyi' : ''}"><label id="lblPMerek">Merek</label><input type="text" id="pMerek" value="${esc(p?.merek || '')}"></div>
           <div class="grup"><label>Tipe HP cocok</label><input type="text" id="pTipe" value="${esc(p?.tipe_hp || '')}"
             placeholder="mis. iPhone 13/14"></div>
+          ${baru ? '<div class="grup sembunyi"><label>Paket / kuota</label><input type="text" id="pPaket" placeholder="mis. 10GB, Unli 2GB/Day"></div>' : ''}
         </div>
         <div class="baris3">
           <div class="grup"><label>Satuan dasar</label><input type="text" id="pSatuanDasar" value="${esc(p?.satuan_dasar || 'pcs')}"></div>
@@ -4494,7 +4582,7 @@ const Admin = (() => {
           <input type="number" id="pPoinSatuan" min="0" step="0.5" value="${p?.poin_satuan || 0}">
         </div>
 
-        <label class="cek" style="margin-top:14px"><input type="checkbox" id="pButuhPasang"
+        <div class="blok-pasang"><label class="cek" style="margin-top:14px"><input type="checkbox" id="pButuhPasang"
           ${p?.butuh_pasang ? 'checked' : ''}> Barang ini <strong>dipasang</strong>, bukan sekadar diserahkan</label>
         <p class="petunjuk">Dicentang untuk tempered glass dan sejenisnya. Akibatnya satu:
           begitu barang ini masuk keranjang, layar bayar menanyakan <strong>siapa yang
@@ -4502,7 +4590,7 @@ const Admin = (() => {
           Tetap tidak wajib diisi: kalau penjualnya memasang sendiri, biarkan kosong dan
           seluruh poin baris itu jadi miliknya.<br>
           Untuk menandai banyak sekaligus, pakai tombol <strong>Tandai butuh pemasangan</strong>
-          di layar Produk — mencentang 155 tempered glass satu per satu tidak akan pernah selesai.</p>
+          di layar Produk — mencentang 155 tempered glass satu per satu tidak akan pernah selesai.</p></div>
 
         <p class="petunjuk"><strong>Poin per satuan dasar.</strong> Nilai yang diisi di
           sini dikalikan qty dasar pada nota — 12 pcs dengan 3 poin menghasilkan 36 poin
@@ -4521,14 +4609,40 @@ const Admin = (() => {
       <input type="hidden" id="pDiubah" value="${esc(p?.diubah || '')}">
       <div id="pesanProduk"></div>`,
       `<button class="tombol" data-tutup="1">${ikonAlat('batal')}<span>Batal</span></button>
-       ${!baru && bolehIzin('produk', 'hapus') ? ('<button class="tombol bahaya" id="btnNonaktifProduk">' + ikonAlat('nonaktif') + '<span>Nonaktifkan</span></button>') : ''}
+       ${!baru && bolehIzin('produk', 'hapus') ? ('<button class="tombol bahaya" id="btnNonaktifProduk">' + ikonAlat('nonaktif') + '<span>Nonaktifkan</span></button>' +
+         '<button class="tombol bahaya" id="btnHapusProduk" aria-disabled="true" title="Memeriksa apakah produk ini bisa dihapus…" data-alasan="Masih memeriksa apakah produk ini bisa dihapus.">' +
+         ikonAlat('hapus') + '<span>Hapus</span></button>') : ''}
        <button class="tombol utama" id="btnSimpanProduk">${ikonAlat('simpan')}<span>Simpan</span></button>`);
 
     (p?.satuan || []).forEach(s => tambahBarisSatuan(s));
     (p?.tier || []).forEach(t => tambahBarisTier(t));
     (p?.varian || []).forEach(v => tambahBarisVarian(v));
     (p?.kompatibel || []).forEach(k => tambahBarisKompatibel(k));
+    terapkanJenisProduk();
     if (baru) pasangPenentuSku();
+    else if ($('#btnHapusProduk')) periksaHapusProduk(p.sku);
+  }
+
+  /**
+   * Tombol Hapus (ADR-0630): aktif hanya bila produk BELUM punya jejak (stok,
+   * penjualan, pembelian, retur, transfer, opname terbuka). Yang dibekukan tetap
+   * bisa diketuk dan menjelaskan alasannya — tablet toko Android tidak punya
+   * hover, jadi tooltip saja tidak pernah terbaca di sana.
+   */
+  async function periksaHapusProduk(sku) {
+    const b = () => { const x = $('#btnHapusProduk'); return x && $('#pSku') && $('#pSku').value === sku ? x : null; };
+    let alasan;
+    try {
+      const d = await API.cekHapusProduk({ sku });
+      alasan = d.boleh ? '' : (d.alasan || []).join(' ') + ' Pakai Nonaktifkan.';
+    } catch (e) {
+      alasan = 'Belum bisa memastikan produk ini bebas jejak (' + e.message + '). Coba buka ulang formulirnya.';
+    }
+    const t = b();
+    if (!t) return;
+    if (!alasan) { t.removeAttribute('aria-disabled'); t.title = 'Hapus produk — belum pernah ada stok, penjualan, atau transaksi.'; t.dataset.alasan = ''; return; }
+    t.title = 'Dibekukan: ' + alasan;
+    t.dataset.alasan = alasan;
   }
 
   function tambahBarisKompatibel(k = {}) {
@@ -5924,7 +6038,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     let produk = null;
     try { produk = await DB.get('produk', String(sku)); } catch (e) { /* master tak terbaca: judul memakai SKU, isi kartu tetap dimuat */ }
     const nama = produk ? teksProduk(produk) : '';
-    bukaModal('Kartu stok — ' + (nama || sku),
+    bukaPanel('Kartu stok — ' + (nama || sku),
       `<p class="petunjuk" data-sku-kartu style="margin:0 0 10px">SKU ${esc(sku)}</p>` +
       (pilihan.length > 1 ? `<div class="saring-baris"><div class="kendali-tetap"><label for="ksCabang">Cabang</label><select id="ksCabang" class="kendali-tetap" data-sku="${esc(sku)}">${pilihan.map((c) =>
           `<option value="${esc(c)}" ${c === cab ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div></div>`
@@ -8354,7 +8468,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       return v === '*' || (Array.isArray(v) && v.includes(a));
     };
 
-    bukaModal(p ? 'Hak akses — ' + p.nama : 'Peran baru', `
+    bukaPanel(p ? 'Hak akses — ' + p.nama : 'Peran baru', `
       <div class="baris2">
         <div class="grup"><label>Kode peran *</label>
           <input type="text" id="rKode" value="${esc(p?.kode_peran || '')}" ${p ? 'disabled' : ''} placeholder="mis. SUPERVISOR"></div>
@@ -12056,7 +12170,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
   async function dialogTerimaTransfer(uuid) {
     const t = ($('#isiTransfer')._rows || []).find(x => x.uuid === uuid);
     if (!t) return;
-    bukaModal(`Terima barang — ${t.no_dokumen}`, `
+    bukaPanel(`Terima barang — ${t.no_dokumen}`, `
       <p class="petunjuk">Dari <strong>${esc(t.cabang_asal)}</strong>, dikirim ${esc(waktuTampil(t.tanggal_kirim))}.
         Isi jumlah yang <em>benar-benar sampai</em>. Kekurangan akan dibukukan sebagai Barang Rusak/Hilang di cabang pengirim dan
         dokumen ditandai SELISIH untuk ditelusuri.</p>
@@ -12741,7 +12855,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
        Menyembunyikannya membuat dokumen di layar tidak lagi sama dengan dokumen
        yang diminta cabang, dan orang yang membandingkannya dengan kertas akan
        mengira ada baris yang hilang. */
-    bukaModal(`Siapkan barang &mdash; ${esc(t.no_dokumen)}`, `
+    bukaPanel(`Siapkan barang &mdash; ${esc(t.no_dokumen)}`, `
       <p class="petunjuk">Untuk <strong>${esc(t.cabang_tujuan)}</strong>, diminta ${esc(tglTampil(t.tanggal))}
         oleh ${esc(t.nama_peminta)}. Isi jumlah yang <em>benar-benar disiapkan</em> &mdash; boleh kurang dari yang
         diminta, sisanya bisa menyusul. Menekan tombol di bawah <strong>langsung membuat dokumen transfer</strong>
@@ -13002,7 +13116,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
                                       qty_fisik: '', qty_sistem: b.qty_sistem, sudah: false }))
     ];
 
-    bukaModal(`Menghitung — ${d.no_dokumen}`, `
+    bukaPanel(`Menghitung — ${d.no_dokumen}`, `
       <div class="bar-alat">
         <span class="lencana">${esc(kodeRapi(d.cakupan))}</span>
         ${d.buta ? '<span class="lencana kuning">mode buta</span>' : ''}
@@ -13432,7 +13546,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     lepasUuidDokumen('retur');       // dokumen BARU — lihat uuidDokumen()
     notaTerpilih = null;
     /* Cabangnya DISEBUT: layar boleh menampilkan "Semua cabang", retur dicatat per cabang (bagian 545). */
-    bukaModal('Retur baru', `
+    bukaPanel('Retur baru', `
       <p class="petunjuk"><span class="lencana">Cabang ${esc(cabangDari('retur'))}</span></p>
       <div class="grup">
         <label>Cari nota asal (nomor nota atau nama pelanggan)</label>
@@ -17631,6 +17745,21 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       if (t.id === 'btnTambahVarian') return tambahBarisVarian();
       if (t.id === 'btnTambahKompatibel') return tambahBarisKompatibel();
       if (t.id === 'btnSimpanProduk') return simpanProduk();
+      if (t.id === 'btnHapusProduk') {
+        if (t.getAttribute('aria-disabled') === 'true') return toast('Hapus dibekukan — ' + (t.dataset.alasan || ''), 'info');
+        const sku = nilai('pSku');
+        if (!(await tanya('Hapus produk ' + sku + '?',
+              '<p class="petunjuk">Produk ini belum pernah punya stok, penjualan, atau transaksi. Datanya disimpan di jejak audit, ' +
+              'lalu SKU-nya bebas dipakai lagi. Tidak bisa dibatalkan dari layar.</p>',
+              { ya: 'Hapus', jenis: 'bahaya' }))) return;
+        try {
+          await API.hapusProduk({ sku });
+          petaSkuSimpan = null;                            // SKU-nya bebas lagi
+          await Sync.tarikMaster(true);
+          await sukses('Produk ' + sku + ' dihapus.', 'produk');
+        } catch (x) { toast(x.message, 'galat'); }
+        return;
+      }
       if (t.id === 'btnNonaktifProduk') {
         if (!(await tanya('Nonaktifkan produk ini?',
               '<p class="petunjuk">Data historisnya tetap utuh — produk hanya hilang dari layar kasir.</p>',

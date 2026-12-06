@@ -29,6 +29,8 @@
   --panel:     #ffffff;   /* kartu, panel, modal */
   --panel-2:   #f5f6f6;   /* isian lembut, hover, kaki tabel */
   --panel-3:   #e6e8ea;   /* kepala tabel (bagian 527), isi tombol */
+  --tab-jalur: #c6c8c9;   /* jalur jendela tab = --panel-3 digelapkan 14 % (ADR-0631) */
+  --tab-lencana: #6b4000; /* angka lencana di tab tidak aktif: --peringatan digelapkan, 5,3 : 1 di atas jalur */
   --sisi-bg:   #eeeff0;
 
   /* --- garis --- */
@@ -214,6 +216,8 @@ html[data-tema="gelap"] {
   --panel:     #15171a;
   --panel-2:   #0f1113;
   --panel-3:   #23262b;
+  --tab-jalur: #060607;   /* --bg digelapkan 45 % (ADR-0631) */
+  --tab-lencana: #ff9f1a; /* = --peringatan; jalur gelap sudah cukup kontras */
   --sisi-bg:   #15171a;
 
   --garis:       rgba(255,255,255,.12);
@@ -312,6 +316,8 @@ html[data-tema="gelap"] { color-scheme: dark; }
   --panel: #fffdf8;
   --panel-2: #f6f2e7;
   --panel-3: #ece6d6;
+  --tab-jalur: #cbc6b8;
+  --tab-lencana: #6b4000;
   --sisi-bg: #ffffff;
   --garis: rgba(31,30,29,.30);
   --garis-halus: rgba(31,30,29,.15);
@@ -594,26 +600,26 @@ button { cursor: pointer; border: none; border-radius: var(--radius); }
    mana yang harus segera dikerjakan"). Setiap angka di sini adalah tugas yang
    menunggu — warna peringatan memang artinya, dan abu-abu yang tenang mudah
    terlewat. Rupa yang sama dipakai lencana di judul grup, di tab, dan di flyout.
-   SOLID sejak ADR-0622 (pemilik: "lencana sidebar dan tab saja"): latar oranye penuh, angka warna panel —
-   terukur 8,75 : 1 di sidebar/tema gelap, 6,33 : 1 di tab tema terang. Lencana status di tabel/kartu
-   (`.lencana`) tidak ikut. */
+   ANGKA POLOS sejak ADR-0629 (pemilik 6 Des 2026: "terlalu ramai … hanya text tanpa pill"),
+   menggantikan pil solid ADR-0622: tanpa latar, tanpa bingkai — angka oranye tebal. Terukur
+   8,75 : 1 di sidebar, 5,15 : 1 di tab tema terang. Sidebar DILIPAT tetap titik oranye (aturan
+   #app.sisi-lipat di bawah). Lencana status di tabel/kartu (`.lencana`) tidak ikut. */
 .sisi-lencana {
-  flex: none; min-width: 20px; box-sizing: border-box;
-  padding: 2px 6px; border-radius: 999px;
-  background: var(--peringatan); border: 1px solid var(--peringatan);
-  color: var(--panel); font-size: var(--fs-12); font-weight: 700;
+  flex: none; min-width: 0; box-sizing: border-box;
+  padding: 0 2px; border: 0; background: none;
+  color: var(--peringatan); font-size: var(--fs-12); font-weight: 700;
   line-height: 1.5; text-align: center; font-variant-numeric: tabular-nums;
 }
-/* Di menu yang sedang AKTIF (latar lime) oranye solid hanya 1,57 : 1 terhadap sekelilingnya — pemilik
-   5 Des 2026: latar gelap + angka lime (14,65 : 1 ke dua arah, sidebar selalu gelap). Dua :not(#_) supaya
-   menang atas aturan sidebar terlipat (titik) dan mode laci, yang berpemilih #app. */
-.sisi-isi .item-nav.aktif .sisi-lencana:not(#_):not(#__) { background: var(--di-atas-utama); border-color: var(--di-atas-utama); color: var(--utama-tombol); }
+/* Di menu yang sedang AKTIF (latar lime) angka oranye tidak terbaca: angkanya gelap
+   (--di-atas-utama, 14,65 : 1). Dua :not(#_) supaya menang atas aturan sidebar terlipat (titik)
+   dan mode laci, yang berpemilih #app. */
+.sisi-isi .item-nav.aktif .sisi-lencana:not(#_):not(#__) { background: none; color: var(--di-atas-utama); }
 /* Judul grup: jumlah tugas di dalamnya, HANYA saat grupnya tertutup — yang
    terbuka sudah memajang lencana tiap menunya. */
 .sisi-grup-tombol .sisi-lencana { margin-left: auto; }
 .sisi-grup-tombol[aria-expanded="true"] .sisi-lencana { display: none; }
 /* Di tab halaman: menempel di kanan nama tabnya. */
-.lencana-tab { display: inline-block; margin-left: 6px; padding: 0 6px; line-height: 1.45; vertical-align: 1px; }
+.lencana-tab { display: inline-block; margin-left: 5px; padding: 0; line-height: 1.45; vertical-align: 1px; }
 .lencana-tab[hidden] { display: none; }
 
 /* Penanda MODUL — KETERANGAN KECIL di bawah nama menunya.
@@ -1758,6 +1764,9 @@ body:not(:has(#layarKasir.aktif)) .tombol.bahaya:hover { filter: brightness(.9);
 .tombol.sunyi  { background: transparent; border-color: transparent; box-shadow: none; color: var(--utama); }
 .tombol.sunyi:hover { background: var(--panel-3); text-decoration: none; }
 .tombol:disabled { opacity: .55; cursor: not-allowed; box-shadow: none; }
+/* Dibekukan tapi tetap bisa diketuk untuk membaca alasannya (Hapus produk, ADR-0630) —
+   :disabled tidak menerima ketukan, dan tablet Android tidak punya tooltip. */
+.tombol[aria-disabled="true"] { opacity: .55; cursor: not-allowed; box-shadow: none; }
 
 /* SATU tinggi untuk semua kendali sebaris: kotak isian, dropdown, dan tombol.
    Sebelumnya tombol 36px sementara kotak isian 34px — selisih dua piksel yang
@@ -3716,13 +3725,13 @@ label.cek.kartu-cek {
    jalur — tab dan seluruh isinya terbaca sebagai satu halaman. Tanpa garis
    tipis (pemilik tidak suka). Mode gelap: jalur paling gelap, badan setingkat
    lebih terang, seperti Chrome gelap. */
-.tab-jendela { --jalur: var(--panel-3); --badan: var(--panel-2);
+/* Jalur setingkat lebih gelap dari --panel-3/--bg (token --tab-jalur, ADR-0631): tab aktif terangkat dari jalurnya. */
+.tab-jendela { --jalur: var(--tab-jalur); --badan: var(--panel-2);
   background: var(--badan); border: 1px solid var(--garis); border-radius: 10px;
   margin-bottom: var(--irama); }
 /* TANPA overflow:hidden: menu ⋮ di bar alat (position:absolute) yang menjulur
    melewati dasar bingkai akan terpotong dan butir bawahnya tak bisa diklik
    (peninjau-rilis §436). Sudut membulat dipasang di jalur & badannya sendiri. */
-html[data-tema="gelap"] .tab-jendela { --jalur: var(--bg); }
 .tab-jendela > .tab-modal { margin: 0; padding: 8px 10px 0; gap: 0; border: 0;
   background: var(--jalur); border-radius: 9px 9px 0 0; }
 /* Bentuk tab digambar SELURUHNYA di dalam kotak tombolnya sendiri: tombol
@@ -3741,6 +3750,18 @@ html[data-tema="gelap"] .tab-jendela { --jalur: var(--bg); }
     linear-gradient(var(--tb), var(--tb)) 10px 10px / calc(100% - 20px) calc(100% - 10px) no-repeat; }
 .tab-jendela > .tab-modal button:hover:not(.aktif) { --tb: color-mix(in srgb, var(--badan) 55%, var(--jalur)); }
 .tab-jendela > .tab-modal button.aktif { --tb: var(--badan); z-index: 1; }
+/* TAB AKTIF LEBIH TERLIHAT (ADR-0631, pemilik 6 Des 2026 memilih "C disetel"):
+   tanpa garis — tab aktif tebal, tab lain DIREDUPKAN lewat warnanya, bukan
+   opacity. Opacity .55 menurunkan nama tab lain ke 3,2 : 1 (gelap) dan 1,7 : 1
+   (terang); warna ini menjaganya ≥ 4,5 : 1 terhadap jalur (dijaga
+   uji-jendela-tab). */
+.tab-jendela > .tab-modal button.aktif { font-weight: 700; color: var(--teks); }
+.tab-jendela > .tab-modal button:not(.aktif) { color: var(--teks-2); }
+html[data-tema="gelap"] .tab-jendela > .tab-modal button:not(.aktif) { color: color-mix(in srgb, var(--teks-redup) 74%, var(--jalur)); }
+.tab-jendela > .tab-modal button:not(.aktif):hover { color: var(--teks); }
+/* Lencana di tab tidak aktif duduk di atas jalur yang lebih gelap: oranye --peringatan
+   tinggal 3,77 : 1 di tema terang, jadi angkanya memakai --tab-lencana (dijaga uji-sisi-kepala). */
+.tab-jendela > .tab-modal button:not(.aktif) .lencana-tab { color: var(--tab-lencana); }
 .tab-badan { padding: 14px; border-radius: 0 0 9px 9px; }
 .tab-badan > :last-child, .tab-badan > :last-child > .kartu:last-child { margin-bottom: 0; }
 .tab-badan > .pembuka-tab { margin: 0 2px var(--irama); }
@@ -4157,9 +4178,9 @@ tr.baris-pindai > td { animation: sorot-pindai 1.2s ease-out; }
      Sejak penandanya jadi keterangan di bawah nama (bukan pil), aturan itu
      tidak dibutuhkan lagi: baris kedua tidak peduli selebar apa induknya. */
   #app.sisi-lipat .sisi-isi .item-nav .sisi-lencana {
-    position: static; width: auto; height: auto; min-width: 20px;
-    padding: 2px 6px; border-radius: 999px; overflow: visible; text-indent: 0;
-    background: var(--peringatan); border-color: var(--peringatan);
+    position: static; width: auto; height: auto; min-width: 0;
+    padding: 0 2px; border-radius: 0; overflow: visible; text-indent: 0;
+    background: none; border-color: transparent;
   }
   #app.sisi-lipat .sisi-isi .item-nav { justify-content: flex-start; padding: 8px 10px; }
   #app.sisi-lipat .sisi-grup {
@@ -5079,7 +5100,7 @@ body.tunggu-redup .sisi button:not(.sibuk) { opacity: .62; }
    bagian yang belum ditulis hari ini. Tidak bergantung pada centang
    "Background graphics" di dialog cetak Chrome — yang bawaannya mati. */
 @media print {
-  .tab-jendela { border: 0; background: none; }   /* bagian 436 */
+  .tab-jendela { border: 0; background: none; --jalur: var(--panel-3); }   /* bagian 436; jalur ADR-0631 tidak dicetak abu */
   .tab-badan { padding: 0; }
   :root, html[data-tema="gelap"], html[data-tema="terang"] {
     --bg: #ffffff; --panel: #ffffff; --panel-2: #ffffff; --panel-3: #ffffff;
