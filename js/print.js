@@ -455,6 +455,9 @@ const Struk = (() => {
   .catatan p { margin: 0 0 4px; }
   .catatan p:last-child { margin-bottom: 0; }
   .kaki { margin-top: 14px; padding-top: 5px; border-top: 1px solid #000; font-size: 8.5pt; }
+  /* Kop berlogo (ADR-0643): logo ikon aplikasi di kiri nama usaha. */
+  .kop-cetak { display: flex; align-items: center; gap: 12px; }
+  .kop-cetak .logo-dok { width: 46px; height: 46px; border-radius: 10px; flex: none; }
 `;
 
   /**
@@ -464,6 +467,16 @@ const Struk = (() => {
    * nilai lewat `esc()`. Nama produk di toko ini memuat `"` (`TG Bening 6.1"`)
    * dan `&`; satu saja yang lolos mentah akan memotong tabelnya di tengah.
    */
+  /* LOGO DI KOP CETAK (ADR-0643, PAKET 9.5): satu pintu untuk semua dokumen A4 —
+     dokumen yang diawali kop usaha (<h1> nama usaha + baris .sub alamat/telepon)
+     mendapat logo ikon aplikasi di kirinya. Dokumen berkop sendiri (tidak diawali
+     <h1>) dibiarkan. URL-nya mutlak: jendela cetak about:blank. */
+  function denganLogo(html) {
+    const m = /^\s*(<h1>[\s\S]*?<\/h1>(?:\s*<p class="sub">[\s\S]*?<\/p>)*)/.exec(html);
+    if (!m) return html;
+    const src = new URL('ikon/ikon-192.png', document.baseURI).href;
+    return '<div class="kop-cetak"><img class="logo-dok" src="' + src + '" alt=""><div>' + m[1] + '</div></div>' + html.slice(m[0].length);
+  }
   function isiJendelaDokumen(w, judul, isiHtml) {
     const j = String(judul == null ? '' : judul)
       .replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -471,10 +484,13 @@ const Struk = (() => {
        sendiri oleh document.write berikutnya (langkah "document open" di
        spesifikasi HTML), dan isi "Menyusun…" tadi terhapus bersamanya. */
     w.document.write(`<!doctype html><html lang="id"><head><meta charset="utf-8"><title>${j}</title>
-<style>${GAYA_DOKUMEN}</style></head><body>${keTanggalCetak(isiHtml)}</body></html>`);
+<style>${GAYA_DOKUMEN}</style></head><body>${denganLogo(keTanggalCetak(isiHtml))}</body></html>`);
     w.document.close();
     w.focus();
-    setTimeout(() => { w.print(); }, 250);
+    /* Cetak sesudah logonya termuat (paling lama 2 detik) — tanpa ini kertas pertama bisa keluar tanpa logo. */
+    const img = typeof w.document.querySelector === 'function' ? w.document.querySelector('.logo-dok') : null, mulai = Date.now();
+    const cetakNanti = () => (!img || img.complete || Date.now() - mulai > 2000) ? w.print() : setTimeout(cetakNanti, 100);
+    setTimeout(cetakNanti, 250);
   }
 
   /**

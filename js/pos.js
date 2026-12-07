@@ -1867,11 +1867,13 @@ const Periode = {
     Periode.segarkan(o);
     return !!(dari && dari.value && sampai && sampai.value && dari.value <= sampai.value);
   },
-  /** Daftarkan apa yang dijalankan saat rentang kustom SELESAI dipilih (kedua tanggal). */
+  /** Daftarkan apa yang dijalankan saat rentang kustom DITERAPKAN (tombol Terapkan, ADR-0641). */
   saatKustom(o, selesai) { Periode._kustom[o.id] = { o, selesai }; },
   /**
    * Buka kalender rentang di bawah kotaknya (PC/tablet) atau di tengah bertirai (lebar < 600 atau
-   * tinggi < 560). `batal` dijalankan bila ditutup sebelum tanggal akhir dipilih.
+   * tinggi < 560). `batal` dijalankan bila ditutup tanpa Terapkan (Batal, Esc, ketuk di luar).
+   * Tanggal akhir TIDAK memuat sendiri: Terapkan yang mengisi kedua nilai dan memuat satu kali —
+   * kecualian atas "setiap perubahan langsung memuat", hanya untuk kalender Kustom (ADR-0641).
    */
   bukaKalender(o, batal) {
     Periode.tutupKalender(false);
@@ -1957,7 +1959,9 @@ const Periode = {
       '<div class="rk-grid">' + isi + '</div>' +
       '<div class="rk-kaki"><div class="rk-ringkas"><span><i>Awal</i><b>' + (k.awal ? tglTampil(k.awal) : '<u>pilih</u>') + '</b></span>' +
       '<span class="rk-panah">→</span><span><i>Akhir</i><b>' + (ada ? tglTampil(k.akhir) : '<u>pilih</u>') + '</b></span></div>' +
-      '<span class="rk-lama">' + kanan + '</span></div>';
+      '<span class="rk-lama">' + kanan + '</span></div>' +
+      '<div class="rk-aksi"><button type="button" class="rk-batal" data-kal-batal>Batal</button>' +
+      '<button type="button" class="rk-terap" data-kal-terapkan' + (k.pilih && k.akhir ? '' : ' disabled') + '>Terapkan</button></div>';
     Periode._posisiKalender();
   },
   _posisiKalender() {
@@ -1985,24 +1989,36 @@ const Periode = {
       if (t && !t.disabled) t.focus();
       return;
     }
+    if (e.target.closest('[data-kal-batal]')) { Periode.tutupKalender(true); return; }
+    const terap = e.target.closest('[data-kal-terapkan]');
+    if (terap) {
+      if (terap.disabled || !k.pilih || !k.akhir) return;
+      /* Kedua nilai diisi BERSAMAAN, lalu memuat satu kali (ADR-0641). */
+      const o = k.o, dari = document.getElementById(o.dari), sampai = document.getElementById(o.sampai);
+      if (dari) dari.value = k.awal;
+      if (sampai) sampai.value = k.akhir;
+      Periode.segarkan(o);
+      Periode.tutupKalender(false);
+      const r = Periode._kustom[o.id];
+      if (r && r.selesai) r.selesai();
+      return;
+    }
     const sel = e.target.closest('[data-tgl-kal]');
     if (!sel || sel.disabled) return;
     const s = sel.dataset.tglKal;
-    /* Ketukan pertama = awal (rentang lama dilupakan); ketukan kedua yang lebih awal = awal baru. */
-    if (!k.pilih || s < k.awal) {
+    /* Ketukan pertama = awal (rentang lama dilupakan); yang lebih awal = awal baru; sesudah tanggal
+       akhir terpilih, ketukan berikutnya memulai rentang baru. Tanggal akhir hanya MENYALAKAN Terapkan. */
+    if (!k.pilih || k.akhir || s < k.awal) {
       k.pilih = true; k.awal = s; k.akhir = '';
       Periode._gambarKalender();
       const f = k.el.querySelector('[data-tgl-kal="' + s + '"]');
       if (f) f.focus();
       return;
     }
-    const o = k.o, dari = document.getElementById(o.dari), sampai = document.getElementById(o.sampai);
-    if (dari) dari.value = k.awal;
-    if (sampai) sampai.value = s;
-    Periode.segarkan(o);
-    Periode.tutupKalender(false);
-    const r = Periode._kustom[o.id];
-    if (r && r.selesai) r.selesai();
+    k.akhir = s;
+    Periode._gambarKalender();
+    const t = k.el.querySelector('[data-kal-terapkan]');
+    if (t) t.focus();
   },
   /** Pasang pendengar: dropdown memuat sendiri; Kustom… membuka kalender, rentangnya yang memuat. */
   pasang(o, muat) {

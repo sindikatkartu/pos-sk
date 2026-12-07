@@ -38,9 +38,11 @@ const Grafik = (() => {
     '--teks': '#1f2328', '--teks-redup': '#59636e',
     '--garis': '#d1d9e0', '--kertas-grafik': '#ffffff'
   };
-  const token = (nama) => {
+  /* Dibaca dari WADAH grafiknya, bukan <html>: di dalam panel geser token tema terang
+     berlaku walau halaman bertema gelap (ADR-0642). */
+  const token = (nama, dari) => {
     try {
-      const v = getComputedStyle(document.documentElement).getPropertyValue(nama).trim();
+      const v = getComputedStyle(dari || document.documentElement).getPropertyValue(nama).trim();
       return v || CADANGAN[nama];
     } catch (e) { return CADANGAN[nama]; }
   };
@@ -58,10 +60,11 @@ const Grafik = (() => {
       GARIS = CADANGAN['--garis'], KERTAS = CADANGAN['--kertas-grafik'];
 
   /** Dipanggil di awal SETIAP penggambaran, bukan sekali saat berkas dimuat. */
-  function segarkanWarna() {
-    SERI = ['--seri-1', '--seri-2', '--seri-3', '--seri-4', '--seri-5', '--seri-6'].map(token);
-    TEKS = token('--teks'); TEKS_REDUP = token('--teks-redup');
-    GARIS = token('--garis'); KERTAS = token('--kertas-grafik');
+  function segarkanWarna(wadah) {
+    const t = (n) => token(n, wadah && wadah.isConnected ? wadah : null);
+    SERI = ['--seri-1', '--seri-2', '--seri-3', '--seri-4', '--seri-5', '--seri-6'].map(t);
+    TEKS = t('--teks'); TEKS_REDUP = t('--teks-redup');
+    GARIS = t('--garis'); KERTAS = t('--kertas-grafik');
   }
 
   /** Gambar penanda seri pada koordinat (cx,cy) sesuai bentuk slotnya. */
@@ -138,7 +141,7 @@ const Grafik = (() => {
    * @param opsi { tanggal:[], seri:[{nama,data:[]}], judul, satuan:'rupiah'|'angka' }
    */
   function garis(wadah, opsi) {
-    segarkanWarna();
+    segarkanWarna(wadah);
     const { tanggal = [], seri = [] } = opsi;
     const fmt = opsi.satuan === 'angka' ? (n => String(Math.round(n))) : rupiah;
     if (!tanggal.length || !seri.length) {
@@ -269,7 +272,7 @@ const Grafik = (() => {
    * berapa pun lebar kartunya.
    */
   function batang(wadah, opsi) {
-    segarkanWarna();
+    segarkanWarna(wadah);
     const data = (opsi.data || []).filter(d => d.nilai > 0);
     const fmt = opsi.satuan === 'angka' ? (n => String(Math.round(n))) : rupiah;
     if (!data.length) {

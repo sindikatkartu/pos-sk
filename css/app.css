@@ -15,6 +15,16 @@
    ukuran desktop. Aplikasi ini dipakai kasir di tablet sentuh, jadi kontrol di alur
    kasir tetap besar. Yang diadopsi adalah WARNA, GARIS, RADIUS, dan BAYANGAN-nya —
    bukan kerapatannya. */
+/* TOKEN WARNA TEMA TERANG — satu sumber untuk tiga tempat (ADR-0642, ADR-0641):
+   halaman bertema terang, PANEL GESER (.tirai.laci > .modal), kalender rentang (.rk),
+   dan dokumen bergaya kertas di luar panel (.kertas: Laporan shift, pop-up selisih)
+   — tiga yang terakhir di kedua tema. Hanya token WARNA di blok ini; ukuran
+   (huruf, jarak, tinggi kepala) di blok :root berikutnya — kalau ikut di sini,
+   media query yang mengubahnya di :root tertimpa nilai bawaan di dalam panel.
+   Dipasang pada elemennya sendiri, jadi menang atas warisan html[data-tema="gelap"]. */
+.tirai.laci > .modal,
+.rk,
+.kertas,
 :root {
   /* --- permukaan --- */
   /* Mode terang TIDAK SILAU (bagian 447, pemilik 24 Okt 2026: "pilih warna yang
@@ -111,13 +121,6 @@
 
   --tirai:             rgba(20,20,19,.50);   /* tirai di belakang modal */
   --gulir-bayang:      rgba(0,0,0,.16);      /* tanda "masih ada isi" di tepi wadah bergulir */
-  /* SATU jarak vertikal antar kotak, di seluruh aplikasi. Sebelum 1 Sep 2026
-     nilainya tiga sekaligus — 8, 16, dan 28 — karena jaraknya lahir dari tiga
-     sumber yang saling menambah: `margin-bottom` milik `.kartu`, `gap` milik
-     petaknya, dan `margin` milik wadahnya. Dua kartu bersebelahan di dalam
-     petak berjarak 12+16=28px sementara dua kartu biasa berjarak 16px: hubungan
-     yang sama, jarak yang berbeda. Itu yang terbaca sebagai tidak rapi. */
-  --tinggi-kepala:     58px;   /* SATU tinggi untuk kepala sidebar & bilah atas */
   /* Garis RANGKA — sidebar, bilah atas, kaki sidebar.
 
      Dipisah dari `--garis` (garis kartu & tabel) atas permintaan pemilik
@@ -127,7 +130,6 @@
      jatuh ke isinya. Garis kartu TIDAK ikut ditipiskan: di sana garisnya justru
      yang memisahkan satu angka dari angka berikutnya. */
   --garis-rangka:      rgba(0,0,0,0);
-  --irama:             16px;
   --tombol-tekan:      #dfe2e3;
   --aksen-aktif:       #7fa30a;   /* penanda menu & tab aktif */
   /* Kotak logo 'SK'. Pasangan inverted dari palet: latar gelap, tulisan terang —
@@ -143,6 +145,28 @@
   --seri-1: #2c84db;  --seri-2: #c2559b;  --seri-3: #5c8a1f;
   --seri-4: #8b5cf6;  --seri-5: #ad6904;  --seri-6: #706f69;
   --kertas-grafik: #ffffff;
+  /* ---- Warna lembaran Rupiah untuk tombol pecahan (v1.173) ----
+     Diambil dari lembaran aslinya lalu ditipiskan: tombol sepekat uang sungguhan
+     akan berteriak lebih keras daripada tombol Selesaikan di sebelahnya. Yang
+     dibawa cukup untuk DIKENALI SEBELUM DIBACA, tidak sampai merebut perhatian.
+     Rp500 keperakan karena ia koin, bukan kertas. */
+  --uang-10000-bg: #ece4f2; --uang-10000-garis: #bfa6cf; --uang-10000-teks: #573a6b;
+  --uang-20000-bg: #e6f1e2; --uang-20000-garis: #a9cca0; --uang-20000-teks: #33602a;
+  --uang-50000-bg: #e3edf7; --uang-50000-garis: #a3c2de; --uang-50000-teks: #1d4d78;
+  --uang-100000-bg: #fbe9e7; --uang-100000-garis: #e0a99f; --uang-100000-teks: #8a3323;
+}
+
+/* TOKEN UKURAN — hanya :root (lihat blok warna di atas). */
+:root {
+  /* SATU jarak vertikal antar kotak, di seluruh aplikasi. Sebelum 1 Sep 2026
+     nilainya tiga sekaligus — 8, 16, dan 28 — karena jaraknya lahir dari tiga
+     sumber yang saling menambah: `margin-bottom` milik `.kartu`, `gap` milik
+     petaknya, dan `margin` milik wadahnya. Dua kartu bersebelahan di dalam
+     petak berjarak 12+16=28px sementara dua kartu biasa berjarak 16px: hubungan
+     yang sama, jarak yang berbeda. Itu yang terbaca sebagai tidak rapi. */
+  --tinggi-kepala:     58px;   /* SATU tinggi untuk kepala sidebar & bilah atas */
+  --irama:             16px;
+
   /* SKALA HURUF. Sepuluh langkah, dan hanya sepuluh.
      Pengukuran 31 Agu 2026 menemukan 21 deklarasi ukuran huruf yang menghasilkan
      15 ukuran berbeda di layar — termasuk 10,5 / 11,5 / 12,5 / 13,5 / 14,5 / 15,5,
@@ -175,16 +199,6 @@
   --sela:      12px;
   --lebar-sisi: 236px;
   --lebar-sisi-lipat: 68px;
-
-  /* ---- Warna lembaran Rupiah untuk tombol pecahan (v1.173) ----
-     Diambil dari lembaran aslinya lalu ditipiskan: tombol sepekat uang sungguhan
-     akan berteriak lebih keras daripada tombol Selesaikan di sebelahnya. Yang
-     dibawa cukup untuk DIKENALI SEBELUM DIBACA, tidak sampai merebut perhatian.
-     Rp500 keperakan karena ia koin, bukan kertas. */
-  --uang-10000-bg: #ece4f2; --uang-10000-garis: #bfa6cf; --uang-10000-teks: #573a6b;
-  --uang-20000-bg: #e6f1e2; --uang-20000-garis: #a9cca0; --uang-20000-teks: #33602a;
-  --uang-50000-bg: #e3edf7; --uang-50000-garis: #a3c2de; --uang-50000-teks: #1d4d78;
-  --uang-100000-bg: #fbe9e7; --uang-100000-garis: #e0a99f; --uang-100000-teks: #8a3323;
 }
 
 /* ============================================================
@@ -305,90 +319,6 @@ html[data-tema="gelap"] { color-scheme: dark; }
 /* Sidebar = pulau gelap di kedua tema: warna hurufnya harus dihitung ulang DI
    SINI, sebab `color` yang diwarisi dari body sudah berupa warna jadi. */
 .sisi { color-scheme: dark; color: var(--teks); }
-
-/* TOKEN KERTAS (bagian 431) — di wilayah token, bukan di badan aturan: nilai
-   terang untuk SETIAP token yang diubah mode gelap (daftarnya dibangkitkan
-   dari dua blok tema; uji.js menolak token gelap yang tidak ikut), tiga latar
-   diganti putih hangat, plus dua warna gradasi kertas. Pemakaiannya .kertas di
-   bawah (dekat .modal). */
-.kertas {
-  --bg: #faf9f5;
-  --panel: #fffdf8;
-  --panel-2: #f6f2e7;
-  --panel-3: #ece6d6;
-  --tab-jalur: #cbc6b8;
-  --tab-lencana: #6b4000;
-  --sisi-bg: #ffffff;
-  --garis: rgba(31,30,29,.30);
-  --garis-halus: rgba(31,30,29,.15);
-  --garis-kuat: rgba(31,30,29,.45);
-  --garis-tombol: rgba(31,30,29,.50);
-  --teks: #141413;
-  --teks-2: #3d3d3a;
-  --teks-redup: #706f69;
-  --utama: #206fbd;
-  --utama-tombol: #206fbd;
-  --utama-gelap: #17538d;
-  --utama-lembut: #e7f1fb;
-  --utama-garis: #a8cdf0;
-  --utama-rgb: 32,111,189;
-  --di-atas-utama: #ffffff;
-  --sukses: #547b1e;
-  --sukses-tombol: #547b1e;
-  --sukses-gelap: #3f5c16;
-  --sukses-lembut: #f2fae8;
-  --sukses-garis: #b6d493;
-  --peringatan: #a06104;
-  --peringatan-lembut: #fbf3e7;
-  --peringatan-garis: #e8c48c;
-  --bahaya: #cf2222;
-  --ungu: #6d4fc2;
-  --ungu-lembut: #efeafb;
-  --teal: #0f766e;
-  --teal-lembut: #e3f3f1;
-  --kons-kepala: #12243a;
-  --kons-kepala-teks: #f7fafc;
-  --sumber-pos: #22c07a;
-  --sumber-pulsa: #d4589f;
-  --sumber-accurate: #6f7bf7;
-  --kons-minus: #ff9090;
-  --bahaya-tombol: #cf2222;
-  --bahaya-lembut: #fbe7e7;
-  --bahaya-garis: #f0a9a9;
-  --bayang-1: 0 1px 0 rgba(31,30,29,.04);
-  --bayang-2: 0 1px 0 rgba(31,30,29,.04), 0 1px 3px rgba(31,30,29,.12);
-  --bayang-3: 0 3px 6px rgba(31,30,29,.15);
-  --bayang-4: 0 8px 24px rgba(31,30,29,.20);
-  --cincin: 0 0 0 3px rgba(32,111,189,.30);
-  --tirai: rgba(20,20,19,.50);
-  --garis-rangka: rgba(31,30,29,.16);
-  --gulir-bayang: rgba(0,0,0,.16);
-  --tombol-tekan: #e4e2d4;
-  --aksen-aktif: #c96442;
-  --logo-bg: #141413;
-  --logo-teks: #ffffff;
-  --seri-1: #2c84db;
-  --seri-2: #c2559b;
-  --seri-3: #6a9b26;
-  --seri-4: #8b5cf6;
-  --seri-5: #ca7b05;
-  --seri-6: #706f69;
-  --kertas-grafik: #ffffff;
-  --uang-10000-bg: #ece4f2;
-  --uang-10000-garis: #bfa6cf;
-  --uang-10000-teks: #573a6b;
-  --uang-20000-bg: #e6f1e2;
-  --uang-20000-garis: #a9cca0;
-  --uang-20000-teks: #33602a;
-  --uang-50000-bg: #e3edf7;
-  --uang-50000-garis: #a3c2de;
-  --uang-50000-teks: #1d4d78;
-  --uang-100000-bg: #fbe9e7;
-  --uang-100000-garis: #e0a99f;
-  --uang-100000-teks: #8a3323;
-  --kertas-atas: #fffefb;
-  --kertas-bawah: #fbf7ee;
-}
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 
@@ -1899,22 +1829,24 @@ label {
 .modal h3.judul-3-baris { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
 .modal h3.judul-3-baris + [data-sku-kartu] { margin-top: -10px !important; }
 
-/* KERTAS (bagian 431, pemilik 17 Okt 2026: "pertahankan untuk detail/dokumen
-   semacam itu menggunakan warna putih biarpun di dark mode. tapi buat seperti
-   tekstur kertas", lalu "di per kecil dan padat informasi"). Rincian dokumen
-   yang hanya DIBACA — BKM/BKK, Pembelian, Transfer, Permintaan, Hasil opname,
-   Laporan shift, rincian selisih — tetap selembar kertas putih hangat di mode
-   gelap. Caranya: SETIAP token yang diubah blok mode gelap dikembalikan ke
-   nilai terangnya di dalam .kertas, jadi isi dokumen (tabel, lencana, tombol)
-   ikut terang tanpa aturan per komponen. Daftar tokennya DIBANGKITKAN dari
-   dua blok tema di atas, dan uji.js menolak token gelap yang tidak ikut —
-   token baru tidak bisa bocor diam-diam. Serat = SVG feTurbulence sebaris. */
-.kertas {
-  color-scheme: light; color: var(--teks);
-  background-color: var(--panel);
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .42  0 0 0 0 .36  0 0 0 0 .26  0 0 0 .09 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='%75rl(%23n)'/%3E%3C/svg%3E"), linear-gradient(180deg, var(--kertas-atas) 0%, var(--kertas-bawah) 100%);
-}
-html[data-tema="gelap"] .kertas { box-shadow: 0 12px 32px rgba(0,0,0,.45); }
+/* DOKUMEN = LEMBAR BERKOP (ADR-0643, PAKET 9.5 — menggantikan kertas berserat
+   bagian 431; pemilik 7 Des 2026: "warna kertasnya kurang alami terkesan jelek").
+   Warnanya token tema terang panel geser (ADR-0642) — tidak ada lagi set token
+   kertas sendiri. Panel berlatar --bg abu muda; isi dokumen (.isi-dok) satu lembar
+   putih berbayang yang diawali kop. Tombol kaki di luar lembar. Kepadatan isi
+   bagian 431 (13 px, sel 4 x 8) tetap — di bawah. */
+.kertas { color-scheme: light; color: var(--teks); background-color: var(--panel); }
+.modal.kertas > .isi-dok { background: var(--panel); border-radius: 6px; padding: 20px; box-shadow: var(--bayang-3); }
+.modal.kertas.berkop > h3 { display: none; }   /* nomornya sudah di kop — tidak ditulis dua kali */
+.kop-dok { display: flex; align-items: center; gap: 14px; padding: 0 0 12px; margin-bottom: 12px; border-bottom: 2px solid var(--teks); }
+.kop-logo { width: 52px; height: 52px; border-radius: 12px; flex: none; }
+.kop-usaha { flex: 1; min-width: 0; }
+.kop-usaha b { display: block; font-size: var(--fs-17); letter-spacing: .04em; line-height: 1.2; overflow-wrap: anywhere; }
+.modal.kertas .kop-usaha span { display: block; font-size: var(--fs-12); color: var(--teks-redup); line-height: 1.45; overflow-wrap: anywhere; }
+.kop-jenis { text-align: right; flex: none; }
+.kop-jenis i { display: block; font-style: normal; font-size: var(--fs-11); letter-spacing: .08em; color: var(--teks-redup); }
+.kop-jenis b { display: block; font-size: var(--fs-15); }
+@media (max-width: 620px) { .kop-dok { flex-wrap: wrap; } .kop-jenis { text-align: left; width: 100%; } }
 /* Padat: dokumen dibaca sekilas, bukan diisi. Tombol tetap ≥ 40 px di
    perangkat sentuh (aturan umum .tombol di blok sentuh tidak disentuh). */
 .modal.kertas { font-size: var(--fs-13); line-height: 1.4; padding: 14px 16px; }
@@ -1976,6 +1908,11 @@ tr[data-asal-angka]:hover td, tr[data-asal-angka]:focus-visible td { background:
    gerakannya sama dengan laci sidebar HP (.sisi). bukaModal() melepas kelas
    ini, jadi modal berikutnya kembali pop-up di tengah. */
 .tirai.laci { justify-content: flex-end; align-items: stretch; padding: 0; }
+/* Panel geser bertema terang di kedua tema (ADR-0642): tokennya dari blok warna
+   :root; di sini kalender/menu bawaan peramban ikut terang dan latarnya buram 6 px
+   dengan bayangan di tepi kiri panel — batas panel terlihat juga di atas halaman gelap. */
+.tirai.laci { backdrop-filter: blur(6px); }
+.tirai.laci > .modal { color-scheme: light; color: var(--teks); box-shadow: -12px 0 32px rgba(0,0,0,.35); }
 .tirai.laci > .modal {
   height: 100vh; height: 100dvh; max-height: none; max-width: min(960px, 92vw); width: 100%;
   border-radius: 18px 0 0 18px; margin: 0; display: flex; flex-direction: column;
@@ -1989,17 +1926,18 @@ tr[data-asal-angka]:hover td, tr[data-asal-angka]:focus-visible td { background:
 /* Panel Kelola tipe, kategori, merek (ADR-0633): judul tiap tabel = sub-bagian panel, bukan judul panel. */
 .kelola-nama h3 { font-size: var(--fs-14); margin: 18px 0 6px; }
 .kelola-nama .kol-menu { width: 52px; text-align: right; }
-/* Formulir ≠ dokumen (ADR-0584, pemilik 28 Nov 2026: "supaya pengguna bisa
-   membedakan mana dokumen mana bagian dari aplikasi"). Dokumen tetap kertas
-   putih (.kertas); panel formulir memakai warna LATAR aplikasi (--bg) dengan
-   kotak isian putih. Di tema gelap --bg gelap; di tema terang --panel putih
-   nyaris sama dengan warna kertas, karena itu bukan --panel. */
-.tirai.laci > .modal:not(.kertas),
-.tirai.laci > .modal:not(.kertas) > .aksi-modal { background: var(--bg); }
+/* Semua panel geser berlatar --bg tema terang (ADR-0642, ADR-0643). Formulir tetap
+   beda dari dokumen (ADR-0584): formulir = abu muda berkotak isian putih, dokumen =
+   lembar putih berkop di atas abu muda yang sama. */
+.tirai.laci > .modal,
+.tirai.laci > .modal > .aksi-modal { background: var(--bg); }
 /* Isi panel TIDAK boleh menyusut: di HP landscape (tinggi 390) flex kolom
    menggencet wadah tabel ber-overflow (.gulir-x) sampai tingginya 0 — tabel
    barangnya hilang. Panel yang menggulir, bukan isinya. */
 .tirai.laci > .modal > * { flex-shrink: 0; }
+/* Tabel Dashboard di panel: sel rata ATAS (ADR-0640) — baris ber-item banyak tetap
+   menunjukkan nomor, tanggal, rute, dan status di baris pertamanya. */
+#isiTabelDash td { vertical-align: top; }
 @keyframes laciMasuk { from { transform: translateX(100%); } to { transform: none; } }
 @media (max-width: 620px) { .tirai.laci > .modal { max-width: 100vw; border-radius: 0; } }
 @media (prefers-reduced-motion: reduce) { .tirai.laci > .modal { animation: none; } }
@@ -3751,6 +3689,8 @@ label.cek.kartu-cek {
 .tab-jendela > .tab-modal button.aktif { font-weight: 700; color: var(--teks); }
 .tab-jendela > .tab-modal button:not(.aktif) { color: var(--teks-2); }
 html[data-tema="gelap"] .tab-jendela > .tab-modal button:not(.aktif) { color: color-mix(in srgb, var(--teks-redup) 74%, var(--jalur)); }
+/* Di panel geser tema terang berlaku walau halamannya gelap (ADR-0642). */
+html[data-tema="gelap"] .tirai.laci > .modal .tab-jendela > .tab-modal button:not(.aktif) { color: var(--teks-2); }
 .tab-jendela > .tab-modal button:not(.aktif):hover { color: var(--teks); }
 /* Lencana di tab tidak aktif duduk di atas jalur yang lebih gelap: oranye --peringatan
    tinggal 3,77 : 1 di tema terang, jadi angkanya memakai --tab-lencana (dijaga uji-sisi-kepala). */
@@ -5189,12 +5129,26 @@ body.tunggu-redup .sisi button:not(.sibuk) { opacity: .62; }
 .rk-ringkas u { text-decoration: none; font-weight: 500; color: var(--teks-redup); }
 .rk-panah { padding-bottom: 1px; }
 .rk-lama { white-space: nowrap; }
+/* Aksen terang, varian B pemilik (ADR-0641, PAKET 9.3): kalender SELALU putih bertulisan gelap —
+   tokennya blok warna tema terang (.rk ikut di sana); di sini hanya tiga warna aksennya. */
+.rk { --rk-pita: #e9f7b4; --rk-ujung: #c5f135; --rk-minggu: #c62828; color-scheme: light; }
+.rk .rk-h.min, .rk .rk-t.min { color: var(--rk-minggu); }
+.rk .rk-t.dalam { background: var(--rk-pita); }
+.rk .rk-t.awal, .rk .rk-t.akhir { background: var(--rk-ujung); color: #14171a; }
+/* Batal | Terapkan, sama lebar, tinggi 40 (ADR-0641). Terapkan mati sampai tanggal akhir dipilih. */
+.rk-aksi { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+.rk-aksi button { height: 40px; border-radius: 10px; font: inherit; font-weight: 600; cursor: pointer; }
+.rk-batal { background: var(--panel); border: 1px solid var(--garis-tombol); color: var(--teks); }
+.rk-terap { background: var(--rk-ujung); border: 0; color: #14171a; }
+.rk-terap[disabled] { opacity: .4; cursor: default; }
 /* HP landscape: baris 30 px — 327 px tinggi, muat di 390 bila di tengah (terukur, PAKET 8.6). */
 @media (max-height: 480px) {
   .rk { padding: 8px 12px 10px; }
   .rk-t { height: 30px; }
   .rk-kepala button { height: 32px; }
   .rk-kaki { margin-top: 6px; padding-top: 6px; }
+  .rk-aksi { margin-top: 6px; }
+  .rk-aksi button { height: 34px; }   /* HP landscape: muat di 390 hanya bila di tengah (terukur sesi diskusi) */
 }
 @media (max-width: 620px) {
   .rentang-satu > .rk-kotak { min-width: 0; width: 100%; }
@@ -5486,6 +5440,7 @@ body.halaman-absen { height: auto; overflow: visible; min-height: 100vh; min-hei
 .kk, .kk-kaki { --kk: #6f9300; }
 .kk { --kk-kolom: 53; }
 html[data-tema="gelap"] .kk, html[data-tema="gelap"] .kk-kaki { --kk: #c5f135; }
+html[data-tema="gelap"] .tirai.laci > .modal .kk, html[data-tema="gelap"] .tirai.laci > .modal .kk-kaki { --kk: #6f9300; }   /* ADR-0642 */
 .kk { display: grid; grid-template-columns: 28px repeat(var(--kk-kolom), minmax(10px, 16px));
       gap: 2px; width: max-content; min-width: 100%; justify-content: start; }
 .kk-s { display: block; aspect-ratio: 1; min-width: 10px; border-radius: 2px; }
