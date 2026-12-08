@@ -859,7 +859,11 @@ function beriPeranHp(t, judul) {
      opsi.hpPeran) — kolom menurut kepala kolomnya; yang tidak disebut = sisa, kolom berkepala kosong
      atau "Aksi" = aksi (R1). Tabel yang dideklarasikan TIDAK diisi bawaan: tanpa "nilai=" berarti
      memang tanpa angka utama. Per kolom tetap boleh `<th data-hp>`. */
-  const tulisan = t.dataset.hpPeran || peranHpTabel(judul);
+  /* Kepala berawalan "#" = daftar peringkat (ADR-0647): tanda tangannya dicari dengan DAN tanpa "#", dan
+     kolom # berperan `no` — nomornya tampil di depan judul kartu (atribut data-no, digambar CSS), bukan
+     kolom sendiri. Atribut, bukan teks: isi sel judul tetap bersih untuk yang membacanya (urut, ukur, cari). */
+  const adaNo = judul[0] === '#';
+  const tulisan = t.dataset.hpPeran || peranHpTabel(judul) || (adaNo ? peranHpTabel(judul.slice(1)) : '');
   if (tulisan === 'tetap') { t.dataset.hp = 'tetap'; return; }      /* R2 */
   const dekl = {};
   String(tulisan).split(';').forEach((bag) => {
@@ -873,6 +877,7 @@ function beriPeranHp(t, judul) {
   });
   const ditulis = !!tulisan || th.some((h) => HP_PERAN.includes(h.dataset.hp));
   const peran = th.map((h, i) => {
+    if (adaNo && i === 0) return 'no';
     const d = h.dataset.hp || (Object.prototype.hasOwnProperty.call(dekl, judul[i]) ? dekl[judul[i]] : '');
     if (HP_PERAN.includes(d)) return d;
     if (judul[i] === '' || judul[i] === 'Aksi') return 'aksi';      /* R1 */
@@ -900,7 +905,7 @@ function beriPeranHp(t, judul) {
      yang dideklarasikan mengikuti deklarasinya (lampiran menulis sisa tunggal dengan sengaja). */
   if (!ditulis && peran.filter((p) => p === 'sisa').length === 1) peran[peran.indexOf('sisa')] = 'ket';
   th.forEach((h, i) => { h.dataset.hpPeran = peran[i]; });
-  const dua = peran.filter((p) => p !== 'aksi' && p !== 'aksi-bawah').length === 2 && peran.includes('judul') && peran.includes('nilai')
+  const dua = peran.filter((p) => p !== 'aksi' && p !== 'aksi-bawah' && p !== 'no').length === 2 && peran.includes('judul') && peran.includes('nilai')
     && !t.dataset.hpPeran;
   t.dataset.hp = dua ? 'dua' : 'ringkas';
   baris.forEach((r) => {
@@ -917,6 +922,10 @@ function beriPeranHp(t, judul) {
          jadi tanpa nama arah uangnya hilang di HP (peninjau rilis; pemilik 3 Des 2026, "Nama kolom kecil di depan"). */
       if (p === 'nilai' && nilaiGanda && teks) sel.dataset.hpNama = '';
     });
+    if (adaNo) {
+      const j = r.querySelector(':scope > td[data-hp="judul"]'), n = r.cells[0] ? r.cells[0].textContent.trim() : '';
+      if (j && n) j.dataset.no = n;
+    }
     satuTombolHp(r);
     const aksi = r.querySelector(':scope > td[data-hp="aksi"]');
     if (aksi) ukurAksiHp(aksi);
@@ -936,26 +945,30 @@ function beriPeranHp(t, judul) {
  * disisir, dan tabel yang sudah dirapikan ditandai supaya tidak disentuh lagi.
  */
 /**
- * Paket 5 butir 5.6 (HP saja, pemilik 3 Des 2026): kartu "Download laporan ini" / "Cetak laporan
- * ini" (`.kartu-unduh`) disembunyikan CSS di ≤ 620 px dan tindakannya muncul di menu ⋮ — di
- * ujung kanan baris tab Laporan Keuangan, dan di sebelah Uji kebenaran di Jurnal & Tutup Buku
- * (pemilik, kartu: "Ujung kanan baris tab"). Isinya DIBANGUN dari kartu yang sedang tampil,
- * bukan disusun ulang di tiap laporan: tidak ada kartu (atau wadahnya tersembunyi) = tidak ada ⋮.
- * Tablet/PC tidak berubah — ⋮ ini disembunyikan CSS di sana.
+ * Ekspor laporan yang sedang tampil (Paket 5 butir 5.6, PAKET 11.3 / ADR-0649). Laporan menaruh PENANDA
+ * `.sumber-unduh` (tombolUnduh) di hasilnya — bukan kartu lagi. Dari penanda itu dibangun:
+ *  - menu ⋮ di `idSlot` (ujung kanan baris tab; CSS menampilkannya di HP, dan di Laporan Keuangan juga di
+ *    lebar yang tidak memuat Ekspor sebaris dengan Periode/Cabang);
+ *  - tombol Ekspor / Cetak A4 di `idBaris` (baris Periode/Cabang, > 620 px), bila diberikan.
+ * Tidak ada penanda (atau wadahnya tersembunyi) = keduanya kosong.
  */
-function segarkanUnduhHp(idHasil, idSlot) {
-  const slot = $(idSlot), hasil = $(idHasil);
+function segarkanUnduhHp(idHasil, idSlot, idBaris) {
+  const slot = $(idSlot), hasil = $(idHasil), baris = idBaris ? $(idBaris) : null;
   if (!slot || !hasil) return;
-  const k = hasil.classList.contains('sembunyi') ? null : hasil.querySelector('.kartu-unduh');
-  let isi = '';
-  const b = k && k.querySelector('[data-ekspor][data-format]');
-  if (b) {
+  const k = hasil.classList.contains('sembunyi') ? null : hasil.querySelector('.sumber-unduh');
+  let isi = '', tombol = '';
+  if (k && k.dataset.unduh) {
     let par = {};
-    try { par = JSON.parse(b.dataset.params || '{}'); } catch (_) { /* params selalu JSON dari tombolEkspor */ }
-    isi = Admin.butirEkspor(b.dataset.ekspor, par);
-  } else if (k && k.querySelector('#btnCetakKerugian')) {
+    try { par = JSON.parse(k.dataset.params || '{}'); } catch (_) { /* params selalu JSON dari tombolUnduh */ }
+    isi = Admin.butirEkspor(k.dataset.unduh, par);
+    tombol = Admin.tombolEkspor(k.dataset.unduh, par);
+  } else if (k && k.dataset.unduhCetak === 'kerugian') {
     isi = `<button class="popover-item" role="menuitem" data-cetak-kerugian>${ikonAksi('cetak')}<span>Cetak A4</span></button>`;
+    tombol = `<button type="button" class="tombol" id="btnCetakKerugian">${ikonAksi('cetak')}<span>Cetak A4</span></button>`;
   }
+  /* Digambar ulang hanya bila berubah: pengawasnya berbunyi di tiap perubahan hasil, dan butir Ekspor yang
+     sedang terbuka tidak boleh tertutup sendiri karena hasilnya digambar ulang. */
+  if (baris && baris.dataset.isi !== tombol) { baris.innerHTML = tombol; baris.dataset.isi = tombol; }
   const kunci = idSlot.replace('#', '');
   slot.innerHTML = isi ? Admin.menuTindakan({ id: 'menu' + kunci, idTombol: 'btn' + kunci, kunci, isi }) : '';
   /* Jalur tab berhenti sebelum ⋮ (CSS 5.6): tab AKTIF digeser masuk pandangan, supaya tidak terpotong di
@@ -1174,10 +1187,10 @@ function pasangBukaBarisHp() {
 }
 
 function pasangPengawasUnduhHp() {
-  [['#hasilKeuangan', '#keuUnduhHp'], ['#hasilJurnal', '#jrnUnduhHp']].forEach(([h, s]) => {
+  [['#hasilKeuangan', '#keuUnduhHp', '#keuEkspor'], ['#hasilJurnal', '#jrnUnduhHp']].forEach(([h, s, b]) => {
     const el = $(h);
     if (!el) return;
-    new MutationObserver(() => segarkanUnduhHp(h, s))
+    new MutationObserver(() => segarkanUnduhHp(h, s, b))
       .observe(el, { childList: true, attributes: true, attributeFilter: ['class'] });
   });
 }
@@ -1916,6 +1929,113 @@ function bangunNav() {
   gambarLencanaNav();
 
   bukaLayar(layarAwal);
+}
+
+/* ---------- Cari menu dan tab (PAKET 11.6, ADR-0652) ----------------------
+   Pemilik 8 Des 2026: "tombol search untuk mencari menu atau fitur". Kotak di atas daftar menu sidebar; hasilnya
+   menggantikan daftar menu di tempat. Sumbernya yang SUDAH ada, tanpa daftar baru dan tanpa server:
+   - menu = menuTampil() — daftar yang sama dengan sidebar, sudah disaring izin;
+   - tab  = kunci ISTILAH_LAZIM.tab[menu] (daftar tab per menu yang dijaga test ADR-0584 dan uji-cari-menu terhadap
+     tab yang sungguh tampil), disaring izin oleh saringan yang SAMA dengan bilah tabnya (TAB_TERSARING);
+   - kata = nama menu, grup, tab, dan istilah Inggris ketiganya.
+   Pencarian tidak boleh jadi jalan tahu adanya menu/tab yang tidak berhak dibuka. */
+const TAB_TERSARING = {
+  keuangan: (t) => t !== 'Kerugian persediaan' || bolehTabKerugian(),
+  pulsa: (t) => Admin.tabPulsaBoleh().some((x) => x[1] === t),
+  kas: (t) => Admin.tabKasBoleh().some((x) => x[1] === t),
+};
+function daftarCariMenu() {
+  const out = [], tabs = [];
+  menuTampil().forEach((m) => {
+    const grup = m.grup || '';
+    const ing = [ISTILAH_LAZIM.menu[m.id] || '', ISTILAH_LAZIM.grup[grup] || ''];
+    out.push({ id: m.id, menu: m.label, grup, tab: '', kata: [m.label, grup].concat(ing).join(' ').toLowerCase() });
+    const peta = ISTILAH_LAZIM.tab[m.id] || {}, saring = TAB_TERSARING[m.id];
+    Object.keys(peta).filter((t) => !saring || saring(t)).forEach((t) =>
+      tabs.push({ id: m.id, menu: m.label, grup, tab: t, kata: [m.label, grup, t, peta[t]].concat(ing).join(' ').toLowerCase() }));
+  });
+  return out.concat(tabs);   /* hasil menu di atas hasil tab */
+}
+const kataCari = (q) => String(q || '').toLowerCase().split(/\s+/).filter(Boolean);
+/** Teks dengan bagian yang cocok disorot (<mark>); aman — tiap potong di-escape. */
+function sorotCari(teks, kata) {
+  const s = String(teks), k = s.toLowerCase(), tanda = new Array(s.length).fill(false);
+  kata.forEach((w) => { let i = k.indexOf(w); while (w && i !== -1) { for (let j = i; j < i + w.length; j++) tanda[j] = true; i = k.indexOf(w, i + 1); } });
+  let html = '', buka = false;
+  for (let i = 0; i < s.length; i++) {
+    if (tanda[i] !== buka) { html += tanda[i] ? '<mark>' : '</mark>'; buka = tanda[i]; }
+    html += esc(s[i]);
+  }
+  return html + (buka ? '</mark>' : '');
+}
+const CariMenu = { hasil: [], pilih: 0 };
+function gambarCariMenu() {
+  const inp = $('#inpCariMenu'), w = $('#hasilCariMenu'), kata = kataCari(inp.value);
+  if (!kata.length) { tutupHasilCariMenu(); return; }
+  CariMenu.hasil = daftarCariMenu().filter((x) => kata.every((k) => x.kata.includes(k)));
+  CariMenu.pilih = 0;
+  $('#navSisi').hidden = true;
+  w.hidden = false;
+  inp.setAttribute('aria-expanded', 'true');
+  w.innerHTML = CariMenu.hasil.length
+    ? '<ul class="cari-daftar">' + CariMenu.hasil.map((x, i) => `<li><a class="cari-item${i ? '' : ' terpilih'}" id="cariMenu${i}" role="option" aria-selected="${i ? 'false' : 'true'}"
+        href="#/${x.id}" data-cari-i="${i}" tabindex="-1">${svgIkon(x.id)}<span class="cari-teks"><span class="cari-judul">${sorotCari(x.menu, kata)}${x.tab
+          ? '<span class="cari-pisah" aria-hidden="true"> › </span><strong>' + sorotCari(x.tab, kata) + '</strong>' : ''}</span>${x.grup
+          ? '<span class="cari-grup">' + sorotCari(x.grup, kata) + '</span>' : ''}</span></a></li>`).join('') + '</ul>' +
+      `<p class="cari-kaki">${CariMenu.hasil.length} hasil · Enter membuka yang pertama</p>`
+    : '<p class="cari-kosong">Tidak ada menu yang cocok</p>';
+  inp.setAttribute('aria-activedescendant', CariMenu.hasil.length ? 'cariMenu0' : '');
+}
+function pilihCariMenu(arah) {
+  const n = CariMenu.hasil.length;
+  if (!n) return;
+  CariMenu.pilih = (CariMenu.pilih + arah + n) % n;
+  $$('#hasilCariMenu .cari-item').forEach((a, i) => {
+    const ini = i === CariMenu.pilih;
+    a.classList.toggle('terpilih', ini); a.setAttribute('aria-selected', ini ? 'true' : 'false');
+    if (ini) a.scrollIntoView({ block: 'nearest' });
+  });
+  $('#inpCariMenu').setAttribute('aria-activedescendant', 'cariMenu' + CariMenu.pilih);
+}
+/** Kosongkan kotak dan kembalikan daftar menunya, sama persis seperti sebelum mengetik (ia hanya disembunyikan). */
+function tutupHasilCariMenu(kosongkan) {
+  const inp = $('#inpCariMenu');
+  if (kosongkan && inp) inp.value = '';
+  $('#hasilCariMenu').hidden = true;
+  $('#hasilCariMenu').innerHTML = '';
+  $('#navSisi').hidden = false;
+  CariMenu.hasil = [];
+  if (inp) { inp.setAttribute('aria-expanded', 'false'); inp.removeAttribute('aria-activedescendant'); }
+}
+/** Tab dipilih lewat pintu yang dipakai klik tab: tombolnya diklik begitu layar siap dan tabnya tergambar. */
+function pilihTabSesudahBuka(id, tab) {
+  const batas = Date.now() + 10000;
+  const coba = () => {
+    if (layarKini !== id) return;   /* orangnya sudah pindah layar lagi */
+    const el = $('.layar.aktif');
+    const b = el && Array.from(el.querySelectorAll('.tab-modal button')).find((x) => x.offsetParent !== null && teksTab(x) === tab);
+    if (b && !document.body.classList.contains('tunggu')) { if (!b.classList.contains('aktif')) b.click(); return; }
+    if (Date.now() < batas) setTimeout(coba, 100);
+  };
+  coba();
+}
+function bukaHasilCariMenu(i) {
+  const x = CariMenu.hasil[i];
+  if (!x) return;
+  tutupHasilCariMenu(true);
+  bukaLayar(x.id);
+  if (x.tab) pilihTabSesudahBuka(x.id, x.tab);
+  /* Fokus pindah ke layar (laci HP sudah ditutup bukaLayar). Kecuali Kasir: bukaLayar sudah memfokus kotak
+     scan-nya, dan memindah fokus ke layar membuat scan pertama hilang tanpa pesan (temuan peninjau-rilis). */
+  const el = x.id === 'kasir' ? null : $('.layar.aktif');
+  if (el) { el.setAttribute('tabindex', '-1'); el.focus({ preventScroll: true }); }
+}
+/** Ctrl+K / ikon kaca pembesar: laci dibuka atau sidebar dibentangkan bila perlu, lalu kotaknya difokus. */
+function fokusCariMenu() {
+  if (window.matchMedia('(max-width: 1024px)').matches) { if (!$('#sisi').classList.contains('buka')) bukaLaci(); }
+  else if ($('#app').classList.contains('sisi-lipat')) terapkanLipat(false);
+  const inp = $('#inpCariMenu');
+  inp.focus(); inp.select();
 }
 
 /** Isi popover kartu pengguna: menu pribadi saja.
@@ -2766,6 +2886,8 @@ function tutupLaci() {
  *  punya kebiasaan berbeda, dan tidak ada yang mau melipatnya tiap pagi. */
 async function terapkanLipat(lipat, simpan = true) {
   $('#app').classList.toggle('sisi-lipat', !!lipat);
+  /* Dilipat: kotak cari jadi ikon — hasil yang sedang tampil dibuang, daftar menu kembali (ADR-0652). */
+  if (lipat && $('#inpCariMenu') && $('#inpCariMenu').value) tutupHasilCariMenu(true);
   /* Flyout cuma hidup di mode terlipat. Membentangkan sidebar sementara
      gelembungnya masih terbuka meninggalkannya menggantung di tengah layar,
      menunjuk item yang sekarang punya labelnya sendiri. */
@@ -3622,11 +3744,13 @@ function pilihPelangganDariJendela(kode) {
   $('#btnPilihPelanggan')?.focus();
 }
 function bukaPilihPelanggan() {
+  /* Dialog layar Kasir: tetap pop-up (ADR-0648 — layar Kasir tidak diutak-atik), kecualian yang dinamai. */
   Admin.modal('Pilih pelanggan', `
     <input type="search" id="cariPelanggan" placeholder="Nama, kode, atau nomor HP"
            autocomplete="off" inputmode="search" aria-label="Cari pelanggan">
     <p class="petunjuk" id="infoPilihPelanggan" style="margin:8px 0 0"></p>
-    <div class="daftar-pilih-pelanggan" id="daftarPilihPelanggan" role="listbox" aria-label="Pelanggan"></div>`);
+    <div class="daftar-pilih-pelanggan" id="daftarPilihPelanggan" role="listbox" aria-label="Pelanggan"></div>`,
+    undefined, { kasirTetapPopup: true });
   gambarDaftarPilihPelanggan();
   const inp = $('#cariPelanggan');
   inp.addEventListener('input', gambarDaftarPilihPelanggan);
@@ -5854,8 +5978,8 @@ async function bukaLaporanShift(idShift, cabang, dariDaftar) {
 
       <h4 style="margin:16px 0 6px">Poin &amp; omzet petugas</h4>
       ${d.petugas.length ? `<div class="gulir-x"><table>
-        <tr><th>Petugas</th><th class="angka">Poin</th><th class="angka">Omzet</th></tr>
-        ${d.petugas.map(x => `<tr><td>${orangPetugas(x.kode, esc(x.nama))}</td>
+        <tr><th class="angka sempit">#</th><th>Petugas</th><th class="angka">Poin</th><th class="angka">Omzet</th></tr>
+        ${Peringkat.nomori(d.petugas).map(x => `<tr><td class="angka sempit"><strong>${x._peringkat}</strong></td><td>${orangPetugas(x.kode, esc(x.nama))}</td>
           <td class="angka">${x.poin}</td><td class="angka">${rp(x.omzet)}</td></tr>`).join('')}</table></div>`
         : '<p class="petunjuk">Belum ada klaim petugas di shift ini.</p>'}`;
   } catch (e) {
@@ -6726,6 +6850,11 @@ function jumlahProdukLap(rows) {
 }
 function kelompokProdukLaporan(d) {
   const s = LAP.produkSaring, q = String(s.cari || '').toLowerCase().trim();
+  /* Peringkat tiap produk DI KATEGORINYA (ADR-0647): dari seluruh produk, sebelum saringan kategori/cari —
+     mencari "TSEL" menampilkan nomor aslinya, tidak dihitung ulang. Urutannya sama dengan `banding` di bawah. */
+  const semua = {};
+  (d.produk || []).forEach((x) => { const k = x.kategori || NAMA_TANPA_KATEGORI; (semua[k] = semua[k] || []).push(x); });
+  Object.keys(semua).forEach((k) => Peringkat.nomori(semua[k].slice().sort((a, b) => b.qty - a.qty || b.omzet - a.omzet), true));
   const cocok = (d.produk || []).filter((x) =>
     (!s.kategori || (x.kategori || NAMA_TANPA_KATEGORI) === s.kategori) &&
     (!q || (String(x.nama) + ' ' + String(x.sku)).toLowerCase().includes(q)));
@@ -6899,15 +7028,17 @@ const tiketLaporanBasi = (t) =>
  * kertas tidak pernah punya dua daftar kolom yang harus dijaga sepakat.
  */
 /* `attr(baris)` opsional (bagian 396): atribut <tr>, mis. baris yang bisa diklik. */
+/* Kolom pertama `Peringkat.kolom()` (ADR-0647) = daftar peringkat: nomornya diberi di sini, satu tempat. */
+const nomoriBilaPeringkat = (kolom, baris) => (kolom[0] && kolom[0].peringkat ? Peringkat.nomori(baris) : baris);
 const lapTabel = (judul, kolom, baris, kosong, attr, petunjuk) => `<div class="kartu" data-bagian="${esc(judul)}">
   <h3>${esc(judul)}</h3>${baris.length && petunjuk ? petunjuk : ''}
-  ${baris.length ? `<div class="gulir-x"><table>
-    <thead><tr>${kolom.map(k => `<th class="${k.angka ? 'angka' : ''}">${esc(k.judul)}</th>`).join('')}</tr></thead>
+  ${nomoriBilaPeringkat(kolom, baris).length ? `<div class="gulir-x"><table>
+    <thead><tr>${kolom.map(k => `<th class="${((k.angka ? 'angka ' : '') + (k.kelas || '')).trim()}">${esc(k.judul)}</th>`).join('')}</tr></thead>
     <tbody>${baris.map(b => `<tr${attr ? ' ' + attr(b) : ''}>${kolom.map(k => {
       /* `sel` (Paket 2 butir 2.6 blok 1): SEL yang membawa tujuannya sendiri, untuk baris yang
          angkanya berbeda arti (Per cabang: Nota/Omzet → nota, Retur/Laba kotor tidak). */
       const atrSel = k.sel ? k.sel(b) : '';
-      const kelas = ((k.angka ? 'angka' : '') + (atrSel ? ' baris-klik' : '')).trim();
+      const kelas = ((k.angka ? 'angka' : '') + (k.kelas ? ' ' + k.kelas : '') + (atrSel ? ' baris-klik' : '')).trim();
       return `<td class="${kelas}" data-l="${esc(k.judul)}"${atrSel ? ' ' + atrSel.replace(/^class="baris-klik"\s*/, '') : ''}>${k.render(b)}</td>`;
     }).join('')}</tr>`).join('')}</tbody>
   </table></div>` : `<p class="petunjuk">${esc(kosong)}</p>`}</div>`;
@@ -6928,6 +7059,7 @@ const KOLOM_LAP = {
   ],
   /* Per produk (bagian 452): satu daftar kolom untuk layar dan kertas. */
   produkPer: (d, cab) => [
+    Peringkat.kolom(),   // peringkat di dalam kategorinya (kelompokProdukLaporan), ADR-0647
     { judul: 'Produk', render: x => x._total ? `<strong>Total ${esc(x.nama)}</strong>`
         : `${esc(x.nama)}<br><small class="ket-pelanggan">${esc(x.sku)}</small>` },
     ...cab.map(c => ({ judul: c, angka: true, render: x => (x.per_cabang || {})[c] ? qtyTeks(x.per_cabang[c]) : '—' })),
@@ -6956,6 +7088,7 @@ const KOLOM_LAP = {
   ],
   /* Tab Diskon (bagian 305) — kertas; layarnya digambar admin.js gambarLapDiskon. */
   diskonKasir: () => [
+    Peringkat.kolom(),
     { judul: 'Kasir', render: x => esc(x.nama) },
     { judul: 'Nota berdiskon', angka: true, render: x => esc(x.nota_diskon + ' / ' + x.nota) },
     { judul: 'Total diskon', angka: true, render: x => rp(x.diskon) },
@@ -6972,6 +7105,7 @@ const KOLOM_LAP = {
     { judul: 'Disetujui', render: x => esc(x.penyetuju || '—') }
   ],
   perKasir: () => [
+    Peringkat.kolom(),
     { judul: 'Kasir', render: x => kasirTampil(x) },
     { judul: 'Nota', angka: true, render: x => x.nota },
     { judul: 'Omzet', angka: true, render: x => rp(x.total) }
@@ -6998,6 +7132,7 @@ const KOLOM_LAP = {
           total: { label: 'Laba kotor', nilai: Number(x.laba_kotor) || 0 } }) }] : [])
   ],
   produk: (d) => [
+    Peringkat.kolom(),
     { judul: 'SKU', render: x => esc(x.sku) },
     { judul: 'Nama', render: x => esc(x.nama) },
     { judul: 'Qty', angka: true, render: x => x.qty },
@@ -7053,6 +7188,7 @@ const KOLOM_LAP = {
     const uf = ufukKerugian(d || {});
     const belum = uf ? 'belum pernah sejak ' + tglTampil(uf.mulai) : 'lebih dari setahun';
     return [
+      Peringkat.kolom(),
       { judul: 'SKU', render: x => esc(x.sku) },
       { judul: 'Nama', render: x => esc(x.nama) },
       { judul: 'Cabang', render: x => esc(x.cabang) },
@@ -7113,6 +7249,7 @@ const KOLOM_LAP = {
         ? '<span class="lencana kuning">Buka</span>' : esc(kodeRapi(x.status)) }
   ],
   petugas: (d) => [
+    Peringkat.kolom(),
     { judul: 'Kode', render: x => esc(x.kode) },
     { judul: 'Nama', render: x => esc(x.nama) },
     { judul: 'Peran', render: x => esc((x.per_peran || [])
@@ -7125,6 +7262,7 @@ const KOLOM_LAP = {
       ? [{ judul: 'Laba', angka: true, render: x => rp(x.laba || 0) }] : [])
   ],
   petugasCabang: () => [
+    Peringkat.kolom(),
     { judul: 'Cabang', render: x => esc(x.cabang) },
     { judul: 'Nota', angka: true, render: x => x.nota },
     { judul: 'Omzet', angka: true, render: x => rp(x.omzet) },
@@ -7839,6 +7977,7 @@ const bagianLaporanBoleh = () => LAP_BAGIAN.slice();
 
 /** Tabel dokumen cetak: kolom yang sama dengan `lapTabel`, gaya `table.isi`. */
 function tabelCetakLaporan(judul, kolom, baris, kosong) {
+  nomoriBilaPeringkat(kolom, baris);   // cetak daftar peringkat ikut bernomor (ADR-0647)
   const kepala = kolom.map(k => `<th class="${k.angka ? 'n' : ''}">${esc(k.judul)}</th>`).join('');
   const badan = baris.length
     ? baris.map(b => `<tr>${kolom.map(k => `<td class="${k.angka ? 'n' : ''}">${k.render(b)}</td>`).join('')}</tr>`).join('')
@@ -7938,7 +8077,7 @@ function dokumenLaporan(bagian, kini) {
 /** Dialog pilih bagian, lalu cetak. Dipanggil tombol Cetak di bar alat. */
 function bukaDialogCetakLaporan() {
   if (!LAP.dari || !LAP.sampai) return Admin.toast('Pilih periode dulu sebelum mencetak.', 'galat');
-  Admin.modal('Cetak laporan', `
+  Admin.panel('Cetak laporan', `
     <p class="petunjuk">Dokumen A4 berisi bagian yang dicentang, untuk periode
       <strong>${esc(tglTampil(LAP.dari))} – ${esc(tglTampil(LAP.sampai))}</strong>
       (${esc(labelCabangLaporan())}). Bagian yang belum pernah dibuka ditarik dulu dari server.</p>
@@ -7980,15 +8119,13 @@ async function jalankanCetakLaporan() {
 }
 
 /**
- * Tombol unduh laporan keuangan — dikerjakan server agar angkanya pasti sama dengan di layar.
- * Memakai komponen yang sama dengan layar lain (Admin.tombolEkspor), bukan salinan sendiri:
- * dulu berkas ini punya versi kembarnya, dan dua salinan berarti dua tempat yang harus
- * diingat setiap kali bentuk tombolnya berubah.
+ * Unduh laporan keuangan — dikerjakan server agar angkanya pasti sama dengan di layar. Sejak PAKET 11.3
+ * (ADR-0649) bukan kartu "Download laporan ini" lagi: hanya PENANDA tak tampak yang membawa jenis dan
+ * parameternya. Tombolnya (Admin.tombolEkspor, di baris Periode/Cabang) dan butir ⋮ (Admin.butirEkspor)
+ * dibangun segarkanUnduhHp dari penanda ini — satu sumber, dua bentuk.
  */
-const tombolUnduh = (jenis, par) => `<div class="kartu kartu-unduh"><div class="bar-alat">
-  <strong>Download laporan ini</strong><div style="flex:1"></div>
-  ${Admin.tombolEkspor(jenis, par)}
-</div></div>`;
+const tombolUnduh = (jenis, par) =>
+  `<i class="sumber-unduh" hidden data-unduh="${esc(jenis)}" data-params="${esc(JSON.stringify(par || {}))}"></i>`;
 
 /**
  * Tampilan Keuangan yang sedang dibuka. Dipakai dua arah: penanda tab mana
@@ -8020,6 +8157,9 @@ function tandaDihitung(d) {
   const jam = d && d.dihitung ? jamTampil(d.dihitung).slice(0, 5) : '';
   el.hidden = !jam;
   if (jam) $('#keuDihitungJam').textContent = 'Dihitung pukul ' + jam;
+  /* > 620 px (PAKET 11.3, ADR-0649): teks + tautan di baris Periode/Cabang. CSS memilih mana yang tampil. */
+  const b = $('#keuSegarJam');
+  if (b) { b.hidden = !jam; if (jam) $('#keuSegarTeks').textContent = 'Dihitung pukul ' + jam; }
 }
 
 function pilihTabKeu(tab) {
@@ -8138,7 +8278,7 @@ async function tampilkanJurnalManual() {
     </tr>`;
 
     w.innerHTML = borang + tombolUnduh('jurnal', par) + `<div class="kartu laporan-uang">
-      <div class="bar-alat"><h3>Jurnal penyesuaian ${esc(par.periode)}</h3></div>
+      <div class="bar-alat"><h3>Jurnal penyesuaian ${esc(par.periode)}</h3><span class="ekspor-baris">${Admin.tombolEkspor('jurnal', par)}</span></div>
       ${daftar.length && bolehIzin('laporan_keuangan', 'lihat') ? PETUNJUK_KLIK_BARIS('Klik baris untuk membuka rincian jurnalnya.') : ''}
       ${daftar.length ? `<div class="gulir-x"><table>
         <thead><tr><th>Tanggal</th><th>Keterangan</th><th class="kanan">Nominal</th><th></th></tr></thead>
@@ -8859,10 +8999,8 @@ async function tampilkanKerugianKeu() {
     await denganSimpananLap(w, 'kerugian', par, () => tarikKerugian(par), (d, segar) => {
       if (segar) _keuKerugian = { d, par };
       gambarLapKerugian(w, d);
-      if (bolehTabKerugian()) w.insertAdjacentHTML('afterbegin', `<div class="kartu tanpa-cetak kartu-unduh"><div class="bar-alat">
-        <strong>Cetak laporan ini</strong><div style="flex:1"></div>
-        <button type="button" class="tombol" id="btnCetakKerugian">${ikonAksi('cetak')}<span>Cetak A4</span></button>
-      </div></div>`);
+      /* Cetak A4 tampil di baris Periode/Cabang (> 620) dan di ⋮ (HP) — dibangun dari penanda ini (ADR-0649). */
+      if (bolehTabKerugian()) w.insertAdjacentHTML('afterbegin', '<i class="sumber-unduh" hidden data-unduh-cetak="kerugian"></i>');
     }, sah);
   } catch (e) {
     if (sah()) w.innerHTML = `<div class="kartu"><div class="pesan galat">${esc(e.message)}</div></div>`;
@@ -9573,6 +9711,30 @@ function pasangEvent() {
   terapkanLipat(false, false);
   $('#btnLipat').addEventListener('click', () =>
     terapkanLipat(!$('#app').classList.contains('sisi-lipat')));
+  /* Cari menu dan tab (ADR-0652). */
+  $('#btnCariMenu').innerHTML = ikonAksi('cari');
+  $('#btnCariMenu').addEventListener('click', fokusCariMenu);
+  $('#inpCariMenu').addEventListener('input', gambarCariMenu);
+  $('#inpCariMenu').addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); pilihCariMenu(e.key === 'ArrowDown' ? 1 : -1); }
+    else if (e.key === 'Enter') { e.preventDefault(); bukaHasilCariMenu(CariMenu.pilih); }
+    else if (e.key === 'Escape' && $('#inpCariMenu').value) { e.preventDefault(); e.stopPropagation(); tutupHasilCariMenu(true); }
+  });
+  $('#hasilCariMenu').addEventListener('click', (e) => {
+    const a = e.target.closest('.cari-item');
+    if (!a || e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+    e.preventDefault();
+    bukaHasilCariMenu(Number(a.dataset.cariI));
+  });
+  document.addEventListener('keydown', (e) => {
+    if (String(e.key || '').toLowerCase() !== 'k' || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey) return;
+    /* Tidak selama pop-up/panel terbuka, dan tidak mencuri kotak pindai/cari produk Kasir. */
+    if (document.querySelector('.tirai.tampil')) return;
+    if (layarKini === 'kasir' && $('#layarKasir').contains(document.activeElement) && document.activeElement.matches('input, textarea')) return;
+    if ($('#app').classList.contains('sembunyi')) return;   /* belum masuk */
+    e.preventDefault();
+    fokusCariMenu();
+  });
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape' && !$('#popoverAkun').hidden) { tutupPopoverAkun(true); return; }
     if (e.key === 'Escape' && $('#sisi').classList.contains('buka')) tutupLaci();
@@ -10467,12 +10629,15 @@ function pasangEvent() {
   Periode.pasang(PERIODE_KEU, () => { tandaDihitung(null); if (keuTerakhir) keuTerakhir(); });
   /* Hitung ulang (5.10): paksa hitung bulan berjalan di server, lalu tab yang terbuka dimuat ulang. */
   $('#btnHitungUlang').innerHTML = ikonAksi('segarkan') + '<span>Hitung ulang</span>';
-  $('#btnHitungUlang').addEventListener('click', () => API.tugas(async () => {
+  /* Dua tombol, satu tindakan: ikon di baris HP (#btnHitungUlang), tautan di baris saringan (PAKET 11.3). */
+  const hitungUlangKeu = () => API.tugas(async () => {
     try {
       await API.hitungUlangBulan({ periode: $('#keuPeriode').value });
       if (keuTerakhir) await keuTerakhir();
     } catch (e) { Admin.toast(e.message, 'galat'); }
-  }));
+  });
+  $('#btnHitungUlang').addEventListener('click', hitungUlangKeu);
+  $('#btnHitungUlangBaris').addEventListener('click', hitungUlangKeu);
   /* Cabang berganti → laporan yang sedang dibuka dihitung ulang, sama seperti
      periode (bagian 329). Sampai v1.295.0 pemilih cabang ini TIDAK punya
      pendengar: nilainya baru terbaca saat tab diklik lagi, dan pemilik
@@ -10485,7 +10650,9 @@ function pasangEvent() {
   const muatUlangJurnal = () => { $('#hasilUji').innerHTML = ''; jrnDimuat = true; return muatTabJrn(); };
   Periode.pasang(PERIODE_JRN, muatUlangJurnal);
   $('#jrnCabang').addEventListener('change', muatUlangJurnal);
-  $('#hasilKeuangan').addEventListener('click', e => {
+  /* Pendengar di LAYARNYA, bukan di #hasilKeuangan: Cetak A4 ada di baris saringan dan di ⋮ baris tab —
+     keduanya di luar hasil (ADR-0649). Sebelumnya butir ⋮ HP juga di luar hasil dan tidak mencetak apa pun. */
+  $('#layarKeuangan').addEventListener('click', e => {
     if (e.target.closest('#btnCetakKerugian, [data-cetak-kerugian]') && !document.body.classList.contains('tunggu')) cetakKerugianKeu();
   });
   $('#tabKeu').addEventListener('click', e => {
@@ -10782,6 +10949,9 @@ function pasangEvent() {
       /* Penampil nota di atas Laporan shift (bagian 541): Escape hanya menutup yang teratas —
          laporannya menyimpan draf koreksi yang hilang bila ikut tertutup. */
       if ($('#tiraiUmum').classList.contains('tampil') && $('#tiraiLapShift').classList.contains('tampil')) { Admin.tutupModal(); return; }
+      /* #tiraiUmum lewat satu pintunya (ADR-0650): panel geser ikut bergerak keluar, berkas Accurate yang
+         menunggu ikut dilepas — sama dengan Batal dan klik latar. */
+      if ($('#tiraiUmum').classList.contains('tampil')) Admin.tutupModal();
       $$('.tirai').forEach(t => t.classList.remove('tampil'));
     }
     if (e.key === 'Enter' && $('#tiraiBayar').classList.contains('tampil')

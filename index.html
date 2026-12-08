@@ -170,8 +170,18 @@
       <button class="tombol-ikon" id="btnLipat" aria-label="Lipat menu" title="Lipat menu (Ctrl+B)"></button>
     </div>
 
+    <!-- Cari menu dan tab (PAKET 11.6, ADR-0652): di luar daftar yang bergulir, jadi selalu di atas. Hasilnya
+         menggantikan daftar menu di tempat (#hasilCariMenu); daftar menunya hanya disembunyikan, tidak digambar
+         ulang — grup yang dilipat tetap dilipat. -->
+    <div class="sisi-cari" id="sisiCari" role="search">
+      <button type="button" class="sisi-cari-ikon" id="btnCariMenu" aria-label="Cari menu (Ctrl+K)" title="Cari menu (Ctrl+K)"></button>
+      <input type="search" id="inpCariMenu" placeholder="Cari menu…" autocomplete="off" spellcheck="false"
+             aria-label="Cari menu dan tab" aria-controls="hasilCariMenu" aria-autocomplete="list">
+      <kbd class="sisi-cari-kbd" aria-hidden="true">Ctrl K</kbd>
+    </div>
     <!-- Menu dibangun dinamis dari hak akses user — lihat MENU di app.js -->
     <nav class="sisi-isi" id="navSisi"></nav>
+    <div class="sisi-hasil" id="hasilCariMenu" role="listbox" aria-label="Hasil cari menu" hidden></div>
 
     <!-- Kaki sidebar: kartu pengguna yang kini jadi PEMICU popover akun.
          Sampai v1.147.0 kartu ini cuma hiasan dengan satu ikon Keluar di
@@ -527,12 +537,18 @@
         </div>
         <!-- Paket 5 butir 5.6 (HP saja): ⋮ pengganti kartu "Download/Cetak laporan ini", di ujung
              kanan baris tab; diisi segarkanUnduhHp (app.js) dari kartu yang sedang tampil. -->
-        <div class="unduh-hp tanpa-cetak" id="keuUnduhHp"></div>
+        <div class="unduh-hp tanpa-cetak" id="keuUnduhHp" data-basi-ikut="#hasilKeuangan"></div>
       <div class="tab-badan">
       <div class="kartu">
         <div class="saring-baris">
           <span class="wadah-periode" id="wadahPeriodeKeu"></span>
           <div class="kendali-tetap"><label>Cabang</label><select id="keuCabang"></select></div>
+          <!-- PAKET 11.3 (ADR-0649), > 620 px: jam hitungan + "Hitung ulang" (tautan) dan Ekspor/Cetak A4 tab yang
+               terbuka, rata kanan di baris ini. Ekspor diisi segarkanUnduh (app.js) dari penanda di hasil laporan. -->
+          <div class="segar-keu tanpa-cetak" id="keuSegar">
+            <span class="segar-keu-jam" id="keuSegarJam" hidden><span id="keuSegarTeks"></span><span aria-hidden="true">·</span><button type="button" class="audit-muat-ulang" id="btnHitungUlangBaris">Hitung ulang</button></span>
+            <span class="segar-keu-ekspor" id="keuEkspor" data-basi-ikut="#hasilKeuangan"></span>
+          </div>
         </div>
         <p class="petunjuk">Buku besar, laba rugi, neraca, dan kerugian persediaan. Angkanya berasal dari nota, pembelian, dan kas yang sudah dicatat — bukan diketik di sini. Pilih bulan dan cabang; laporan yang sedang dibuka langsung dihitung ulang. Jurnal penyesuaian dan tutup buku ada di grup Akuntansi.</p>
         <!-- TAB, bukan tombol. Diminta pemilik 21 Sep 2026: "tidak bisa
@@ -552,7 +568,8 @@
              Buku (grup Akuntansi). Layar ini kini murni LAPORAN — dibaca, tidak
              mencatat dan tidak mengunci apa pun. -->
       </div>
-      <!-- Paket 5 butir 5.10: jam hitungan bulan berjalan + Hitung ulang, baris sendiri di atas isi laporan. -->
+      <!-- Paket 5 butir 5.10: jam hitungan bulan berjalan + Hitung ulang, baris sendiri di atas isi laporan.
+           Sejak PAKET 11.3 (ADR-0649) HANYA di HP (≤ 620 px); lebih lebar memakai #keuSegar di baris saringan. -->
       <div class="baris-dihitung tanpa-cetak" id="keuDihitung" hidden>
         <span id="keuDihitungJam"></span>
         <button type="button" class="tombol" id="btnHitungUlang" aria-label="Hitung ulang" title="Hitung ulang"></button>
@@ -582,7 +599,7 @@
           <div class="aksi">
           <button class="tombol" id="btnUji"><svg class="ikon-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg><span>Uji kebenaran</span></button>
           <button class="tombol bahaya sembunyi" id="btnTutupBuku">Tutup buku</button>
-          <span class="unduh-hp" id="jrnUnduhHp"></span>
+          <span class="unduh-hp" id="jrnUnduhHp" data-basi-ikut="#hasilJurnal"></span>
           </div>
         </div>
         <p class="petunjuk">Jurnal penyesuaian untuk membetulkan catatan yang bukan uang tunai, lalu penutupan periode. Sebelum Tutup buku: baca Daftar koreksi bulan itu, lalu jalankan Uji kebenaran — periode yang dikunci tidak menerima transaksi baru.</p>
@@ -776,6 +793,8 @@
           <p class="petunjuk">Saat layar back office <strong>memuat, menyimpan, atau mencetak</strong>, tombol dan isian di layar itu meredup dan tidak bisa diketuk sampai selesai — supaya tidak ada yang tertekan dua kali. Menu di sisi kiri tetap bisa dipakai untuk pindah layar. Layar Kasir tidak ikut meredup.</p>
           <p class="petunjuk">Hasil sebuah tindakan (tersimpan, gagal, ditolak) muncul sebagai <strong>pita pesan di bawah judul layar</strong>, dan <strong>tetap di sana sampai tombol OK ditekan</strong> — tidak hilang sendiri, jadi sempat dibaca. Paling banyak tiga pita, yang terbaru di atas. Pita tetap ada walau Anda pindah layar atau menutup jendela. Di layar Kasir, pesan singkat tetap muncul sebentar lalu hilang sendiri supaya tidak mengganggu scan.</p>
           <p class="petunjuk">Beberapa layar dibagi menjadi <strong>tab</strong> di bagian atasnya — Cabang (Cabang · Meja &amp; lini usaha), Poin &amp; Performa, dan Perangkat &amp; Printer. Tab yang terakhir dibuka diingat selama aplikasi terbuka.</p>
+          <p class="petunjuk"><strong>Cari menu.</strong> Kotak <strong>Cari menu…</strong> di atas daftar menu sisi kiri mencari nama menu dan tab-nya (juga istilah Inggrisnya, mis. "stock"). Ketik sebagian nama, pilih dengan panah atas/bawah, lalu Enter — menunya terbuka langsung di tab itu. Esc mengosongkan kotaknya. Di komputer, <strong>Ctrl+K</strong> langsung membawa ke kotak ini. Yang tampil hanya menu yang boleh dibuka peran Anda.</p>
+          <p class="petunjuk">Formulir isian (tambah, ubah, koreksi) terbuka sebagai <strong>panel dari kanan</strong>, dan saat ditutup meluncur keluar ke kanan.</p>
         </div>
 
         <div class="kartu">
@@ -1093,8 +1112,9 @@
             <li><strong>Redeem bonus poin</strong> (menu Produksi → Saldo aplikasi → titik tiga aplikasi) — dicatat saat poin bonus dari aplikasi inject ditukar jadi saldo: saldo aplikasi bertambah dan nilainya masuk <em>Pendapatan Bonus Inject</em>, tanpa uang kas. Tidak bisa dibatalkan; salah ketik dibetulkan Owner lewat <strong>Cocokkan saldo</strong>. Redeem dan <strong>Isi saldo</strong> punya kotak <strong>Tanggal</strong>: boleh mundur ke hari kejadiannya, tidak sesudah hari ini. Cocokkan saldo selalu bertanggal hari ini, karena selisihnya dihitung dari saldo sekarang.</li>
             <li><strong>Hapus aplikasi</strong> (menu Produksi → Saldo aplikasi → titik tiga aplikasi) — hanya untuk aplikasi yang belum pernah dipakai jurnal; akun saldonya ikut dihapus. Yang sudah dipakai cukup dinonaktifkan lewat <strong>Ubah</strong>.</li>
             <li>Tiap tab <strong>menarik datanya sendiri saat pertama dibuka</strong>, bukan semuanya sekaligus. Yang sudah pernah dibuka tidak ditarik ulang selama rentangnya tidak diganti; mengganti periode, tanggal, atau cabang <strong>langsung memuat ulang</strong> — tidak ada tombol Tampilkan.</li>
+            <li><strong>Nomor peringkat.</strong> Daftar yang berurut peringkat (produk terlaris, petugas, kasir, diskon, barang diam, "Lihat sebagai tabel" di Dashboard) diberi kolom <strong>#</strong>. Nomornya peringkat asli: saat Anda mencari atau menyaring, produk peringkat 7 tetap bernomor 7. Di HP nomornya menempel di depan nama.</li>
             <li><strong>Poin &amp; Performa</strong> — peringkat cabang menurut omzet, dan peringkat petugas menurut poin atau omzet, tertinggi atau terendah. Bawaannya bulan berjalan.</li>
-            <li><strong>Laporan Keuangan</strong> — tab menurut urutan pembukuan: <strong>Buku besar</strong> · <strong>Neraca saldo</strong> (saldo awal, debit, kredit, dan saldo akhir semua akun dalam satu bulan; jumlah debit harus sama dengan kredit) · <strong>Laba Rugi</strong> · <strong>Neraca</strong>, ditambah <strong>Kerugian persediaan</strong> bagi akun yang berhak melihat harga modal (lihat B8b); yang terbuka pertama Laba Rugi. Saat pilihan cabangnya <strong>Semua cabang</strong>, di atas Laba Rugi tampil <strong>Ringkasan per cabang</strong>: penjualan bersih, laba kotor, beban, lain-lain (pendapatan lain dikurangi beban lain), laba bersih, dan margin tiap cabang, ditutup baris Semua cabang; Back Office barisnya sendiri karena beban kantor tidak dibagi ke toko. Di HP hanya laba bersih dan margin yang tampil. Kalimat <em>HPP bulan ini memuat koreksi stok minus</em> muncul bila koreksinya minimal 1 % HPP cabang itu: barang dulu terjual saat stok kosong dengan harga perkiraan, lalu dibetulkan saat pembeliannya dicatat. Angka laba tidak diubah oleh kalimat ini.</li>
+            <li><strong>Laporan Keuangan</strong> — tab menurut urutan pembukuan: <strong>Buku besar</strong> · <strong>Neraca saldo</strong> (saldo awal, debit, kredit, dan saldo akhir semua akun dalam satu bulan; jumlah debit harus sama dengan kredit) · <strong>Laba Rugi</strong> · <strong>Neraca</strong>, ditambah <strong>Kerugian persediaan</strong> bagi akun yang berhak melihat harga modal (lihat B8b); yang terbuka pertama Laba Rugi. Saat pilihan cabangnya <strong>Semua cabang</strong>, di atas Laba Rugi tampil <strong>Ringkasan per cabang</strong>: penjualan bersih, laba kotor, beban, lain-lain (pendapatan lain dikurangi beban lain), laba bersih, dan margin tiap cabang, ditutup baris Semua cabang; Back Office barisnya sendiri karena beban kantor tidak dibagi ke toko. Di HP hanya laba bersih dan margin yang tampil. Di komputer dan tablet, jam hitung (<em>Dihitung pukul …</em>), tautan <strong>Hitung ulang</strong>, dan tombol <strong>Ekspor</strong> (Kerugian: <strong>Cetak A4</strong>) ada di kanan baris Periode/Cabang; di HP dan tablet tegak, Ekspor ada di titik tiga ujung baris tab. Kalimat <em>HPP bulan ini memuat koreksi stok minus</em> muncul bila koreksinya minimal 1 % HPP cabang itu: barang dulu terjual saat stok kosong dengan harga perkiraan, lalu dibetulkan saat pembeliannya dicatat. Angka laba tidak diubah oleh kalimat ini.</li>
             <li><strong>Angka terakhir dulu.</strong> Laporan Penjualan, Laporan Keuangan, dan menu akuntansi (Kas &amp; Bank, Piutang, Utang, Aset &amp; Amortisasi, Gaji, Akun Perkiraan, Ringkasan Gabungan, Jurnal &amp; Tutup Buku) yang pernah dibuka di perangkat ini langsung menampilkan angka terakhirnya, bertanda <em>"Angka tersimpan pukul …"</em> (beserta tanggalnya bila bukan hari ini), sementara angka baru diambil. Bila angka baru gagal diambil, tandanya berubah merah dan memuat tombol <strong>Coba lagi</strong>. Selama tanda itu ada, semua tombol di dalamnya — Cetak, Ekspor, Bayar, Terima setoran, Koreksi balik, Simpan — dikunci dan menjawab <em>"Tunggu angka terbaru"</em>; begitu angka baru tiba, tandanya hilang. Bila server gagal dihubungi, angka terakhir tetap tampil dan tandanya menyebut gagal. Angka tersimpan ini dibuang saat keluar akun.</li>
             <li><strong>Jurnal &amp; Tutup Buku</strong> (grup Akuntansi) — jurnal penyesuaian, <strong>Uji kebenaran</strong> (pemeriksaan pembukuan otomatis), dan Tutup buku, untuk bulan dan cabang yang dipilih.</li>
             <li><strong>Aset &amp; Amortisasi</strong> — dua jenis catatan. <strong>Aset tetap</strong>: etalase, rak, komputer, dan kendaraan yang dipakai bertahun-tahun. Penyusutannya dihitung garis lurus tiap bulan, lewat tombol <strong>Hitung penyusutan</strong> atau sendiri saat tutup buku. Tanpa daftar ini laba tercatat lebih besar daripada yang sebenarnya. Pilihan <strong>Biaya dibayar di muka</strong> untuk sewa, asuransi, atau langganan yang dibayar sekaligus untuk beberapa bulan: isi tanggal dibayar, jumlahnya, berapa bulan, dan akun bebannya; tiap bulan sebagian dipindah ke beban (amortisasi). Ringkasannya tampil di kartu tersendiri, terpisah dari aset tetap.</li>

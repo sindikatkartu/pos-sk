@@ -424,6 +424,48 @@ button { cursor: pointer; border: none; border-radius: var(--radius); }
 #btnLipat { margin-left: auto; }
 
 .sisi-isi { flex: 1; overflow-y: auto; overflow-x: hidden; padding: 4px 10px 14px; }
+/* CARI MENU (PAKET 11.6, ADR-0652): kotak 40 px di atas daftar, di luar kotak gulirnya — selalu tampil saat daftar
+   digulir. Ikon kaca pembesar di kiri, petunjuk Ctrl K di kanan (perangkat berpapan ketik saja). */
+.sisi-cari { position: relative; flex-shrink: 0; padding: 10px 10px 2px; }
+.sisi-cari > input[type=search] {
+  width: 100%; min-height: 40px; box-sizing: border-box; padding: 0 52px 0 36px;
+  font-size: var(--fs-13); border-radius: var(--radius);
+}
+.sisi-cari > input[type=search]::-webkit-search-cancel-button { display: none; }
+.sisi-cari-ikon {
+  position: absolute; left: 10px; top: 10px; width: 34px; height: 40px; padding: 0;
+  display: flex; align-items: center; justify-content: center;
+  background: none; border: 0; box-shadow: none; color: var(--teks-redup); cursor: text;
+}
+.sisi-cari-ikon .ikon-svg { width: 16px; height: 16px; }
+.sisi-cari-kbd {
+  position: absolute; right: 18px; top: 50%; transform: translateY(-50%); margin-top: 4px; pointer-events: none;
+  font: 600 var(--fs-11) / 1 inherit; color: var(--teks-redup); white-space: nowrap;
+  padding: 2px 6px; border: 1px solid var(--garis); border-radius: 5px; background: var(--panel-2);
+}
+.sisi-cari > input[type=search]:focus ~ .sisi-cari-kbd, .sisi-cari > input[type=search]:not(:placeholder-shown) ~ .sisi-cari-kbd { display: none; }
+@media (hover: none), (pointer: coarse) { .sisi-cari-kbd { display: none; } .sisi-cari > input[type=search] { padding-right: 10px; } }
+/* Hasil menggantikan daftar menu di tempat; baris TIDAK menjorok (bukan isi grup). */
+.sisi-hasil { flex: 1; overflow-y: auto; overflow-x: hidden; padding: 6px 10px 14px; }
+.sisi-hasil[hidden], #navSisi[hidden] { display: none; }
+.cari-daftar { list-style: none; margin: 0; padding: 0; }
+.cari-item {
+  display: flex; align-items: flex-start; gap: 10px; padding: 8px 10px; border-radius: var(--radius);
+  color: var(--teks); text-decoration: none; font-size: var(--fs-13); line-height: 1.35;
+}
+.cari-item > .ikon-svg { flex-shrink: 0; margin-top: 1px; color: var(--teks-redup); }
+.cari-item:hover, .cari-item.terpilih { background: var(--panel-2); }
+/* Terpilih (panah/Enter) = latar saja, sama dengan sorot kursor — garis kiri di kotak bersudut bulat
+   tergambar melengkung (pemilik 8 Des 2026: "jelek amat"). */
+.cari-teks { display: flex; flex-direction: column; min-width: 0; }
+.cari-judul { overflow-wrap: anywhere; }
+.cari-judul strong { font-weight: 650; }
+.cari-pisah { color: var(--teks-redup); }
+.cari-grup { font-size: var(--fs-11); color: var(--teks-redup); }
+.cari-item mark { background: color-mix(in srgb, var(--utama) 22%, transparent); color: inherit; border-radius: 2px; }
+/* Sesudah membuka hasil, fokus dipindah ke layarnya (tabindex -1): tanpa cincin di seluruh layar. */
+.layar[tabindex="-1"]:focus { outline: none; }
+.cari-kaki, .cari-kosong { margin: 8px 10px 0; font-size: var(--fs-12); color: var(--teks-redup); }
 /* Tanpa batang gulir (pemilik 22 Nov 2026: "hilangkan scroll bar yang ada di
    sidebar"). Daftarnya TETAP bergulir — roda, sentuhan, keyboard; penanda
    "masih ada isi" tinggal bayangan tepi di bawah ini. Pemilihnya memakai awalan
@@ -518,6 +560,9 @@ button { cursor: pointer; border: none; border-radius: var(--radius); }
 /* Nama menu memakan sisa lebarnya supaya lencana selalu rata kanan — tanpa
    `flex:1` angkanya menempel pada nama dan letaknya berbeda tiap baris. */
 .sisi-isi .item-nav .item-nama { flex: 1; min-width: 0; }
+/* Menu di dalam grup menjorok 12 px dari nama grupnya (ADR-0651, PAKET 11.5) — SELURUH barisnya, termasuk
+   sorot aktif dan hover, supaya tepi kiri sorotnya ikut menjorok. Daftar mandiri (Bantuan) tidak punya grup. */
+.sisi-isi .sisi-daftar:not(.sisi-mandiri) .item-nav { margin-left: 12px; width: calc(100% - 12px); }
 
 /* ==================== LENCANA NAV ====================
    Angka kecil "berapa yang menunggu tindakan di sana". Abu-abu, BUKAN merah:
@@ -704,7 +749,13 @@ button { cursor: pointer; border: none; border-radius: var(--radius); }
 }
 #app.sisi-lipat .sisi-atas:has(#btnLipat:focus-visible) .sisi-logo { box-shadow: var(--cincin); }
 #app.sisi-lipat .sisi-isi { padding: 4px 8px 14px; }
+#app.sisi-lipat .sisi-cari { padding: 10px 8px 2px; display: flex; justify-content: center; }
+#app.sisi-lipat .sisi-cari > input[type=search], #app.sisi-lipat .sisi-cari-kbd { display: none; }
+#app.sisi-lipat .sisi-cari-ikon { position: static; width: 40px; height: 40px; border-radius: var(--radius); cursor: pointer; }
+#app.sisi-lipat .sisi-cari-ikon:hover { background: var(--panel-2); color: var(--teks); }
 #app.sisi-lipat .sisi-isi .item-nav { justify-content: center; padding: 10px 0; }
+/* Dilipat (ikon saja): tidak menjorok, ikon tetap di tengah (ADR-0651). */
+#app.sisi-lipat .sisi-isi .sisi-daftar .item-nav { margin-left: 0; width: 100%; }
 /* Terlipat: namanya tetap ADA (dibaca pembaca layar, dan flyout mengambil
    isinya) tapi tidak memakan satu piksel pun. */
 #app.sisi-lipat .sisi-isi .item-nav .item-nama {
@@ -1916,8 +1967,18 @@ tr[data-asal-angka]:hover td, tr[data-asal-angka]:focus-visible td { background:
 .tirai.laci > .modal {
   height: 100vh; height: 100dvh; max-height: none; max-width: min(960px, 92vw); width: 100%;
   border-radius: 18px 0 0 18px; margin: 0; display: flex; flex-direction: column;
-  animation: laciMasuk .26s cubic-bezier(.2,.8,.2,1);
+  animation: laciMasuk var(--gerak-panel) var(--gerak-panel-kurva);
 }
+/* Panel geser MENUTUP = kebalikan membuka (ADR-0650, PAKET 11.4): `tampil` sudah dibuang seketika oleh
+   tutupModal, kelas sementara `menutup` menahan gambarnya selama --gerak-panel — panel meluncur keluar ke
+   kanan, latar gelap + blur memudar. Selama itu panel tidak bisa diketuk dan layar di belakangnya sudah bisa
+   dipakai. Bayangan ikut hilang di bingkai terakhir. Satu angka untuk buka dan tutup. */
+:root { --gerak-panel: 320ms; --gerak-panel-kurva: cubic-bezier(.4,0,.2,1); }
+.tirai.laci.menutup { display: flex; pointer-events: none;
+  animation: laciLatarKeluar var(--gerak-panel) var(--gerak-panel-kurva) forwards; }
+.tirai.laci.menutup > .modal { animation: laciKeluar var(--gerak-panel) var(--gerak-panel-kurva) forwards; }
+@keyframes laciKeluar { from { transform: none; } to { transform: translateX(100%); box-shadow: none; } }
+@keyframes laciLatarKeluar { to { background-color: transparent; backdrop-filter: blur(0); } }
 .tirai.laci > .modal > .aksi-modal { position: sticky; bottom: -22px; background: var(--panel);
   padding: 12px 0 14px; margin-top: auto; border-top: 1px solid var(--garis); z-index: 2; }
 /* Dokumen bergaya kertas berpadding 14 px, bukan 22 px: tanpa ini tombolnya
@@ -1940,7 +2001,7 @@ tr[data-asal-angka]:hover td, tr[data-asal-angka]:focus-visible td { background:
 #isiTabelDash td { vertical-align: top; }
 @keyframes laciMasuk { from { transform: translateX(100%); } to { transform: none; } }
 @media (max-width: 620px) { .tirai.laci > .modal { max-width: 100vw; border-radius: 0; } }
-@media (prefers-reduced-motion: reduce) { .tirai.laci > .modal { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .tirai.laci > .modal { animation: none; } .tirai.laci.menutup { display: none; } }
 
 /* ==================== LAYAR BAYAR ====================
    Kembalian dulu duduk di ujung isi modal, dan modal ini panjang: di HP
@@ -2529,6 +2590,8 @@ a.mini-tautan:focus-visible { outline: 2px solid var(--utama); outline-offset: 2
 .dr-baris { display: flex; align-items: baseline; gap: 6px; padding: 4px 0; border-bottom: 1px solid var(--garis-halus); font-size: var(--fs-12); line-height: 1.35; }
 .dr-baris:last-child { border-bottom: 0; }
 .dr-nama { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Nomor peringkat di kartu dasbor (ADR-0647): sama dengan .top-cab .no — redup, rata kanan, tabular. */
+.dr-baris > .no { flex: 0 0 14px; text-align: right; color: var(--teks-redup); font-variant-numeric: tabular-nums; }
 /* Boleh MENYUSUT (bagian 302): alasan void yang panjang dulu mendorong .dr-nama
    sampai lebar 0 — nomor notanya hilang dan barisnya menjulur keluar kartu. */
 .dr-sub { color: var(--teks-redup); font-size: var(--fs-11); white-space: nowrap; min-width: 0; flex: 0 1 auto; max-width: 55%; overflow: hidden; text-overflow: ellipsis; }
@@ -2538,8 +2601,8 @@ a.mini-tautan:focus-visible { outline: 2px solid var(--utama); outline-offset: 2
 .dr-kosong { color: var(--teks-redup); font-size: var(--fs-12); padding: 6px 0; }
 .ringkas-dash { display: flex; gap: 6px; margin: 0 0 4px; flex-wrap: wrap; }
 .lencana.abu { background: var(--panel-2); color: var(--teks-redup); }
-.dua-dash { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
-@media (max-width: 560px) { .dua-dash { grid-template-columns: 1fr; } }
+.dua-dash { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 16px; }   /* minmax(0): baris bernomor (ADR-0647) tidak melebarkan kolom di HP 320 */
+@media (max-width: 560px) { .dua-dash { grid-template-columns: minmax(0, 1fr); } }
 /* margin 12px: ambang uji-ruang — di bawah itu empat kotak angka dan dua daftar
    di bawahnya terbaca sebagai satu blok yang pecah. */
 .petak-mini.petak-stok-mini { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
@@ -3253,6 +3316,30 @@ table.matriks-kons .kosong { color: var(--teks-redup); opacity: .4; }
 .baris-dihitung[hidden] { display: none; }
 .baris-dihitung > span { color: var(--teks-redup); font-size: var(--fs-12); }
 .baris-dihitung > .tombol { min-height: 40px; display: inline-flex; align-items: center; gap: 6px; }
+/* PAKET 11.3 (ADR-0649): > 620 px jam + "Hitung ulang" dan Ekspor/Cetak A4 naik ke baris Periode/Cabang, rata
+   kanan, sejajar bawah kotaknya; baris sendiri di atas hanya untuk HP. Tautannya bentuk "Muat ulang" Audit,
+   sasaran ketuk 40 px. */
+.segar-keu { display: flex; align-items: center; gap: 12px; margin-left: auto; min-height: 40px; }
+.segar-keu-jam { display: inline-flex; align-items: center; gap: 8px; color: var(--teks-redup); font-size: var(--fs-12); white-space: nowrap; }
+.segar-keu-jam[hidden], .segar-keu-ekspor:empty { display: none; }
+.segar-keu-jam > .audit-muat-ulang { min-height: 40px; }
+.segar-keu-ekspor > .ekspor > .tombol, .segar-keu-ekspor > .tombol { min-height: 40px; }
+.ekspor-baris { margin-left: auto; }
+@media (min-width: 621px) {
+  #keuDihitung.baris-dihitung { display: none; }
+}
+@media (max-width: 620px) {
+  .segar-keu, .ekspor-baris { display: none; }
+}
+/* Tablet tegak: Periode 160 + Cabang 160 + jam + Ekspor tidak muat sebaris — Ekspor pindah ke ⋮ di ujung baris
+   tab (bentuk HP, Paket 5 butir 5.6), tidak jatuh sendirian ke baris kedua. Ambang diukur uji-keu-baris. */
+@media (min-width: 621px) and (max-width: 800px) {
+  #keuEkspor { display: none; }
+  #keuUnduhHp:not(:empty) { display: block; }
+  .tab-jendela:has(> #keuUnduhHp:not(:empty)) { position: relative; }
+  .tab-jendela > #keuUnduhHp { position: absolute; top: 4px; right: 0; z-index: 2; }
+  .tab-jendela:has(> #keuUnduhHp:not(:empty)) > .tab-modal { margin-right: 48px; }
+}
 /* Tabel Harga janggal, delapan kolom (ADR-0620): kepala satu baris. Sel ditandai KELAS, bukan nomor kolom — aturan
    nth-child tabel sepuluh kolom (5.9) mengenai kolom yang salah begitu kolomnya bergeser. Nomor nota tidak patah;
    nama barang boleh patah (≥ 130 px); "per unit" dan izin kasir satu baris. Jarak sel 8 px seperti .tabel-padat.
@@ -3299,6 +3386,9 @@ table.matriks-kons .kosong { color: var(--teks-redup); opacity: .4; }
 .r6-hp { display: none; }
 .lap-basi-tanda.galat { color: var(--bahaya); }
 [data-basi] :is(button, select, input, a.tombol) { pointer-events: none; opacity: .5; }
+/* Ekspor di luar wadahnya (ADR-0649): terkunci bersama wadah asalnya; penolak kliknya di pos.js. */
+#layarKeuangan:has(#hasilKeuangan[data-basi]) [data-basi-ikut="#hasilKeuangan"] :is(button, a.tombol),
+#layarJurnal:has(#hasilJurnal[data-basi]) [data-basi-ikut="#hasilJurnal"] :is(button, a.tombol) { pointer-events: none; opacity: .5; }
 /* Coba lagi di tanda gagal tetap bisa ditekan (bagian 502). */
 [data-basi] .lap-basi-tanda button[data-coba-lap] { pointer-events: auto; opacity: 1; margin-left: 6px; }
 .petak.laporan-sempit { max-width: 1180px; }
@@ -3416,6 +3506,18 @@ table.matriks-kons tr.subtotal td.akun { background: var(--panel-2); }
   .riwayat-10:not(.semua) .tombol-semua { display: flex; width: 100%; justify-content: center; margin-top: 12px; }
 }
 .ket-lr-cabang { margin: 10px 0 0; color: var(--teks-redup); font-size: var(--fs-12); }
+/* Berperingkat (ADR-0647, Pemantauan void/retur): kolom # dirapatkan dan nama di kolom kedua boleh patah —
+   tiga kartu sebaris di laptop 1280 px tergeser 3–49 px oleh kolom # selebar 54 px. */
+.kartu > .gulir-x > table.lr-cabang > :is(thead, tbody) > tr > :is(th, td).sempit:first-child { padding-right: 4px; }
+.kartu > .gulir-x > table.lr-cabang > tbody > tr > td.sempit:first-child + td { white-space: normal; }
+/* ≥ 901 px (kartu Void/Retur tiga sebaris, 320 px di laptop): judul kolom nama boleh patah dan jarak
+   antarkolom 8 px — kolom # menambah 44 px dan judul "Di-void oleh" yang tidak patah mengunci lebar namanya. */
+@media (min-width: 901px) {
+  .kartu > .gulir-x > table.lr-cabang:has(> tbody > tr > td.sempit) > :is(thead, tbody) > tr > :is(th, td) { padding-left: 8px; padding-right: 8px; }
+  .kartu > .gulir-x > table.lr-cabang:has(> tbody > tr > td.sempit) > :is(thead, tbody) > tr > :is(th, td):first-child { padding-left: var(--tepi-x); padding-right: 4px; }
+  .kartu > .gulir-x > table.lr-cabang:has(> tbody > tr > td.sempit) > :is(thead, tbody) > tr > :is(th, td):last-child { padding-right: var(--tepi-x); }
+  .kartu > .gulir-x > table.lr-cabang:has(> tbody > tr > td.sempit) > thead > tr > th.sempit + th { white-space: normal; }
+}
 /* LEBAR TANGGUNG (bagian 536, diukur dengan Rp 9.999.999.999 di semua kolom): tujuh kolom
    miliaran butuh 785 px; di HP mendatar (wadah 579 px) dan tablet tegak (708 px) tabelnya
    bergulir dan yang tersembunyi justru Laba bersih & Margin. 621–700 px: ringkas tiga kolom
@@ -3447,6 +3549,9 @@ table.matriks-kons tr.subtotal td.akun { background: var(--panel-2); }
     white-space: nowrap; border-bottom: 1px solid var(--garis-halus);
   }
   .kartu > .gulir-x > table.lr-cabang > tbody > tr > td:first-child { padding-left: 0; text-align: left; white-space: normal; }
+  /* Berperingkat (ADR-0647): kolom # yang sempit di depan, nama di kolom kedua tetap boleh patah. */
+  .kartu > .gulir-x > table.lr-cabang > tbody > tr > td.sempit:first-child { white-space: nowrap; }
+  .kartu > .gulir-x > table.lr-cabang > tbody > tr > td.sempit:first-child + td { text-align: left; white-space: normal; }
   .kartu > .gulir-x > table.lr-cabang > thead > tr > th { padding: 8px 0 8px 8px; }
   .kartu > .gulir-x > table.lr-cabang > thead > tr > th:first-child { padding-left: 0; }
   .gulir-x > table.lr-cabang > tbody > tr > td::before { content: none; }
@@ -3862,7 +3967,6 @@ html[data-tema="gelap"] .tirai.laci > .modal .tab-jendela > .tab-modal button:no
     color: var(--utama); text-align: left; }
 }
 @media (max-width: 620px) {
-  .kartu-unduh { display: none; }
   .unduh-hp:not(:empty) { display: block; }
   .tab-jendela:has(> .unduh-hp:not(:empty)) { position: relative; }
   .tab-jendela > .unduh-hp { position: absolute; top: 4px; right: 6px; z-index: 2; }
@@ -4125,6 +4229,12 @@ tr.baris-pindai > td { animation: sorot-pindai 1.2s ease-out; }
     background: none; border-color: transparent;
   }
   #app.sisi-lipat .sisi-isi .item-nav { justify-content: flex-start; padding: 8px 10px; }
+  /* Laci: kotak cari utuh walau keadaan lipat tersimpan (ADR-0652). */
+  #app.sisi-lipat .sisi-cari { display: block; padding: 10px 10px 2px; }
+  #app.sisi-lipat .sisi-cari > input[type=search] { display: block; }
+  #app.sisi-lipat .sisi-cari-ikon { position: absolute; width: 34px; height: 40px; cursor: text; }
+  /* Laci: "terlipat" tidak berlaku, menjoroknya kembali (ADR-0651). */
+  #app.sisi-lipat .sisi-isi .sisi-daftar:not(.sisi-mandiri) .item-nav { margin-left: 12px; width: calc(100% - 12px); }
   #app.sisi-lipat .sisi-grup {
     height: auto; padding: 16px 10px 6px; margin: 0; border-top: none; color: var(--teks-redup);
   }
@@ -4710,6 +4820,12 @@ tr.baris-pindai > td { animation: sorot-pindai 1.2s ease-out; }
     display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden;
   }
   .gulir-x > table:is([data-hp="ringkas"], [data-hp="dua"]):not(#_) > tbody > tr > td[data-hp="judul"] * { text-align: left; }
+  /* Daftar peringkat (ADR-0647): kolom # bukan kolom di kartu — nomornya ikut di depan judul. */
+  .gulir-x > table:is([data-hp="ringkas"], [data-hp="dua"]):not(#_) > :is(thead, tbody, tfoot) > tr > :is(td, th)[data-hp="no"] { display: none; }
+  .gulir-x > table:is([data-hp="ringkas"], [data-hp="dua"]):not(#_) > tbody > tr > td[data-hp="judul"][data-no]::before {
+    content: attr(data-no) ". "; position: static; display: inline; width: auto;
+    font-weight: 400; color: var(--teks-redup); font-variant-numeric: tabular-nums;
+  }
   /* Judul dua kolom (Pulsa › Laporan: Tanggal + Shift): yang pertama selebar isinya, yang terakhir
      mengisi sisa baris sampai angka utama. */
   .gulir-x > table[data-hp="ringkas"]:not(#_) > tbody > tr > td[data-hp="judul"]:has(~ td[data-hp="judul"]) { flex: 0 1 auto; }

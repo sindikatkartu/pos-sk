@@ -2766,7 +2766,11 @@ function pulihkanTandaBasi(w) {
 /* Diperiksa dulu: pos.js juga dimuat Node (require) dan sandbox uji dengan
    `document` tiruan tanpa addEventListener. */
 if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') document.addEventListener('click', (e) => {
-  const basi = e.target && e.target.closest && e.target.closest('[data-basi]');
+  /* Ekspor yang tinggal DI LUAR wadahnya (baris Periode/Cabang, ⋮ baris tab — ADR-0649) menandai wadah
+     asalnya dengan data-basi-ikut, dan ikut ditolak selama wadah itu memajang angka tersimpan. */
+  const ikut = e.target && e.target.closest && e.target.closest('[data-basi-ikut]');
+  const asal = ikut ? document.querySelector(ikut.dataset.basiIkut) : null;
+  const basi = (e.target && e.target.closest && e.target.closest('[data-basi]')) || (asal && asal.dataset.basi ? asal : null);
   if (!basi) return;
   e.preventDefault();
   e.stopImmediatePropagation();
@@ -2890,3 +2894,29 @@ function kurvaMonoton(p) {
   }
   return d;
 }
+
+/**
+ * NOMOR PERINGKAT (ADR-0647, PAKET 11.1). Satu penolong untuk semua daftar peringkat — pembuat tabel
+ * (tabelPolos/tabel, lapTabel, tabelCetakLaporan, barisDash) memakainya lewat satu pilihan, bukan dirakit
+ * per pemanggil. Nomor = peringkat ASLI dari urutan data (indeks + 1 SEBELUM disaring), disimpan di baris
+ * (`_peringkat`): mencari, menyaring, dan mengurut ulang lewat kepala kolom tidak menghitung ulang.
+ * Seri (nilai sama) tetap 1, 2, 3 menurut urutan server. Baris total (`_total`) tidak bernomor.
+ */
+const Peringkat = {
+  /** Beri nomor menurut urutan `rows`. `ulang` = timpa nomor lama (urutan sumbernya berubah). */
+  nomori(rows, ulang) {
+    let n = 0;
+    (rows || []).forEach((r) => {
+      if (!r || typeof r !== 'object' || r._total) return;
+      n++;
+      if (ulang || r._peringkat === undefined || r._peringkat === null) r._peringkat = n;
+    });
+    return rows;
+  },
+  /** Kolom `#` paling kiri: rata kanan, sempit, angka tebal (bentuk Poin). `ambil` = pengganti `_peringkat`. */
+  kolom(ambil) {
+    const no = ambil || ((r) => r && r._peringkat);
+    return { judul: '#', angka: true, kelas: 'sempit', peringkat: true, nilai: (r) => no(r),
+      render: (r) => { const v = no(r); return v === undefined || v === null || v === '' ? '' : '<strong>' + v + '</strong>'; } };
+  },
+};
