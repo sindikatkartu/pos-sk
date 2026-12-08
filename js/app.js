@@ -160,9 +160,12 @@ async function keluarAkun() {
  * itulah yang dibaca saat serah terima laci. Dialognya tanpa Batal; menutupnya
  * dengan Esc atau klik di luar tetap berakhir keluar.
  */
-async function keluarSesudahTutupShift(ringkas, yangDitutup) {
+async function keluarSesudahTutupShift(ringkas, yangDitutup, tutupPopup) {
+  /* tutupPopup (ADR-0644, PAKET 10.1): pop-up Tutup shift tetap terbuka — tombolnya berputar lewat penanda
+     sibuk — sampai pemeriksaan di bawah selesai, lalu ditutup tepat sebelum dialog/pesan berikutnya muncul. */
+  const lepasPopup = () => { if (tutupPopup) tutupPopup(); };
   const u = APP_STATE.user;
-  if (!jenisShiftAkun(u)) return false;
+  if (!jenisShiftAkun(u)) { lepasPopup(); return false; }
   let masihBuka = '';
   if (yangDitutup === 'pulsa' && APP_STATE.idShift) masihBuka = 'Shift kasir';
   if (yangDitutup === 'kasir' && bolehIzin('pulsa', 'lihat')) {
@@ -173,6 +176,7 @@ async function keluarSesudahTutupShift(ringkas, yangDitutup) {
          sesi yang tertinggal justru yang sedang dicegah. */
     }
   }
+  lepasPopup();
   if (masihBuka) {
     Admin.toast(masihBuka + ' masih buka. Tutup juga, lalu akun ini keluar sendiri.', 'galat');
     return false;
@@ -10170,10 +10174,17 @@ function pasangEvent() {
          belum selesai — dan menutupnya begitu saja akan membuang angka selisih,
          justru angka yang paling perlu dibaca saat serah terima laci. */
       APP_STATE.hasilTutupShift = d;
-      $('#tsHasil').innerHTML = '';
-      $('#tsKasFisik').value = '0';
-      $('#tsCatatan').value = '';
-      $('#tiraiTutupShift').classList.remove('tampil');
+      /* Pop-up TIDAK ditutup di sini (ADR-0644, PAKET 10.1): dulu ia hilang lalu layar diam selama periksaShift
+         dan pemeriksaan shift pulsa (dua permintaan) sebelum dialog "Shift ditutup" muncul. Kini ia tetap
+         terbuka dengan tombolnya berputar (penanda sibuk mengikuti rantai permintaannya) sampai keduanya
+         selesai. */
+      const tutupPopup = () => {
+        if (!$('#tiraiTutupShift').classList.contains('tampil')) return;
+        $('#tsHasil').innerHTML = '';
+        $('#tsKasFisik').value = '0';
+        $('#tsCatatan').value = '';
+        $('#tiraiTutupShift').classList.remove('tampil');
+      };
       /* Layar di belakang modal disegarkan SEKARANG, dari keadaan yang sudah
          pasti (notanya diterima server, shiftnya tertutup) — bukan menunggu
          periksaShift() yang masih harus bertanya lagi ke server. Tanpa ini ada
@@ -10188,7 +10199,8 @@ function pasangEvent() {
         Math.abs(d.selisih) < 1 ? 'sukses' : 'galat');
       /* Akun shift dikeluarkan sesudah hasilnya dibaca — bagian 284. */
       await keluarSesudahTutupShift(Math.abs(d.selisih) < 1
-        ? 'Kas cocok.' : 'Selisih kas ' + rpTeks(d.selisih) + '.', 'kasir');
+        ? 'Kas cocok.' : 'Selisih kas ' + rpTeks(d.selisih) + '.', 'kasir', tutupPopup);
+      tutupPopup();
     } catch (e) {
       /* Shift yang TIDAK ADA di server, atau yang ternyata sudah tertutup,
          harus dilepaskan perangkat ini — bukan ditampilkan sebagai galat lalu

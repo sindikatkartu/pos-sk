@@ -548,7 +548,11 @@ const Admin = (() => {
     /* Dokumen dibuka sebagai panel geser dari kanan (ADR-0584): daftar asalnya
        tetap terlihat di sebelahnya — pola side sheet untuk rincian. */
     $('#tiraiUmum').classList.add('laci');
-    if (jenisMuat) { Rangka.ingat(m.querySelector('.isi-dok'), 'dok:' + jenisMuat, { tanpaLayar: true }); ingatKakiDok(m, jenisMuat); }
+    /* Pesan galat TIDAK diingat sebagai bentuk dokumen jenis itu (ADR-0644): rangka berikutnya akan
+       berbentuk satu kotak pesan, bukan dokumen. */
+    const isiDok = m.querySelector('.isi-dok');
+    const hanyaGalat = !!isiDok && isiDok.children.length === 1 && isiDok.firstElementChild.matches('.pesan.galat');
+    if (jenisMuat && !hanyaGalat) { Rangka.ingat(m.querySelector('.isi-dok'), 'dok:' + jenisMuat, { tanpaLayar: true }); ingatKakiDok(m, jenisMuat); }
   }
   /* Kaki dokumen yang terakhir dilihat per jenis (ADR-0606 butir 3.3, pembanding screenshot sesi diskusi):
      selama memuat kaki sudah menyiapkan tempat tombol isi akhirnya (Cetak, Batalkan pembelian, …) sebagai
@@ -594,6 +598,14 @@ const Admin = (() => {
       bukaModal(judul, '<div aria-busy="true" aria-label="Memuat">' + (rangkaUmum || rangkaBaris(4, ['70%', '54%', '64%', '46%'])) + '</div>');
     }
     const tiket = m._tiketBuka;
+    return () => $('#tiraiUmum').classList.contains('tampil') && m._tiketBuka === tiket;
+  }
+  /** Pemuat berwadah PANEL (ADR-0644, PAKET 10.1 golongan C): panel geser dibuka SAAT DIKLIK, berisi
+   *  rangka, lalu pemanggil mengisinya sesudah data datang — wadahnya sama dengan hasil akhirnya, jadi
+   *  tidak ada pergantian bentuk. Memulangkan masih() seperti bukaMemuat; gagal → pemanggil menutupnya. */
+  function bukaMemuatPanel(judul, rangka) {
+    bukaPanel(judul, '<div aria-busy="true" aria-label="Memuat">' + (rangka || rangkaBaris(8, ['80%', '62%', '72%', '54%'])) + '</div>');
+    const m = $('#modalUmum'), tiket = m._tiketBuka;
     return () => $('#tiraiUmum').classList.contains('tampil') && m._tiketBuka === tiket;
   }
   /* Rangka umum dokumen untuk pembukaan pertama tiap jenis: judul + keterangan, kepala tabel, baris,
@@ -4606,9 +4618,13 @@ const Admin = (() => {
   async function editorProduk(sku) {
     let p = null;
     if (sku) {
+      const masih = bukaMemuatPanel('Ubah produk — ' + sku);   // ADR-0644: wadah terbuka selama menunggu
       try {
         p = await API.produkSatu({ sku });
+        if (!masih()) return;
       } catch (e) {
+        if (!masih()) return;
+        tutupModal();
         /* GAGAL BERARTI TIDAK DIBUKA. Tidak ada cadangan ke `cacheProduk`.
            Sejak v1.149.0 daftar tidak lagi mengangkut satuan/tier/varian, dan
            `apiSimpanProdukLengkap` MENGHAPUS-LALU-MENULIS-ULANG ketiganya dari
@@ -6522,6 +6538,8 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
        tertulis di 00_Config.gs dan sudah diperbaiki sekali di layar Mitra lama.
        Daftar kosong lebih baik daripada layar yang tidak bisa dibuka: nomor
        faktur dan barangnya tetap bisa dicatat, suppliernya menyusul. */
+    const judulBeli = o.po ? 'Pembelian dari ' + o.po.no_dokumen : 'Pembelian baru';
+    const masih = bukaMemuatPanel(judulBeli);   // ADR-0644: wadah terbuka selama menunggu
     const [sup, prod] = await Promise.all([
       /* Ditangkap DAN dikatakan. Menelan galatnya diam-diam sama buruknya
          dengan menjatuhkan layarnya: dropdown supplier yang kosong tanpa sebab
@@ -6534,9 +6552,10 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
         return [];
       }),
       API.daftarProduk({ ramping: true })
-    ]);
+    ]).catch((e) => { if (masih()) tutupModal(); throw e; });
+    if (!masih()) return;
     uuidPembelian = crypto.randomUUID ? crypto.randomUUID() : 'B' + Date.now();
-    bukaPanel(o.po ? 'Pembelian dari ' + o.po.no_dokumen : 'Pembelian baru', `
+    bukaPanel(judulBeli, `
       <div class="baris3">
         <div class="grup"><label>Tanggal</label><input type="date" id="beliTanggal" value="${tanggalLokal()}"></div>
         <div class="grup"><label>No dokumen / faktur</label><input type="text" id="beliNo" placeholder="Kosong = nomor otomatis"></div>
@@ -6884,10 +6903,12 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
   }
 
   async function formRencanaBeli(r) {
+    const masih = bukaMemuatPanel(r ? 'Ubah prapesan' : 'Prapesan baru');   // ADR-0644
     const [sup, kat] = await Promise.all([
       API.daftarSupplier().catch((e) => { toast('Daftar supplier tidak bisa dimuat — ' + (e.message || e), 'galat'); return []; }),
       katalogSemuaCabang()
-    ]);
+    ]).catch((e) => { if (masih()) tutupModal(); throw e; });
+    if (!masih()) return;
     const nilai0 = r && r.dari && r.sampai ? 'kustom' : PERIODE_PO_ED.nilai;
     poEd = {
       uuid: r ? r.uuid : (crypto.randomUUID ? crypto.randomUUID() : 'PO' + Date.now()),
@@ -9512,14 +9533,18 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
    * izin POS-nya membolehkan melihat pulsa bisa membukanya.
    */
   async function bukaFotoPulsa(fileId) {
+    /* Pop-up terbuka selama menunggu (ADR-0644), pola foto absensi — bukan toast. */
+    bukaModal('Foto buku catatan', '<p class="petunjuk">Mengambil foto…</p>');
+    const m = $('#modalUmum'), tiket = m._tiketBuka;
+    const masih = () => $('#tiraiUmum').classList.contains('tampil') && m._tiketBuka === tiket;
     try {
-      toast('Mengambil foto…');
       const f = await API.fotoPulsa({ file_id: fileId });
+      if (!masih()) return;
       bukaModal(f.nama_file || 'Foto buku catatan',
         `<img src="data:${esc(f.mime || 'image/jpeg')};base64,${esc(f.data)}"
               alt="${esc(f.nama_file)}"
               style="max-width:100%;height:auto;border-radius:8px;display:block">`);
-    } catch (e) { toast(e.message, 'galat'); }
+    } catch (e) { if (masih()) bukaModal('Foto buku catatan', `<div class="pesan galat">${esc(e.message)}</div>`); }
   }
 
   /** Langkah DUA: berkas yang SAMA dikirim lagi, kali ini untuk disimpan. */
@@ -9921,13 +9946,13 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
      memantau tiga cabang berarti pindah cabang tiga kali. Angkanya dari
      server (apiSaldoPulsaCabang), fungsi yang sama dengan Uji kebenaran. */
   async function muatSaldopulsa() {
-    const masih = memuat('#isiSaldopulsa');
-    try {
-      const _j5 = await API.saldoPulsaCabang();
-      if (!masih()) return;
-      $('#isiSaldopulsa')._d = _j5;
+    /* Data terakhir dulu (ADR-0646, PAKET 10.3): tampil dari simpanan seketika, lalu disegarkan dari server —
+       pola Kas & Bank (muatTersimpan). Tab Shift TIDAK: layar kerja petugas, selalu segar. */
+    /* Berawalan daftar_: simpanannya dibuang sesudah tulisan sendiri (Catat topup), jadi saldo pra-topup tidak tampil. */
+    await muatTersimpan('#isiSaldopulsa', 'pulsa_saldo', 'daftar_saldo_pulsa', {}, () => API.saldoPulsaCabang(), (d) => {
+      $('#isiSaldopulsa')._d = d;
       gambarSaldopulsa();
-    } catch (e) { if (masih()) galat('#isiSaldopulsa', e); }
+    });
   }
 
   function gambarSaldopulsa() {
@@ -10086,19 +10111,17 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
   }
 
   async function muatHasilLapulsa() {
-    const masih = memuat('#hasilLapulsa');
-    try {
-      /* Cabang dikirim hanya oleh peran lintas cabang; peran lain tetap dikunci
-         server ke cabangnya sendiri, apa pun yang dikirim (bagian 251). */
-      const d = await API.daftarShiftPulsa({
-        dari: $('#lapulsaDari').value, sampai: $('#lapulsaSampai').value,
-        cabang: $('#lapulsaCabang')?.value || '' });
-      if (!masih()) return;
+    /* Cabang dikirim hanya oleh peran lintas cabang; peran lain tetap dikunci
+       server ke cabangnya sendiri, apa pun yang dikirim (bagian 251). */
+    const par = { dari: $('#lapulsaDari').value, sampai: $('#lapulsaSampai').value, cabang: $('#lapulsaCabang')?.value || '' };
+    /* Data terakhir dulu (ADR-0646, PAKET 10.3). Jenis berawalan daftar_: simpanannya dibuang sesudah tulisan
+       sendiri (Koreksi/Hapus shift, buangSimpanDaftar), jadi daftar pra-tulisan tidak tampil lagi. */
+    await muatTersimpan('#hasilLapulsa', 'lapulsa', 'daftar_shift_pulsa', par, () => API.daftarShiftPulsa(par), (d) => {
       $('#hasilLapulsa')._rows = d.shift || [];
       /* undefined = server tidak mengirim (bukan pengaju, atau gagal dibaca) — bukan "kosong". */
       $('#hasilLapulsa')._pengajuan = Array.isArray(d.pengajuan_saya) ? d.pengajuan_saya : null;
       gambarLaporanpulsa();
-    } catch (e) { if (masih()) galat('#hasilLapulsa', e); }
+    });
   }
 
   /* Tombolnya disembunyikan tanpa izin, DAN endpointnya menuntut izin yang
@@ -10225,9 +10248,11 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
      sama): di tengah rantai, saldo akhir sudah menjadi saldo awal shift
      berikutnya. Saldo awal tidak pernah bisa diubah — ia warisan. */
   async function bukaKoreksiShift(id) {
+    const masih = bukaMemuat('Koreksi shift', null);   // ADR-0644: pop-up terbuka selama menunggu
     let r;
     try { r = await API.rincianShiftPulsa({ id_shift: id }); }
-    catch (e) { return toast(e.message, 'galat'); }
+    catch (e) { if (masih()) tutupModal(); return toast(e.message, 'galat'); }
+    if (!masih()) return;
     const s = r.shift || {}, saldo = r.saldo || [];
     const ujung = !!((($('#hasilLapulsa') || {})._rows || []).find((x) => String(x.id_shift) === id) || {}).bisa_hapus;
     const nama = {};
@@ -10418,9 +10443,11 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
 
   /** `judul` = "Shift Pagi · SK01 · 05/12/26" dari baris laporannya (ADR-0619): ID shift tidak dikenali petugas. */
   async function bukaRiwayatKoreksi(id, judul) {
+    const masih = bukaMemuatPanel('Riwayat koreksi — ' + (judul || id));   // ADR-0644
     let d;
     try { d = await API.riwayatKoreksiShiftPulsa({ id_shift: id }); }
-    catch (e) { return toast(e.message, 'galat'); }
+    catch (e) { if (masih()) tutupModal(); return toast(e.message, 'galat'); }
+    if (!masih()) return;
     const rw = d.riwayat || [];
     bukaPanel('Riwayat koreksi — ' + (judul || id),   /* ADR-0640 */ rw.length ? rw.map((x) => `
       <div class="riwayat-koreksi">
@@ -11777,6 +11804,62 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
   /* Stok janggal (7.5, ADR-0626) tab keempat, Transaksi janggal (7.6, ADR-0625) kelima — persis spesifikasi Paket 7. */
   const TAB_AUDIT = [['jejak', 'Jejak audit'], ['galat', 'Error aplikasi'], ['harga', 'Harga janggal'], ['stok', 'Stok janggal'], ['transaksi', 'Transaksi janggal']];
 
+  /* SIMPANAN 5 MENIT menu Audit (ADR-0645, PAKET 10.2; pemilik: "Maks 5 menit"). Tiap tab 3–14 dtk di server
+     (diukur), dan dulu dibayar lagi tiap pindah tab, ganti saringan, dan tiap "Tandai ditinjau". Kunci = akun +
+     tab + saringan; di MEMORI saja, jadi hilang saat halaman dimuat ulang dan tidak terbawa ke akun lain.
+     Umurnya terlihat di baris "Diperbarui pukul HH.MM · Muat ulang" (barisSegarAudit). */
+  const UMUR_AUDIT = 5 * 60 * 1000;
+  const _simpanAudit = new Map();
+  /* Hak lintas cabang & harga modal ikut di kunci, seperti kunciLap (pos.js): hak yang dicabut di tengah sesi
+     tidak menggambar modal dari simpanan (peninjau rilis PAKET 10). */
+  const kunciAudit = (tab, par) => {
+    const f = APP_STATE.flag || {};
+    return JSON.stringify([(APP_STATE.user || {}).id_user || '', tab, par || {},
+      (f.akses_lintas_cabang ? 'L' : '') + (f.lihat_harga_modal ? 'M' : '')]);
+  };
+  const _auditTerakhir = {};   // tab → kunci simpanan yang terakhir digambar
+  /** { data, waktu } dari simpanan bila umurnya < 5 menit; selain itu ambil() lalu simpan.
+   *  pakaiSimpanan: gambar ulang sesudah "Tandai ditinjau" — dari simpanan walau umurnya lewat. */
+  async function ambilAudit(tab, par, ambil, pakaiSimpanan) {
+    const k = kunciAudit(tab, par), s = _simpanAudit.get(k);
+    _auditTerakhir[tab] = k;
+    if (s && (pakaiSimpanan || Date.now() - s.waktu < UMUR_AUDIT)) return s;
+    const baru = { data: await ambil(), waktu: Date.now() };
+    _simpanAudit.set(k, baru);
+    return baru;
+  }
+  /** lainSaja: simpanan yang sedang digambar dibiarkan — dipakai sesudah tanda di tempat, supaya saringan lain
+   *  tab itu tidak menggambar baris yang sama sebagai "belum" dari simpanannya. */
+  function buangAudit(tab, lainSaja) {
+    [..._simpanAudit.keys()].forEach((k) => {
+      if (JSON.parse(k)[1] === tab && !(lainSaja && k === _auditTerakhir[tab])) _simpanAudit.delete(k);
+    });
+  }
+  /** Baris umur data di atas daftar (bentuk potret/paket-10/10.2-audit-diperbarui.png). */
+  function barisSegarAudit(tab, waktu) {
+    const j = new Date(waktu), dd = (n) => String(n).padStart(2, '0');
+    return `<p class="petunjuk audit-segar"><span>Diperbarui pukul ${dd(j.getHours())}.${dd(j.getMinutes())}</span><span aria-hidden="true">·</span>` +
+      `<button type="button" class="audit-muat-ulang" data-audit-muat-ulang="${esc(tab)}">Muat ulang</button></p>`;
+  }
+  /** "Muat ulang": simpanan tab itu dibuang, lalu tab itu dimuat dari server. */
+  function muatUlangAudit(tab) {
+    buangAudit(tab);
+    if (tab === 'galat') return muatGalatAudit();
+    if (tab === 'harga') return muatDaftarHargaJanggal();
+    if (tab === 'stok') return muatDaftarStokJanggal();
+    if (tab === 'transaksi') return muatDaftarTransaksiJanggal();
+    return muatJejakAudit();
+  }
+  /** Sesudah "Tandai ditinjau" berhasil: baris ditandai DI TEMPAT (data tergambar = isi simpanan, objek yang sama),
+   *  tanpa memuat ulang daftar. Dipakai HANYA bila server menulis tandanya sendiri (`sudah` false/0, semua
+   *  terkirim): penandanya akun ini, sekarang. Bila server menjawab "sudah" (orang lain lebih dulu) atau tidak
+   *  menulis semuanya, daftarnya dimuat ulang dari server — tanda orang lain tidak dikarang (peninjau rilis). */
+  const tandaDitinjauKini = () => {
+    const kini = new Date();   // jam LOKAL (pola konteksCetak), bukan toISOString yang UTC
+    return { oleh: (APP_STATE.user && (APP_STATE.user.nama || APP_STATE.user.username)) || '',
+             waktu: tanggalLokal(kini) + 'T' + kini.toTimeString().substring(0, 8) };
+  };
+
   async function muatAudit(tab) {
     const w = $('#isiAudit');
     if (!w) return;
@@ -11829,21 +11912,26 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     return muatDaftarHargaJanggal();
   }
 
-  async function muatDaftarHargaJanggal() {
+  async function muatDaftarHargaJanggal(pakaiSimpanan) {
     if (!$('#hjDaftar')) return;
     const r0 = Periode.rentang($('#hjPeriode').value) || { dari: $('#hjDari').value, sampai: $('#hjSampai').value };
     if (!r0.dari || !r0.sampai) return;
     const status = $('#hjStatus').value;
+    const par = { dari: r0.dari, sampai: r0.sampai, status };
     const masih = memuat('#hjDaftar');
     try {
-      const d = await API.hargaJanggal({ dari: r0.dari, sampai: r0.sampai, status });
+      const s = await ambilAudit('harga', par, () => API.hargaJanggal(par), pakaiSimpanan);   // ADR-0645
       if (!masih()) return;
+      const d = s.data;
       const rows = d.baris || [];
-      $('#hjJudul').textContent = 'Harga janggal — ' + rows.length + ' nota' + (status === 'belum' ? ' belum ditinjau' : '');
+      $('#hjDaftar')._rows = rows;
+      $('#hjJudul').textContent = 'Harga janggal — ' + (status === 'belum' ? rows.filter((r) => !r.ditinjau).length : rows.length) +
+        ' nota' + (status === 'belum' ? ' belum ditinjau' : '');
       const perBarang = (r, f) => r.barang.map(f).join('<br>');
       const labelSeharusnya = (barang) => { const j = new Set(barang.map((b) => b.jenis));
         return j.size > 1 ? 'batas harga / modal' : j.has('hpp') ? 'modal' : 'batas harga'; };
       $('#hjDaftar').innerHTML = `
+        ${barisSegarAudit('harga', s.waktu)}
         ${rows.length ? petunjukNota() : ''}
         ${tabel([
           /* Delapan kolom, kepala SATU baris (ADR-0620, Paket 7.4): waktu, cabang, kasir, dan izin pindah jadi baris
@@ -11924,19 +12012,23 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     return r.ket ? 'Alasan: ' + r.ket : '';
   };
 
-  async function muatDaftarTransaksiJanggal() {
+  async function muatDaftarTransaksiJanggal(pakaiSimpanan) {
     if (!$('#tjDaftar')) return;
     const r0 = Periode.rentang($('#tjPeriode').value) || { dari: $('#tjDari').value, sampai: $('#tjSampai').value };
     if (!r0.dari || !r0.sampai) return;
     const status = $('#tjStatus').value, jenis = $('#tjJenis').value;
+    const par = { dari: r0.dari, sampai: r0.sampai, status, jenis };
     const masih = memuat('#tjDaftar');
     try {
-      const d = await API.transaksiJanggal({ dari: r0.dari, sampai: r0.sampai, status, jenis });
+      const s = await ambilAudit('transaksi', par, () => API.transaksiJanggal(par), pakaiSimpanan);   // ADR-0645
       if (!masih()) return;
+      const d = s.data;
       const rows = _tjBaris = d.baris || [];
-      $('#tjJudul').textContent = 'Transaksi janggal — ' + rows.length + ' kejadian' + (status === 'belum' ? ' belum ditinjau' : '');
+      $('#tjJudul').textContent = 'Transaksi janggal — ' + (status === 'belum' ? rows.filter((r) => !r.ditinjau).length : rows.length) +
+        ' kejadian' + (status === 'belum' ? ' belum ditinjau' : '');
       const merah = { void: 1, retur: 1 };
       $('#tjDaftar').innerHTML = `
+        ${barisSegarAudit('transaksi', s.waktu)}
         ${rows.some((r) => atributKejadian(r)) ? '<p class="petunjuk">Klik baris untuk membuka sumbernya.</p>' : ''}
         ${tabel([
           /* Cabang punya kolom sendiri di PC; ≤ 1100 px kolomnya disembunyikan dan cabang jadi baris kecil di bawah
@@ -11998,25 +12090,30 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     return atributSumber('audit', 'Buka jejak auditnya', 'audit', { i });
   };
 
-  async function muatDaftarStokJanggal() {
+  async function muatDaftarStokJanggal(pakaiSimpanan) {
     if (!$('#sjDaftar')) return;
     const r0 = Periode.rentang($('#sjPeriode').value) || { dari: $('#sjDari').value, sampai: $('#sjSampai').value };
     if (!r0.dari || !r0.sampai) return;
     const status = $('#sjStatus').value, jenis = $('#sjJenis').value;
+    /* "Sudah" disaring di sini dari "Semua": server hanya mengenal belum/semua (pola Harga janggal). */
+    const par = { dari: r0.dari, sampai: r0.sampai, status: status === 'belum' ? 'belum' : 'semua', jenis };
     const masih = memuat('#sjDaftar');
     try {
-      /* "Sudah" disaring di sini dari "Semua": server hanya mengenal belum/semua (pola Harga janggal). */
-      const d = await API.stokJanggal({ dari: r0.dari, sampai: r0.sampai, status: status === 'belum' ? 'belum' : 'semua', jenis });
+      const s = await ambilAudit('stok', par, () => API.stokJanggal(par), pakaiSimpanan);   // ADR-0645
       if (!masih()) return;
+      const d = s.data;
       const rows = _sjBaris = (d.baris || []).filter((r) => status !== 'sudah' || r.ditinjau);
       /* Jejak audit baris impor dibuka bukaRincianAudit — ia membaca #hasilAudit._rows. */
       $('#hasilAudit')._rows = rows.map((r) => Object.assign({}, r, { id_entitas: r.id }));
       const belum = rows.filter((r) => !r.ditinjau);
-      $('#sjJudul').textContent = 'Stok janggal — ' + rows.length + ' kejadian' +
+      $('#sjJudul').textContent = 'Stok janggal — ' + (status === 'belum' ? belum.length : rows.length) + ' kejadian' +
         (status === 'belum' ? ' belum ditinjau' : status === 'sudah' ? ' sudah ditinjau' : '');
       const merah = { minus: 1 };
       const gagal = d.gagal_cabang || [];
+      /* Daftar yang belum lengkap TIDAK disimpan 5 menit: pesannya menyuruh memuat ulang sebentar lagi. */
+      if (gagal.length) _simpanAudit.delete(kunciAudit('stok', par));
       $('#sjDaftar').innerHTML = `
+        ${barisSegarAudit('stok', s.waktu)}
         ${gagal.length ? `<div class="pesan galat">Barang minus cabang ${esc(gagal.join(', '))} tidak terbaca — daftar barang minus belum lengkap. Muat ulang sebentar lagi.</div>` : ''}
         ${rows.length ? '<p class="petunjuk">Klik baris untuk membuka sumbernya.</p>' : ''}
         ${tabel([
@@ -12060,20 +12157,26 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       const h = await API.tandaiKejadianDitinjau({ daftar: belum.map((r) => ({ id: r.id, aksi: r.aksi, waktu: r.waktu })) });
       toast(ribuan(h.ditandai + h.sudah) + ' kejadian ditandai sudah ditinjau.' + (h.gagal ? ' ' + ribuan(h.gagal) + ' gagal.' : ''), h.gagal ? 'galat' : undefined);
       document.dispatchEvent(new CustomEvent('possk:segarkan-lencana'));   /* lihat tandaiGalat */
-      await muatDaftarStokJanggal();
+      /* Di tempat (ADR-0645) hanya bila SEMUA baris ditulis server sendiri. Server memotong di 200 dan
+         menjawab `sudah` untuk yang lebih dulu ditandai orang lain — dalam kedua hal itu tidak diketahui baris
+         mana yang mana, jadi daftarnya dimuat ulang dari server (peninjau rilis PAKET 10). */
+      if (h.gagal || h.sudah || h.ditandai !== belum.length) { buangAudit('stok'); await muatDaftarStokJanggal(); }
+      else { const tanda = tandaDitinjauKini(); belum.forEach((r) => { r.ditinjau = tanda; }); buangAudit('stok', true); await muatDaftarStokJanggal(true); }
     } catch (x) { toast(x.message, 'galat'); } finally { tombol.disabled = false; }
   }
 
   async function muatJejakAudit() {
     const masih = memuat('#hasilAudit');
     try {
-      const rows = await API.logAudit({ batas: 300 });
+      const s = await ambilAudit('jejak', { batas: 300 }, () => API.logAudit({ batas: 300 }));   // ADR-0645
       if (!masih()) return;
+      const rows = s.data;
       $('#hasilAudit').innerHTML = `
         <div class="kartu">
           <div class="bar-alat"><h3>Jejak audit</h3>
             <div style="flex:1"></div>${menuEkspor('audit')}</div>
           <p class="petunjuk">Catatan setiap perubahan penting. Tidak bisa dihapus dari dalam aplikasi.</p>
+          ${barisSegarAudit('jejak', s.waktu)}
           ${rows.length ? PETUNJUK_KLIK_BARIS('Klik baris untuk membuka isi perubahannya.') : ''}
           ${tabel([
             /* SATU-SATUNYA layar yang SENGAJA tetap yyyy-MM-dd, bukan dd/mm/yy.
@@ -12097,8 +12200,9 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
   async function muatGalatAudit() {
     const masih = memuat('#hasilAudit');
     try {
-      const d = await API.logGalat({ batas: 200 });
+      const s = await ambilAudit('galat', { batas: 200 }, () => API.logGalat({ batas: 200 }));   // ADR-0645
       if (!masih()) return;
+      const d = s.data;
       const rows = d.galat || [];
       const bolehTandai = bolehIzin('audit', 'ubah');
 
@@ -12133,6 +12237,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
              terjadi apa-apa, layar yang berhenti di tengah. Yang sudah muncul sebagai pesan merah
              ke petugas tidak dicatat di sini. Satu baris per jenis; kolom Kali menghitung
              berapa kali ia terulang.</p>
+          ${barisSegarAudit('galat', s.waktu)}
           ${rows.length ? `<div class="gulir-x"><table class="tabel">
             <thead><tr><th>Terakhir</th><th>Galat</th><th class="kanan">Kali</th>
               <th>Cabang</th><th></th></tr></thead>
@@ -12151,6 +12256,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
        baru padanya — ada penjaga yang menuntut itu, dan alasannya app.js
        ikut dimuat layar Kasir sementara admin.js tidak. */
     document.dispatchEvent(new CustomEvent('possk:segarkan-lencana'));
+    buangAudit('galat');   // tanda dibaca ada di server: daftarnya dimuat ulang, bukan dari simpanan (ADR-0645)
     return muatGalatAudit();
   }
 
@@ -12302,12 +12408,16 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
 
   async function formKirimTransfer() {
     lepasUuidDokumen('transfer');            // dokumen BARU — lihat uuidDokumen()
-    const [prod, cab] = await Promise.all([API.daftarProduk({ ramping: true }), API.daftarCabangAdmin().catch(() => [])]);
+    const masih = bukaMemuatPanel('Kirim barang ke cabang lain');   // ADR-0644
+    const [prod, cab] = await Promise.all([API.daftarProduk({ ramping: true }), API.daftarCabangAdmin().catch(() => [])])
+      .catch((e) => { if (masih()) tutupModal(); throw e; });
+    if (!masih()) return;
     const tujuan = (cab.length ? cab.filter(c => c.aktif).map(c => c.kode_cabang) : APP_STATE.daftarCabangSemua)
       .filter(k => k !== APP_STATE.cabang);
 
     if (!tujuan.length) {
-      return bukaModal('Kirim barang', '<div class="pesan info">Belum ada cabang lain sebagai tujuan. Tambahkan cabang dulu di menu Cabang.</div>');
+      /* Wadah yang sama dengan pemuatnya (ADR-0644): panel, bukan pop-up. */
+      return bukaPanel('Kirim barang', '<div class="pesan info">Belum ada cabang lain sebagai tujuan. Tambahkan cabang dulu di menu Cabang.</div>');
     }
 
     bukaPanel('Kirim barang ke cabang lain', `
@@ -12922,9 +13032,11 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
        punya itu. Ditangkap lalu jatuh ke daftar yang sudah ada di memori —
        pola yang sama persis dipakai formKirimTransfer, dan alasannya sama:
        layar yang mati total karena satu daftar hiasan tidak bisa dibaca. */
+    const masih = bukaMemuatPanel(t ? 'Ubah permintaan ' + t.no_dokumen : 'Minta barang ke gudang');   // ADR-0644
     const [prod, cab] = await Promise.all([
       API.daftarProduk({ ramping: true }), API.daftarCabangAdmin().catch(() => [])
-    ]);
+    ]).catch((e) => { if (masih()) tutupModal(); throw e; });
+    if (!masih()) return;
     const semua = (cab.length ? cab.filter(c => c.aktif).map(c => c.kode_cabang)
                               : APP_STATE.daftarCabangSemua).slice().sort(urutNama);
     /* Yang dikunci cabang TUJUAN, bukan asal — sama dengan yang dijaga server.
@@ -12943,7 +13055,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     const tujuanAwal = t ? String(t.cabang_tujuan) : APP_STATE.cabang;
 
     if (!asalBoleh.length) {
-      return bukaModal('Minta barang',
+      return bukaPanel('Minta barang',   /* wadah yang sama dengan pemuatnya (ADR-0644) */
         '<div class="pesan info">Belum ada cabang lain sebagai gudang asal. Tambahkan cabang dulu di menu Cabang.</div>');
     }
 
@@ -13160,7 +13272,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
             ${pilihCabangHtml('opname')}
             <div style="flex:1"></div>
             ${berjalan
-              ? `<button class="tombol utama" data-lanjut-opname="${esc(berjalan.uuid)}">
+              ? `<button class="tombol utama" data-lanjut-opname="${esc(berjalan.uuid)}" data-opname-tujuan="${berjalan.status === 'DRAFT' ? 'hitung' : 'dokumen'}">
                    Lanjutkan ${esc(berjalan.no_dokumen)} (${esc(kodeRapi(berjalan.status))})</button>`
               : tombolTambah('btnOpnameBaru', 'Mulai stok opname')}
           </div>
@@ -13189,7 +13301,8 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
                     ? rp(r.nilai_selisih)   /* minus merah penuh lewat rp() (bagian 256) */
                     : (r.nilai_selisih > 0 ? `<span style="color:var(--sukses)">+ ${rp(r.nilai_selisih)}</span>` : '—')) }] : []),
             { judul: 'Status', render: r => `<span class="lencana ${LENCANA_OPNAME[r.status] || ''}">${esc(kodeRapi(r.status))}</span>` },
-            { judul: '', render: r => `<button class="tombol kecil" data-lanjut-opname="${esc(r.uuid)}">${
+            /* Tujuan pemuatnya dari status baris (ADR-0644): DRAFT = layar hitung, selain itu dokumen hasilnya. */
+            { judul: '', render: r => `<button class="tombol kecil" data-lanjut-opname="${esc(r.uuid)}" data-opname-tujuan="${r.status === 'DRAFT' ? 'hitung' : 'dokumen'}">${
                 r.status === 'POSTED' || r.status === 'DIBATALKAN' ? 'Lihat' : 'Lanjutkan'}</button>` }
           ], rows, { kosong: 'Belum pernah opname',
             dataAttr: r => r.status === 'POSTED' || r.status === 'DIBATALKAN' ? atributTombol('Lihat stok opname ' + r.no_dokumen, '[data-lanjut-opname]') : '' })}
@@ -13215,7 +13328,9 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
        cabang itu saja, dan petugas melihat buku cabang mana yang akan ia ubah
        SEBELUM menghitung — 29 Sep 2026 voucher SKG01 terhitung di SK01. */
     const cabOp = cabangDari('opname');
+    const masih = bukaMemuat('Mulai stok opname — ' + cabOp, null);   // ADR-0644
     try { f = await API.filterOpname({ cabang: cabOp }); } catch (e) { galatFilter = e.message || String(e); }
+    if (!masih()) return;
 
     bukaModal('Mulai stok opname — ' + cabOp, `
       <div class="grup">
@@ -13265,8 +13380,14 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
        <button class="tombol utama" id="btnMulaiOpname">${ikonAlat('jalankan')}<span>Mulai menghitung</span></button>`);
   }
 
-  async function bukaLayarHitung(uuid, cabang) {
-    const masih = bukaMemuat('Menyiapkan daftar barang', null, rangkaBaris(8, ['80%', '62%', '72%', '54%']));
+  /* Pemuat berbentuk HASILNYA (ADR-0644, PAKET 10.1): pemanggil yang tahu tujuannya menyebutnya.
+     'hitung' (opname DRAFT: Lanjutkan, sesudah Mulai menghitung) → panel layar hitung langsung;
+     selain itu → panel dokumen "Hasil stok opname" dengan rangka dokumen (pintu sumber, sesudah Selesai
+     hitung). Pintu yang tidak tahu statusnya memakai pemuat dokumen; bila ternyata DRAFT, layar hitung
+     menggantikannya — satu-satunya pergantian bentuk yang tersisa. */
+  async function bukaLayarHitung(uuid, cabang, tujuan) {
+    const hitung = tujuan === 'hitung';
+    const masih = hitung ? bukaMemuatPanel('Menghitung — …') : bukaMemuat('Hasil stok opname', 'opname');
     try {
       const d = await API.detailOpname({ uuid, cabang: cabangDari('opname'), ...(cabang ? { cabang } : {}) });
       if (!masih()) return;
@@ -13274,7 +13395,9 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       if (d.status === 'DRAFT') gambarLayarHitung(d);
       else gambarReviewOpname(d);
     } catch (e) {
-      if (masih()) bukaModal('Gagal', `<div class="pesan galat">${esc(e.message)}</div>`);
+      if (!masih()) return;
+      const pesan = `<div class="pesan galat">${esc(e.message)}</div>`;
+      if (hitung) bukaPanel('Menghitung', pesan); else bukaDokumen('Hasil stok opname', pesan);
     }
   }
 
@@ -16313,6 +16436,18 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
    */
   /* Shift belum disetor per id — bahan dialog Terima & bukti setoran (bagian 389). */
   let _setoranBelum = {};
+  /** Sesudah Terima setoran BERHASIL (ADR-0646, PAKET 10.3): hasilnya sudah pasti — shift itu keluar dari
+   *  daftar. Ditandai di data yang tergambar DAN di simpanan tab Setoran, lalu digambar ulang dari memori;
+   *  tanpa muatHasilKas() (shiftBelumSetor 5–6 dtk, dibayar tiap setoran). Lencana tetap disegarkan di latar
+   *  oleh peristiwa possk:segarkan-lencana pemanggilnya. */
+  function tandaiSudahSetor(id) {
+    const tandai = (setor) => (setor && setor.shift || []).forEach((x) => { if (String(x.id_shift) === String(id)) x.setoran = x.setoran || 'DITERIMA'; });
+    if (kasData) tandai(kasData.setor);
+    const par = { cabang: cabangKas, dari: nilai('kasDari'), sampai: nilai('kasSampai') };
+    const s = bacaSimpanLap('kas_setoran', par);
+    if (s && s.data && s.data.setor) { tandai(s.data.setor); tulisSimpanLap('kas_setoran', par, s.data); }
+    if (tabKas === 'setoran') gambarKas();
+  }
   /* Urutan non-tunai di tabel & bukti: QRIS, bank, lalu metode LAMA yang masih
      ada di nota belum disetor — "transfer" umum 11.018.550 di SKG01 (diukur
      12 Okt 2026); tanpa ini bukti setoran kurang tanpa tanda. */
@@ -16803,14 +16938,18 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     if (!r) return;
     bukaModal('Foto absen — ' + r.nama, `<p class="petunjuk">Mengambil foto…</p>`,
       `<button class="tombol" data-tutup="1">${ikonAlat('batal')}<span>Tutup</span></button>`);
+    /* Ditutup atau diganti selagi menunggu → tidak dibuka lagi (ADR-0644). */
+    const mF = $('#modalUmum'), tiketF = mF._tiketBuka;
+    const masih = () => $('#tiraiUmum').classList.contains('tampil') && mF._tiketBuka === tiketF;
     let f;
     try { f = await API.fotoAbsensi({ id }); }
-    catch (e) { return bukaModal('Foto absen — ' + r.nama, `<div class="pesan galat">${esc(e.message || e)}</div>`,
+    catch (e) { return masih() && bukaModal('Foto absen — ' + r.nama, `<div class="pesan galat">${esc(e.message || e)}</div>`,
       `<button class="tombol" data-tutup="1">${ikonAlat('batal')}<span>Tutup</span></button>`); }
     const satu = (judul, jam, data) => `<figure class="abs-foto">
         ${data ? `<img src="data:image/jpeg;base64,${esc(data)}" alt="${esc(judul + ' ' + r.nama)}" width="120" height="120">`
                : '<div class="abs-foto-kosong">belum ada</div>'}
         <figcaption><strong>${esc(judul)}</strong> ${esc(jam || '—')}</figcaption></figure>`;
+    if (!masih()) return;
     bukaModal('Foto absen — ' + r.nama, `
       <p class="petunjuk">${esc(tglTampil(r.tanggal))} · ${esc(r.cabang)}</p>
       <div class="abs-foto-baris">${satu('Masuk', r.masuk, f.foto_masuk)}${satu('Pulang', r.pulang, f.foto_pulang)}</div>`,
@@ -17562,8 +17701,12 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
   }
 
   async function bukaRiwayatKasbon(kode) {
-    const r = await API.daftarKasbon({ kode_petugas: kode });
     const p = petugasGaji.find((x) => x.kode === kode) || { nama: kode };
+    const masih = bukaMemuatPanel('Riwayat kasbon — ' + p.nama);   // ADR-0644
+    let r;
+    try { r = await API.daftarKasbon({ kode_petugas: kode }); }
+    catch (e) { if (masih()) tutupModal(); return toast(e.message, 'galat'); }
+    if (!masih()) return;
     const kolom = [
       { judul: 'Tanggal', render: (x) => esc(tglTampil(x.tanggal)) },
       { judul: 'Jenis', render: (x) => x.jenis === 'POTONG' ? 'Dipotong gaji' : 'Diberikan' },
@@ -18476,13 +18619,19 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       if (t.id === 'btnSumberBaru') return editorSumberpulsa('');
       if (d.tabpulsa) return muatPulsa(d.tabpulsa);
       if (d.tabaudit) return muatAudit(d.tabaudit);
+      if (d.auditMuatUlang) return muatUlangAudit(d.auditMuatUlang);   // ADR-0645
       if (d.tandaiHarga) {
         t.disabled = true;
         try {
-          await API.tandaiHargaDitinjau({ uuid: d.tandaiHarga });
+          const h = await API.tandaiHargaDitinjau({ uuid: d.tandaiHarga });
           toast('Nota ditandai sudah ditinjau.');
           document.dispatchEvent(new CustomEvent('possk:segarkan-lencana'));   /* lihat tandaiGalat */
-          await muatDaftarHargaJanggal();
+          /* Di tempat, tanpa memuat ulang daftar (ADR-0645): baris = objek di simpanan. "sudah" = orang lain
+             lebih dulu — tandanya dibaca dari server, tidak dikarang (lihat tandaDitinjauKini). */
+          if (h && h.sudah) { buangAudit('harga'); await muatDaftarHargaJanggal(); return; }
+          (($('#hjDaftar') || {})._rows || []).forEach((r) => { if (String(r.uuid) === String(d.tandaiHarga)) r.ditinjau = tandaDitinjauKini(); });
+          buangAudit('harga', true);
+          await muatDaftarHargaJanggal(true);
         } catch (x) { toast(x.message, 'galat'); } finally { t.disabled = false; }
         return;
       }
@@ -18491,10 +18640,13 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
         if (!k) return;
         t.disabled = true;
         try {
-          await API.tandaiKejadianDitinjau({ id: k.id, aksi: k.aksi, waktu: k.waktu });
+          const h = await API.tandaiKejadianDitinjau({ id: k.id, aksi: k.aksi, waktu: k.waktu });
           toast(k.jenis === 'minus' ? 'Barang ditandai sudah ditinjau.' : 'Kejadian ditandai sudah ditinjau.');
           document.dispatchEvent(new CustomEvent('possk:segarkan-lencana'));   /* lihat tandaiGalat */
-          await muatDaftarStokJanggal();
+          if (h && h.sudah) { buangAudit('stok'); await muatDaftarStokJanggal(); return; }   // orang lain lebih dulu
+          k.ditinjau = tandaDitinjauKini();   // di tempat (ADR-0645)
+          buangAudit('stok', true);
+          await muatDaftarStokJanggal(true);
         } catch (x) { toast(x.message, 'galat'); } finally { t.disabled = false; }
         return;
       }
@@ -18504,10 +18656,13 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
         if (!k) return;
         t.disabled = true;
         try {
-          await API.tandaiKejadianDitinjau({ id: k.id, aksi: k.aksi, waktu: k.waktu });
+          const h = await API.tandaiKejadianDitinjau({ id: k.id, aksi: k.aksi, waktu: k.waktu });
           toast('Kejadian ditandai sudah ditinjau.');
           document.dispatchEvent(new CustomEvent('possk:segarkan-lencana'));   /* lihat tandaiGalat */
-          await muatDaftarTransaksiJanggal();
+          if (h && h.sudah) { buangAudit('transaksi'); await muatDaftarTransaksiJanggal(); return; }   // orang lain lebih dulu
+          k.ditinjau = tandaDitinjauKini();   // di tempat (ADR-0645)
+          buangAudit('transaksi', true);
+          await muatDaftarTransaksiJanggal(true);
         } catch (x) { toast(x.message, 'galat'); } finally { t.disabled = false; }
         return;
       }
@@ -18888,7 +19043,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
           if (await tanya('Cetak bukti setoran?',
                 `<p class="petunjuk">${esc(d.terimaSetor)} — tunai ${rp(jml)}${ntTeks ? ' · ' + ntTeks : ''}.</p>`,
                 { ya: 'Cetak', batal: 'Tidak' })) cetakBuktiSetoran(shCetak);
-          await muatHasilKas();
+          tandaiSudahSetor(d.terimaSetor);
         } catch (x) { toast(x.message, 'galat'); t.disabled = false; }
         return;
       }
@@ -19269,7 +19424,8 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
 
       /* --- stok opname --- */
       if (t.id === 'btnOpnameBaru')  return wizardOpname();
-      if (d.lanjutOpname)            return bukaLayarHitung(d.lanjutOpname);
+      /* Tombol tanpa status ("Lanjutkan yang itu" di pesan galat Mulai) = tujuan tak diketahui → pemuat dokumen. */
+      if (d.lanjutOpname)            return bukaLayarHitung(d.lanjutOpname, '', d.opnameTujuan === 'hitung' ? 'hitung' : '');
       if (t.id === 'btnMulaiOpname') {
         const cakupan = nilai('opCakupan');
         const filter = {};
@@ -19291,7 +19447,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
             cabang: cabangDari('opname'), cakupan, filter,
             buta: centang('opButa'), catatan: nilai('opCatatan')
           });
-          await bukaLayarHitung(r.uuid);
+          await bukaLayarHitung(r.uuid, '', 'hitung');
           toast(`${r.produk.length} produk siap dihitung.`);
         } catch (x) {
           $('#pesanOpname').innerHTML = `<div class="pesan galat">${esc(x.message)}

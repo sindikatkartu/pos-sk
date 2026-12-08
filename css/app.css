@@ -3277,6 +3277,15 @@ table.matriks-kons .kosong { color: var(--teks-redup); opacity: .4; }
 }
 #sjDaftar td.sj-waktu { white-space: nowrap; }
 #sjDaftar .sj-cabang-kecil { display: none; }
+/* Umur data menu Audit (ADR-0645, PAKET 10.2): baris 24 px di atas daftar, "Muat ulang" bertampang tautan.
+   Di perangkat sentuh tombolnya 40 px sungguhan (barisnya ikut 40 px): area ketuk lewat ::after
+   tidak terukur uji-rupa dan terbaca sebagai isi yang meluber. */
+.audit-segar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 8px; min-height: 24px; }
+.audit-muat-ulang { position: relative; background: none; border: 0; padding: 0; min-height: 24px; font: inherit;
+  color: var(--teks); text-decoration: underline; cursor: pointer; }
+@media (pointer: coarse), (max-width: 1100px) {
+  .audit-muat-ulang { min-height: 40px; }
+}
 @media (min-width: 621px) {   /* HP memakai daftar ringkas */
   #sjDaftar th, #sjDaftar td { padding-left: 8px; padding-right: 8px; }
   #sjDaftar td.sj-rincian { white-space: normal; min-width: 170px; }
