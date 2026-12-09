@@ -531,6 +531,7 @@ const Admin = (() => {
        pop-up yang sudah ditutup atau diganti tidak dibuka lagi oleh jawaban yang datang belakangan. */
     $('#modalUmum')._tiketBuka = ($('#modalUmum')._tiketBuka || 0) + 1;
     $('#modalUmum')._dokMuat = null;
+    $('#modalUmum')._isianAwal = null;   /* jaga isian milik panel YANG SEDANG terbuka saja (PAKET 12.7) */
     $('#modalUmum').innerHTML = `<h3>${esc(judul)}</h3>${isi}
       <div class="aksi-modal">${aksi || ('<button class="tombol" data-tutup="1">' +
           ikonAlat('batal') + '<span>Tutup</span></button>')}</div>`;
@@ -699,6 +700,27 @@ const Admin = (() => {
     t.classList.remove('tampil');
     if (geser) mulaiTutupLaci(t);
   };
+  /* ---- Jaga isian panel (PAKET 12.7) ----
+   * "Menutup panel yang sudah diisi → ditanya dulu." Panel yang memintanya memanggil jagaIsianPanel() SESUDAH
+   * isiannya siap; potret nilai awal disimpan di #modalUmum. Batal (data-tutup) dan Escape lewat tutupDijaga():
+   * isian yang berbeda dari potretnya → tanya dulu. Simpan yang berhasil menutup lewat tutupModal() langsung.
+   * Opt-in: panel lain tidak berubah perilakunya. */
+  /* .tgl-rupa = kotak tampilan tanggal yang dipasang rapikanTanggal belakangan — bukan isian, tidak dihitung. */
+  const rekamIsian = (m) => [...m.querySelectorAll('input:not(.tgl-rupa), select, textarea')]
+    .map((el) => (el.type === 'checkbox' || el.type === 'radio') ? (el.checked ? '1' : '0') : String(el.value || '')).join('\u0001') +
+    '\u0002' + m.querySelectorAll('input:not(.tgl-rupa), select, textarea').length;
+  function jagaIsianPanel() { const m = $('#modalUmum'); m._isianAwal = rekamIsian(m); }
+  function isianPanelBerubah() {
+    const m = $('#modalUmum');
+    return !!(m._isianAwal !== null && m._isianAwal !== undefined && $('#tiraiUmum').classList.contains('tampil') &&
+      rekamIsian(m) !== m._isianAwal);
+  }
+  async function tutupDijaga() {
+    if (isianPanelBerubah() && !(await tanya('Tutup tanpa menyimpan?',
+        '<p class="petunjuk">Isian di panel ini belum disimpan dan akan hilang.</p>', { ya: 'Tutup saja', jenis: 'bahaya' }))) return false;
+    tutupModal();
+    return true;
+  }
   /** Gerak keluar panel geser (ADR-0650, PAKET 11.4). Kelas `menutup` menahan gambarnya sampai animasinya
    *  selesai — dilepas di animationend panelnya DAN oleh timer cadangan: tab tersembunyi tidak menjalankan
    *  animasi, dan tanpa cadangan panelnya menggantung tak tersentuh di layar. */
@@ -5185,6 +5207,7 @@ const Admin = (() => {
     kotak.title = teksProduk(p);
     baris.querySelector('.hasil-prd')?.classList.add('sembunyi');
     isiOtomatisBaris(baris, p);
+    if (baris.dataset.anak === 'beli') segarkanSeriBeli(baris);   /* PAKET 12.1 */
     hitungUlangSemua();
   }
 
@@ -6481,7 +6504,8 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
         { judul: 'SKU', kunci: 'sku', render: i => (i.baris ? `<span class="no-baris">${esc(String(i.baris))}.</span>` : '') + esc(i.sku) },
         { judul: 'Nama', kunci: 'nama',
           render: i => esc(i.nama) + (i.sebab_janggal
-            ? `<div class="meta-kecil" style="color:var(--bahaya)">${esc(i.sebab_janggal)}</div>` : '') },
+            ? `<div class="meta-kecil" style="color:var(--bahaya)">${esc(i.sebab_janggal)}</div>` : '') +
+            ((i.nomor || []).length ? `<div class="meta-kecil">Nomor: ${esc(teksRentangNomor(i.nomor))}</div>` : '') },
         { judul: 'Qty', angka: true, kunci: 'qty' },
         { judul: 'Satuan', kunci: 'satuan' },
         { judul: 'Isi', angka: true, kunci: 'faktor',
@@ -6542,7 +6566,8 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     ], [['No', (b, i) => i + 1, true], ['SKU', (b) => esc(b.sku)], ['Nama produk', (b) => esc(b.nama)],
         ['Qty', (b) => esc(b.qty), true], ['Satuan', (b) => esc(b.satuan || '')],
         ['Masuk stok', (b) => esc(b.qty_dasar) + ' ' + esc(b.satuan_dasar || ''), true]]
-      .concat(harga ? [['Harga beli', (b) => uang(b.harga_satuan), true], ['Subtotal', (b) => uang(b.subtotal), true]] : []),
+      .concat(harga ? [['Harga beli', (b) => uang(b.harga_satuan), true], ['Subtotal', (b) => uang(b.subtotal), true]] : [])
+      .map((k, i) => i === 2 ? [k[0], (b, n) => k[1](b, n) + ((b.nomor || []).length ? '<br><small>Nomor: ' + esc(teksRentangNomor(b.nomor)) + '</small>' : '')] : k),
     item, kaki, [['Diterima', 'Gudang / cabang', ''], ['Diperiksa', 'Head Admin', ''], ['Supplier', d.nama_supplier || '', '']], k);
   }
 
@@ -6698,6 +6723,8 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
         pilihProduk(b, i.sku);
         b.querySelector('[data-f="qty"]').value = i.qty;
         if (Number(i.harga) > 0) { const h = b.querySelector('[data-f="harga_satuan"]'); h.value = ribuan(i.harga); delete h.dataset.auto; }
+        /* Bahan (PAKET 12.1): nomornya baru diketahui saat barang datang — blok kosong, qty ikut rentang. */
+        if (b.nextElementSibling?.classList.contains('seri-blok')) hitungSeriBeli(b.nextElementSibling);
       });
       hitungTotalBeli();
       if (lewat.length) $('#pesanBeli').innerHTML = `<div class="pesan peringatan">${lewat.length} barang PO belum terdaftar di katalog dan tidak ikut: ` +
@@ -6748,6 +6775,21 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     const semua = $$('#barisBeli [data-anak="beli"]');
     let baris = semua.find((b) => b.querySelector('input[data-f="sku"]')?.value === sku);
     let qty;
+    /* Bahan produksi (PAKET 12.1): qty-nya = jumlah rentang nomor — pindaian
+       menambah barisnya dengan blok kosong, TIDAK menambah qty. */
+    if (produkBahan(_produkSku(sku))) {
+      if (!baris) {
+        baris = semua.find((b) => !b.querySelector('input[data-f="sku"]')?.value);
+        if (!baris) { tambahBarisBeli(); const s2 = $$('#barisBeli [data-anak="beli"]'); baris = s2[s2.length - 1]; }
+        pilihProduk(baris, sku);
+      }
+      if (kelInp) kelInp.value = 1;
+      hitungTotalBeli();
+      const awal = baris.nextElementSibling?.querySelector('[data-nb="awal"]');
+      if (info) info.textContent = `${pindaiBeli.nama.get(sku) || sku} · bahan bernomor — isi nomor seri / MSISDN-nya, qty mengikuti jumlah nomor`;
+      if (awal) { awal.scrollIntoView({ block: 'nearest' }); awal.focus(); }
+      return;
+    }
     if (baris) {
       const inp = baris.querySelector('[data-f="qty"]');
       qty = (Number(inp.value) || 0) + kel;
@@ -6765,6 +6807,94 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     baris.scrollIntoView({ block: 'nearest' });
     if (info) info.textContent = `${pindaiBeli.nama.get(sku) || sku} · ${qty} pcs${kel > 1 ? ' (+' + kel + ')' : ' (+1)'}`;
     $('#beliPindai')?.focus();
+  }
+
+  /* ---- Nomor seri / MSISDN bahan di formulir Pembelian (PAKET 12.1) ----
+     Baris bahan (kategori Bahan Produksi) membawa blok rentang tepat di
+     BAWAHNYA — saudara, bukan anak: kumpulkanAnak membaca semua [data-f] di
+     dalam baris. Qty baris bahan = jumlah seluruh rentang, selalu terkunci.
+     Nomor = teks digit; hitungan BigInt (MSISDN/seri 16+ digit melampaui
+     ketelitian Number, dan nol depannya harus bertahan). Server menolak hal
+     yang sama (_nbRencanaPembelian) — layar ini hanya memberi tahu lebih awal. */
+  const produkBahan = (p) => !!p && String(p.kategori || '').trim() === 'Bahan Produksi';
+  /** "0812…01–0812…10 (10) · 0812…50 (1)" — rentang nomor untuk rincian & kertas. */
+  const teksRentangNomor = (daftar) => (daftar || []).map((r) =>
+    (r.awal === r.akhir ? r.awal : r.awal + '–' + r.akhir) + ' (' + ribuan(r.jumlah) + ')').join(' · ');
+  /** Nomor akhir: teks; '' = belum lengkap/tidak sah; null = melimpah (999 + 2). */
+  function nbAkhir(awal, n) {
+    if (!/^\d+$/.test(awal) || !(n > 0) || Math.round(n) !== n) return '';
+    const s = (BigInt(awal) + BigInt(n - 1)).toString().padStart(awal.length, '0');
+    return s.length === awal.length ? s : null;
+  }
+  const htmlRentangSeri = () => `<div class="seri-baris" data-seri-rentang>
+      <input type="text" inputmode="numeric" data-nb="awal" placeholder="Nomor awal" aria-label="Nomor awal" autocomplete="off">
+      <input type="number" data-nb="jumlah" placeholder="Jumlah" aria-label="Jumlah" min="1">
+      <span class="sd" data-nb="sd"></span>
+    </div>`;
+  function segarkanSeriBeli(baris) {
+    const p = _produkSku(baris.querySelector('input[data-f="sku"]')?.value || '');
+    let blok = baris.nextElementSibling?.classList.contains('seri-blok') ? baris.nextElementSibling : null;
+    const qty = baris.querySelector('[data-f="qty"]');
+    if (!produkBahan(p)) {
+      if (blok) { blok.remove(); qty.disabled = false; qty.removeAttribute('title'); }
+      return;
+    }
+    if (!blok || blok.dataset.sku !== String(p.sku)) {
+      blok?.remove();
+      baris.insertAdjacentHTML('afterend', `<div class="seri-blok" data-sku="${esc(p.sku)}">
+        <div class="seri-judul">Nomor seri / MSISDN — ${esc(p.nama || p.sku)}</div>
+        <div data-seri-daftar>${htmlRentangSeri()}</div>
+        <div class="seri-kaki"><button type="button" class="tombol kecil" data-tambah-rentang="1">+ Tambah rentang</button><span data-nb="kaki"></span></div>
+      </div>`);
+      blok = baris.nextElementSibling;
+    }
+    qty.disabled = true;
+    qty.title = 'Qty bahan = jumlah seluruh rentang nomor';
+    hitungSeriBeli(blok);
+  }
+  function hitungSeriBeli(blok) {
+    let total = 0, n = 0;
+    blok.querySelectorAll('[data-seri-rentang]').forEach((r) => {
+      const awal = r.querySelector('[data-nb="awal"]').value.trim();
+      const jml = Number(r.querySelector('[data-nb="jumlah"]').value);
+      const akhir = nbAkhir(awal, jml);
+      r.querySelector('[data-nb="sd"]').innerHTML = akhir === null ? '<span class="sd-galat">melimpah — panjang nomor berubah</span>'
+        : (awal && !/^\d+$/.test(awal)) ? '<span class="sd-galat">angka saja</span>'
+        : akhir ? `s.d. <strong>${esc(akhir)}</strong>` : '';
+      if (akhir) { total += jml; n++; }
+    });
+    blok.querySelector('[data-nb="kaki"]').innerHTML = `${n} rentang · <strong>${ribuan(total)}</strong> pcs`;
+    const q = blok.previousElementSibling?.querySelector('[data-f="qty"]');
+    if (q) q.value = total;
+  }
+  /** Rentang tiap baris bahan + galat pertama (pesan menyebut bahannya). Map: elemen baris → [{awal, jumlah}]. */
+  function periksaSeriBeli() {
+    const peta = new Map(), semua = [];
+    for (const b of $$('#barisBeli [data-anak="beli"]')) {
+      const blok = b.nextElementSibling?.classList.contains('seri-blok') ? b.nextElementSibling : null;
+      if (!blok) continue;
+      const nama = (_produkSku(blok.dataset.sku) || {}).nama || blok.dataset.sku, daftar = [];
+      for (const r of blok.querySelectorAll('[data-seri-rentang]')) {
+        const awal = r.querySelector('[data-nb="awal"]').value.trim(), isiJ = r.querySelector('[data-nb="jumlah"]').value.trim();
+        if (!awal && !isiJ) continue;
+        const jml = Number(isiJ);
+        if (!/^\d+$/.test(awal)) return { galat: `${nama}: nomor "${awal}" bukan angka.` };
+        if (!(jml > 0) || Math.round(jml) !== jml) return { galat: `${nama}: jumlah untuk nomor ${awal} harus bilangan bulat lebih dari 0.` };
+        const akhir = nbAkhir(awal, jml);
+        if (akhir === null) return { galat: `${nama}: nomor ${awal} + ${jml} pcs melimpah — panjang nomor awal dan akhir berbeda.` };
+        for (const o of semua) {
+          if (o.sku === blok.dataset.sku && o.awal.length === awal.length && BigInt(o.awal) <= BigInt(akhir) && BigInt(awal) <= BigInt(o.akhir)) {
+            const x = BigInt(o.awal) > BigInt(awal) ? o.awal : awal;
+            return { galat: `${nama}: rentang ${awal}–${akhir} bertumpang dengan ${o.awal}–${o.akhir} (nomor ${x}).` };
+          }
+        }
+        semua.push({ sku: blok.dataset.sku, awal, akhir });
+        daftar.push({ awal, jumlah: jml });
+      }
+      if (!daftar.length) return { galat: `${nama}: nomor seri / MSISDN wajib diisi sebelum disimpan.` };
+      peta.set(b, daftar);
+    }
+    return { peta };
   }
 
   function tambahBarisBeli() {
@@ -6785,6 +6915,14 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
   }
 
   async function simpanPembelian() {
+    /* Nomor bahan diperiksa LEBIH DULU (PAKET 12.1): baris bahan tanpa rentang
+       ber-qty 0 dan akan tersaring diam-diam oleh penyaring di bawah. */
+    const seri = periksaSeriBeli();
+    if (seri.galat) {
+      $('#pesanBeli').innerHTML = `<div class="pesan galat">${esc(seri.galat)}</div>`;
+      return toast(seri.galat, 'galat');
+    }
+    const barisEl = $$('#barisBeli [data-anak="beli"]');
     const item = kumpulkanAnakBernomor('beli').filter(i => i.sku && Number(i.qty) > 0);
     if (!item.length) return toast('Minimal satu item.', 'galat');
     /* Konfirmasi (bagian 245): stok masuk dan utang supplier tercatat sekarang. */
@@ -6827,7 +6965,8 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
            salah diisi, dan roda tetikus tidak bisa menggeser apa yang tidak ada. */
         item: item.map(i => ({
           sku: i.sku, qty: Number(i.qty), satuan: 'pcs',
-          faktor: 1, harga_satuan: Number(i.harga_satuan) || 0, diskon: 0
+          faktor: 1, harga_satuan: Number(i.harga_satuan) || 0, diskon: 0,
+          nomor: seri.peta.get(barisEl[i.no_layar - 1]) || undefined   /* PAKET 12.1 */
         }))
       });
       await Sync.tarikMaster(true);
@@ -11466,28 +11605,28 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
      SINI yang menentukan urutan di layar — bukan urutan baris di sheet, yang
      ditentukan oleh urutan penyemaian dan tidak berarti apa-apa bagi pembaca. */
   const GRUP_SETTING = [
-    { judul: 'Identitas usaha', ikon: 'usaha',
+    { id: 'identitas', judul: 'Identitas usaha', ikon: 'usaha',
       ket: 'Tercetak di kepala setiap struk.',
       kunci: ['nama_usaha', 'alamat_usaha', 'telepon_usaha'] },
-    { judul: 'Pajak & pembukuan', ikon: 'pajak',
+    { id: 'pajak', judul: 'Pajak & pembukuan', ikon: 'pajak',
       ket: 'Menentukan cara nota dan jurnal dihitung.',
       kunci: ['pkp', 'npwp', 'tarif_ppn', 'auto_jurnal', 'metode_hpp'] },
-    { judul: 'Struk & cetak', ikon: 'struk',
+    { id: 'struk', judul: 'Struk & cetak', ikon: 'struk',
       ket: 'Bentuk kertas yang keluar dari printer kasir.',
       kunci: ['footer_struk', 'lebar_struk'] },
-    { judul: 'Pesan WhatsApp draft grosir', ikon: 'pesan',
+    { id: 'wa', judul: 'Pesan WhatsApp draft grosir', ikon: 'pesan',
       ket: 'Kepala & kaki pesan yang dikirim kasir grosir lewat tombol WhatsApp.',
       kunci: ['wa_draft_kepala', 'wa_draft_kaki'] },
-    { judul: 'Penjualan & stok', ikon: 'stok',
+    { id: 'penjualan', judul: 'Penjualan & stok', ikon: 'stok',
       ket: 'Aturan yang dipakai kasir saat melayani.',
       kunci: ['izinkan_stok_minus', 'klaim_petugas_wajib', 'mdr_qris', 'cabang_terima_po', 'toko_grosir', 'bank_aktif'] },
-    { judul: 'Tampilan', ikon: 'tampilan',
+    { id: 'tampilan', judul: 'Tampilan', ikon: 'tampilan',
       ket: 'Berlaku untuk semua perangkat yang masuk.',
       kunci: ['tema'] },
-    { judul: 'Teks berjalan', ikon: 'megafon',
+    { id: 'teks-berjalan', judul: 'Teks berjalan', ikon: 'megafon',
       ket: 'Pesan yang berjalan di bilah atas layar Kasir.',
       kunci: ['teks_berjalan', 'teks_berjalan_warna', 'teks_berjalan_tebal'] },
-    { judul: 'Absensi', ikon: 'absen',
+    { id: 'absensi', judul: 'Absensi', ikon: 'absen',
       ket: 'Jam shift untuk menghitung terlambat dan pulang awal.',
       kunci: ['absen_jam_masuk_pagi', 'absen_jam_masuk_malam', 'absen_jam_pulang_malam', 'absen_toleransi_menit'] }
   ];
@@ -11523,7 +11662,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     });
     if (sisa.size) {
       out.push({
-        grup: { judul: 'Lainnya', ikon: 'lain', ket: 'Belum dikelompokkan.' },
+        grup: { id: 'lainnya', judul: 'Lainnya', ikon: 'lain', ket: 'Belum dikelompokkan.' },
         isi: [...sisa.values()]
       });
     }
@@ -11737,44 +11876,146 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     return nilai;
   }
 
+  /* PENGATURAN SISTEM = DAFTAR BAGIAN + RINCIAN (PAKET 12.2). Pemilik 8 Des 2026: layar lama "berasa aplikasi
+     tahun 2000an" — 10 kartu bertumpuk, 3 sampai 5 layar gulir, tombol Simpan di dasar halaman. Kini: daftar
+     bagian di kiri (> 900 px) atau sebagai halaman pertama (tablet tegak & HP), SATU bagian tampil; tiap setelan
+     satu baris (keterangan kiri, kendali kanan); bilah simpan melayang muncul hanya saat ada perubahan.
+     Kendali bagian yang tidak tampil TETAP di DOM (atribut hidden): bacaSetting() menghitung perubahan lintas
+     bagian, dan penyimpan "hanya yang berubah" (titipan Y2-g) tidak berubah. */
+  const GRUP_BOBOT = { id: 'bobot', judul: 'Bobot peran', ikon: 'petugas',
+    ket: 'Pembagian poin dan omzet antara penjual dan pemasang.' };
+  /** Ringkasan nilai sekarang per bagian — tampil di daftar bagian (tablet tegak & HP). Dari nilai yang sudah
+      dimuat, tanpa panggilan server. */
+  const angkaKoma = (v) => String(v == null ? '' : v).replace('.', ',');
+  const jamTitik = (v) => String(v || '').replace(':', '.');
+  const RINGKAS_SETTING = {
+    identitas: (v) => v.nama_usaha || 'Nama usaha belum diisi',
+    pajak: (v) => [v.pkp === 'true' ? 'PKP' : 'Bukan PKP',
+      v.auto_jurnal === 'false' ? 'jurnal manual' : 'jurnal otomatis', _metodeHppSistem].filter(Boolean).join(', '),
+    struk: (v) => v.lebar_struk ? 'Kertas ' + v.lebar_struk + ' mm' : '',
+    wa: (v) => { const n = [v.wa_draft_kepala, v.wa_draft_kaki].filter((x) => String(x || '').trim()).length;
+      return n === 2 ? 'Kepala dan kaki terisi' : n === 1 ? (String(v.wa_draft_kepala || '').trim() ? 'Kepala terisi' : 'Kaki terisi') : 'Kosong'; },
+    penjualan: (v) => [v.izinkan_stok_minus === 'true' ? 'Stok 0 boleh dijual' : (v.izinkan_stok_minus === 'false' ? 'Stok 0 ditolak' : ''),
+      v.mdr_qris !== undefined && v.mdr_qris !== '' ? 'QRIS ' + angkaKoma(v.mdr_qris) + ' %' : ''].filter(Boolean).join(', '),
+    tampilan: (v) => { const p = (SETTING_PILIHAN.tema || []).find((x) => x[0] === v.tema); return p ? p[1] : ''; },
+    'teks-berjalan': (v) => { const n = uraiTeksBerjalan(v.teks_berjalan, _warnaPesanLama).filter((x) => String(x.teks || '').trim()).length;
+      return n ? n + ' pesan' : 'Tidak ada pesan'; },
+    absensi: (v) => [v.absen_jam_masuk_pagi ? 'Pagi ' + jamTitik(v.absen_jam_masuk_pagi) : '',
+      v.absen_jam_masuk_malam ? 'malam ' + jamTitik(v.absen_jam_masuk_malam) : ''].filter(Boolean).join(', '),
+    bobot: () => { const b = bobotDiLayar(); return 'Penjual ' + angkaKoma(b.PENJUAL) + ', pemasang ' + angkaKoma(b.PEMASANG); }
+  };
+  let _metodeHppSistem = '';
+  /** Nama bagian yang terakhir tergambar — pencarian menu (app.js) hanya menawarkan bagian yang ada. */
+  let _bagianSistemTergambar = null;
+  const bagianSistemBoleh = (nama) => !_bagianSistemTergambar || _bagianSistemTergambar.includes(nama);
+  let _bobotAwal = null;
+  const bobotDiLayar = () => ({ PENJUAL: angka('bobotPenjual'), PEMASANG: angka('bobotPemasang') });
+  const bobotBerubah = () => !!(_bobotAwal && $('#bobotPenjual') &&
+    (bobotDiLayar().PENJUAL !== _bobotAwal.PENJUAL || bobotDiLayar().PEMASANG !== _bobotAwal.PEMASANG));
+
+  /** Perubahan yang belum disimpan: jumlahnya dan bagian tempatnya. */
+  function ubahanSistem() {
+    const kini = bacaSetting(), bagian = new Set();
+    const kunci = Object.keys(kini).filter((k) => kini[k] !== _awalSetting[k]);
+    kunci.forEach((k) => {
+      const el = $(`#isiSistem [data-setting="${k}"]`), s = el && el.closest('[data-bagian]');
+      if (s) bagian.add(s.dataset.bagian);
+    });
+    const bobot = bobotBerubah();
+    if (bobot) bagian.add('bobot');
+    return { kini, kunci, bobot, n: kunci.length + (bobot ? 1 : 0), bagian };
+  }
+  /** Untuk app.js: pindah menu saat ada perubahan belum disimpan ditanya dulu (PAKET 12.2). */
+  const adaUbahanSistem = () => !!$('#layarSistem.aktif #isiSistem .st2') && ubahanSistem().n > 0;
+  async function tanyaBuangUbahanSistem() {
+    const n = ubahanSistem().n;
+    const ok = await tanya('Tinggalkan tanpa menyimpan?',
+      `<p class="petunjuk">${n} perubahan di Pengaturan Sistem belum disimpan dan akan hilang.</p>`,
+      { ya: 'Tinggalkan', jenis: 'bahaya' });
+    if (ok) { _awalSetting = bacaSetting(); _bobotAwal = bobotDiLayar(); segarkanJejakSetting(); }
+    return ok;
+  }
+  /* Dipasang sekali, saat layarnya pertama digambar — bukan di tingkat atas berkas: admin.js harus bisa
+     dimuat tanpa app.js dan tanpa window lengkap (uji.js). */
+  let _jagaTutupTab = false;
+  function pasangJagaTutupTab() {
+    if (_jagaTutupTab) return;
+    _jagaTutupTab = true;
+    window.addEventListener('beforeunload', (e) => {
+      if (!adaUbahanSistem()) return;
+      e.preventDefault();
+      e.returnValue = '';
+    });
+  }
+
   /**
-   * Segarkan dua hal yang bergantung pada isi layar: setelan yang ikut mati
-   * bersama induknya, dan hitungan perubahan yang belum disimpan.
+   * Segarkan yang bergantung pada isi layar: setelan yang ikut mati bersama induknya, hitungan perubahan,
+   * bilah simpan, titik "ada perubahan" di daftar bagian, dan ringkasan tiap bagian.
    *
-   * Peredupan dikerjakan SEBELUM tombolnya dicari. Peran tanpa izin
-   * `setting·ubah` tidak punya tombol Simpan sama sekali; kalau urutannya
-   * dibalik, layar baca-saja miliknya berhenti menunjukkan bahwa NPWP tidak
+   * Peredupan dikerjakan SEBELUM tombolnya dicari. Peran tanpa izin `setting·ubah` tidak punya bilah Simpan
+   * sama sekali; kalau urutannya dibalik, layar baca-saja miliknya berhenti menunjukkan bahwa NPWP tidak
    * berlaku — padahal justru dia yang cuma bisa membaca.
    */
   function segarkanJejakSetting() {
-    const kini = bacaSetting();
+    const u = ubahanSistem(), kini = u.kini;
     const pkpMati = kini.pkp === 'false';
     SETTING_IKUT_PKP.forEach(k => {
       const el = $(`#isiSistem [data-setting="${k}"]`);
       const grup = el && el.closest('.grup');
       if (grup) grup.classList.toggle('set-tidur', pkpMati);
     });
+    $$('#isiSistem .st2-nav [data-st-bagian]').forEach((b) => {
+      const id = b.dataset.stBagian, rk = b.querySelector('.st2-rk'), f = RINGKAS_SETTING[id];
+      if (rk) rk.textContent = f ? f(kini) : '';
+      const titik = b.querySelector('.st2-titik');
+      if (titik) titik.hidden = !u.bagian.has(id);
+    });
     const tombol = $('#btnSimpanSetting');
     if (!tombol) return;
-    const n = Object.keys(kini).filter(k => kini[k] !== _awalSetting[k]).length;
-    tombol.disabled = n === 0;
+    tombol.disabled = u.n === 0;
+    const kaki = $('#kakiSetting');
+    if (kaki) kaki.hidden = u.n === 0;
     const jejak = $('#jejakSetting');
     if (jejak) {
-      jejak.classList.toggle('ada', n > 0);
-      jejak.textContent = n === 0
-        ? 'Belum ada perubahan.'
-        : n + ' perubahan belum disimpan.';
+      jejak.classList.toggle('ada', u.n > 0);
+      jejak.textContent = u.n === 0 ? 'Belum ada perubahan.' : u.n + ' perubahan belum disimpan';
     }
   }
 
+  /** Buka satu bagian. Bagian diingat di alamat (#/sistem/absensi) tanpa memicu hashchange. */
+  function pilihBagianSistem(id, rinci) {
+    const sec = $$('#isiSistem .st2-isi');
+    if (!sec.length) return;
+    const ada = sec.some((s) => s.dataset.bagian === id);
+    const pilih = ada ? id : sec[0].dataset.bagian;
+    sec.forEach((s) => { s.hidden = s.dataset.bagian !== pilih; });
+    $$('#isiSistem .st2-nav [data-st-bagian]').forEach((b) => {
+      const ini = b.dataset.stBagian === pilih;
+      b.classList.toggle('pas', ini);
+      if (ini) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current');
+    });
+    const st = $('#isiSistem .st2');
+    if (st) st.dataset.hal = rinci ? 'rinci' : 'daftar';
+    const hash = rinci ? '#/sistem/' + pilih : '#/sistem';
+    if (/^#\/sistem(\/|$)/.test(location.hash) && location.hash !== hash) history.replaceState(null, '', hash);
+  }
+
+  const tombolBagianSistem = (g) =>
+    `<button type="button" data-st-bagian="${esc(g.id)}"${g.id === 'lainnya' ? '' : ` data-cari-tab="${esc(g.judul)}"`}>` +
+    `${ikonSetting(g.ikon)}<span class="st2-teks-nav"><span class="st2-nm">${esc(g.judul)}</span>` +
+    `<span class="st2-rk"></span></span><span class="st2-titik" title="Ada perubahan belum disimpan" hidden></span>` +
+    `<span class="st2-panah" aria-hidden="true">›</span></button>`;
+  const kembaliSistem = '<button type="button" class="st2-kembali" data-st-kembali>‹ Pengaturan</button>';
+
+  let _rowsSistem = null;
   async function muatSistem() {
+    /* Perubahan yang belum disimpan tidak dihapus diam-diam oleh gambar ulang (menu yang sama diklik lagi). */
+    if ($('#isiSistem .st2') && _rowsSistem && ubahanSistem().n > 0) return;
     const masih = memuat('#isiSistem');   // tiket (ADR-0606 butir 3.3)
     try {
-      /* Bobot peran punya KARTUNYA sendiri di layar ini (bagian 306, dulu di
-         menu Petugas) — lengkap dengan pratinjau pembagiannya. Ia tidak ikut
-         daftar isian setelan sebagai JSON mentah: dua tempat mengubah satu
+      /* Bobot peran jadi bagian kesembilan (PAKET 12.2), dulu kartu sendiri bertombol simpan sendiri
+         (bagian 306). Ia tidak ikut daftar isian setelan sebagai JSON mentah: dua tempat mengubah satu
          hal berarti yang terakhir menyimpan menang tanpa ada yang tahu. */
-      const b = bobotSekarang();
       const rows = (await API.daftarSetting())
         .filter(r => !SETTING_PUNYA_LAYAR_SENDIRI.includes(r.kunci))
         .filter(r => !SETTING_DIBUANG.includes(r.kunci))
@@ -11782,80 +12023,88 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
            punya kendalinya sendiri (mis. teks_berjalan). */
         .filter(r => GRUP_SETTING.some(g => g.kunci.includes(r.kunci)) || !nilaiJson(r.nilai));
       if (!masih()) return;
-      _warnaPesanLama = String((rows.find(r => r.kunci === 'teks_berjalan_warna') || {}).nilai || 'biasa');
-      $('#isiSistem').innerHTML = `
-        <div class="kartu"><p class="petunjuk">Setelan toko: nama usaha, pajak, struk, dan tampilan. Perubahan berlaku untuk seluruh cabang dan sampai ke perangkat kasir dalam beberapa menit.</p></div>
-        ${/* SATU KARTU PER KELOMPOK, bukan satu kartu besar yang dibagi garis.
-              Garis pemisah di dalam satu petak terbaca sebagai tabel yang bocor;
-              kotak terbaca sebagai kelompok.
-              Kolomnya `auto-fill`, BUKAN `auto-fit`: `auto-fit` mengempiskan
-              jalur yang kosong, jadi kelompok berisi dua isian melebarkan
-              kotaknya sampai setengah layar sementara kelompok di atasnya
-              bertiga — lima kelompok jadi lima lebar kotak yang berbeda.
-              `auto-fill` menyisakan jalur kosongnya, jadi kotak isian di
-              seluruh layar ini berbaris lurus dari kartu ke kartu. */''}
-        ${susunGrupSetting(rows).map(k => `<div class="kartu set-grup">
-          ${kepalaGrupSetting(k.grup)}
-          <div class="petak petak-form" style="grid-template-columns:repeat(auto-fill,minmax(min(280px,100%),1fr))">
-            ${k.isi.map(isianSetting).join('')}
-          </div>
-        </div>`).join('')}
-        <div class="kartu" id="kartuBobot">
-          ${/* Kepala yang sama dengan kelompok setelan di atasnya (bagian 306):
-                kartu yang berbentuk lain terbaca sebagai tempelan dari layar lain.
-                TANPA .set-grup: ia bukan kelompok setelan (tidak punya petak
-                isian [data-setting], dan disimpan tombolnya sendiri). */''}
-          ${kepalaGrupSetting({ ikon: 'petugas', judul: 'Bobot peran', ket: 'Pembagian poin dan omzet antara penjual dan pemasang.' })}
-          <p class="petunjuk">Menentukan pembagian poin — dan pembagian omzet — antara
-             yang menjual dan yang memasang. Kasir tidak bisa mengubahnya; di layar
-             kasir ia hanya memilih orangnya, dan perannya mengikuti urutan
-             (yang pertama menjual, yang kedua memasang).</p>
-          <div class="baris2">
-            <div class="grup"><label>Penjual</label>
-              <input type="number" id="bobotPenjual" min="0" step="1" value="${b.PENJUAL}"
-                     ${bolehIzin('setting', 'ubah') ? '' : 'disabled'}></div>
-            <div class="grup"><label>Pemasang</label>
-              <input type="number" id="bobotPemasang" min="0" step="1" value="${b.PEMASANG}"
-                     ${bolehIzin('setting', 'ubah') ? '' : 'disabled'}></div>
-          </div>
-          <div class="pesan info" id="bobotContoh">${esc(contohBobot(b))}</div>
-          ${bolehIzin('setting', 'ubah')
-            ? ('<button class="tombol utama" id="btnSimpanBobot">' + ikonAlat('simpan') + '<span>Simpan bobot</span></button>') : ''}
-          <div id="pesanBobot"></div>
-        </div>
-
-        ${bolehIzin('setting', 'ubah') ? `<div class="set-kaki">
-          <span class="set-jejak" id="jejakSetting">Belum ada perubahan.</span>
-          <button class="tombol utama besar" id="btnSimpanSetting" disabled>Simpan pengaturan</button>
-        </div>` : ''}`;
-      /* Dipasang sebagai PROPERTI, bukan addEventListener: layar ini digambar
-         ulang setiap kali menunya dibuka, dan pendengar yang ditambahkan akan
-         menumpuk — hitungan perubahannya tetap benar, tapi jumlah pemanggilan
-         per ketikan naik terus sepanjang sesi. */
-      /* Penyunting pesan berjalan dirakit HANYA bila yang diketik miliknya:
-         merakit pada ketikan lain mengubah nilai lama tanpa awalan jadi
-         berawalan, dan jejaknya menghitung perubahan yang tidak dibuat orang. */
-      const ketik = (e) => {
-        if (e.target.closest('[data-pj]')) rakitPesanJalan();
-        if (e.target.matches('[data-centang]')) rakitCentangSetting(e.target);
-        if (e.type === 'change' && e.target.matches('[data-wa-sisip]') && e.target.value) {
-          const v = e.target.value;
-          e.target.value = '';
-          sisipTeksWa(e.target.dataset.waSisip, () => ['', '{' + v + '}', '']);
-          return;                 // sisipTeksWa memicu 'input' yang menyegarkan semuanya
-        }
-        segarkanPratinjauWa();
-        segarkanJejakSetting();
-      };
-      $('#isiSistem').oninput = ketik;
-      $('#isiSistem').onchange = ketik;
-      /* Pratinjau digambar ulang SESUDAH isinya terpasang: saat isianWa merakit
-         HTML-nya, kotak nama_usaha belum ada di #isiSistem, jadi {usaha} terbaca
-         dari layar yang lama (atau "Nama usaha"). */
-      segarkanPratinjauWa();
-      _awalSetting = bacaSetting();
-      segarkanJejakSetting();
+      _rowsSistem = rows;
+      gambarSistem();
     } catch (e) { if (masih()) galat('#isiSistem', e); }
+  }
+
+  /** Gambar layar dari setelan yang sudah dimuat. Dipakai juga oleh Batalkan — tanpa panggilan server. */
+  function gambarSistem() {
+    pasangJagaTutupTab();
+    const rows = _rowsSistem || [];
+    const b = bobotSekarang();
+    const ubah = bolehIzin('setting', 'ubah');
+    const sebelum = (location.hash.match(/^#\/sistem\/([a-z0-9_-]+)$/i) || [])[1] ||
+      ($('#isiSistem .st2-nav .pas') || { dataset: {} }).dataset.stBagian || '';
+    const rinciSebelum = !!(location.hash.match(/^#\/sistem\/[a-z0-9_-]+$/i));
+    _warnaPesanLama = String((rows.find(r => r.kunci === 'teks_berjalan_warna') || {}).nilai || 'biasa');
+    _metodeHppSistem = String((rows.find(r => r.kunci === 'metode_hpp') || {}).nilai || '');
+    const bagian = susunGrupSetting(rows);
+    _bagianSistemTergambar = bagian.map((k) => k.grup.judul).concat(GRUP_BOBOT.judul);
+    $('#isiSistem').innerHTML = `
+      <div class="st2" data-hal="daftar">
+        <nav class="st2-nav" aria-label="Bagian pengaturan">
+          ${bagian.map((k) => tombolBagianSistem(k.grup)).join('')}${tombolBagianSistem(GRUP_BOBOT)}
+        </nav>
+        <div class="st2-wadah">
+          ${bagian.map((k) => `<section class="kartu set-grup st2-isi" data-bagian="${esc(k.grup.id)}" hidden>
+            ${kembaliSistem}${kepalaGrupSetting(k.grup)}
+            <div class="petak petak-form">${k.isi.map(isianSetting).join('')}</div>
+          </section>`).join('')}
+          <section class="kartu st2-isi" id="kartuBobot" data-bagian="bobot" hidden>
+            ${kembaliSistem}${kepalaGrupSetting(GRUP_BOBOT)}
+            <div class="petak petak-form">
+              <div class="grup"><label for="bobotPenjual">Penjual</label>
+                <input type="number" id="bobotPenjual" min="0" step="1" value="${b.PENJUAL}" ${ubah ? '' : 'disabled'}>
+                <span class="set-bantu">Bagian orang pertama yang dipilih kasir — yang menjual.</span></div>
+              <div class="grup"><label for="bobotPemasang">Pemasang</label>
+                <input type="number" id="bobotPemasang" min="0" step="1" value="${b.PEMASANG}" ${ubah ? '' : 'disabled'}>
+                <span class="set-bantu">Bagian orang kedua — yang memasang.</span></div>
+              <div class="grup set-panjang"><div class="pesan info" id="bobotContoh">${esc(contohBobot(b))}</div>
+                <span class="set-bantu">Kasir tidak bisa mengubahnya; di layar kasir ia hanya memilih orangnya, dan perannya mengikuti urutan.</span></div>
+            </div>
+          </section>
+        </div>
+      </div>
+      ${ubah ? `<div class="set-kaki" id="kakiSetting" role="status" hidden>
+        <span class="set-jejak" id="jejakSetting">Belum ada perubahan.</span>
+        <button type="button" class="tombol bahaya" id="btnBatalSetting">Batalkan</button>
+        <button type="button" class="tombol utama" id="btnSimpanSetting" disabled>${ikonAlat('simpan')}<span>Simpan</span></button>
+      </div>` : ''}`;
+    /* Peran tanpa setting·ubah: susunan sama, kendali mati (PAKET 12.2). Tombol daftar bagian & Kembali tetap hidup. */
+    if (!ubah) {
+      $$('#isiSistem .st2-wadah input, #isiSistem .st2-wadah select, #isiSistem .st2-wadah textarea, #isiSistem .st2-wadah button:not([data-st-kembali])')
+        .forEach((el) => { el.disabled = true; });
+    }
+    /* Dipasang sebagai PROPERTI, bukan addEventListener: layar ini digambar
+       ulang setiap kali menunya dibuka, dan pendengar yang ditambahkan akan
+       menumpuk — hitungan perubahannya tetap benar, tapi jumlah pemanggilan
+       per ketikan naik terus sepanjang sesi. */
+    /* Penyunting pesan berjalan dirakit HANYA bila yang diketik miliknya:
+       merakit pada ketikan lain mengubah nilai lama tanpa awalan jadi
+       berawalan, dan jejaknya menghitung perubahan yang tidak dibuat orang. */
+    const ketik = (e) => {
+      if (e.target.closest('[data-pj]')) rakitPesanJalan();
+      if (e.target.matches('[data-centang]')) rakitCentangSetting(e.target);
+      if (e.type === 'change' && e.target.matches('[data-wa-sisip]') && e.target.value) {
+        const v = e.target.value;
+        e.target.value = '';
+        sisipTeksWa(e.target.dataset.waSisip, () => ['', '{' + v + '}', '']);
+        return;                 // sisipTeksWa memicu 'input' yang menyegarkan semuanya
+      }
+      segarkanPratinjauWa();
+      segarkanJejakSetting();
+    };
+    $('#isiSistem').oninput = ketik;
+    $('#isiSistem').onchange = ketik;
+    /* Pratinjau digambar ulang SESUDAH isinya terpasang: saat isianWa merakit
+       HTML-nya, kotak nama_usaha belum ada di #isiSistem, jadi {usaha} terbaca
+       dari layar yang lama (atau "Nama usaha"). */
+    segarkanPratinjauWa();
+    _awalSetting = bacaSetting();
+    _bobotAwal = bobotDiLayar();
+    pilihBagianSistem(sebelum, rinciSebelum);
+    segarkanJejakSetting();
   }
 
   /* ==================== AUDIT ==================== */
@@ -14678,7 +14927,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
      barang jadi di stok cabang produksi (SKG01) dengan modal = bahan + paket.
      Server: 26_Produksi.gs. Angka saldo & modal dibaca dari jurnal, bukan
      dihitung ulang di sini. KATEGORI_BAHAN didefinisikan di bagian penentu SKU (ADR-0632). */
-  const TAB_PROD = [['produksi', 'Catat produksi'], ['saldo', 'Saldo aplikasi'], ['laporan', 'Laporan']];
+  const TAB_PROD = [['produksi', 'Catat produksi'], ['saldo', 'Saldo aplikasi'], ['laporan', 'Laporan'], ['nomor', 'Nomor bahan']];
   const PERIODE_PROD = { id: 'prodPeriodePilih', dari: 'prodDari', sampai: 'prodSampai', nilai: 'bulan', judul: 'Periode produksi' };
   const NAMA_AKUN_BAYAR = { '1-1150': 'Kas Admin', '1-1201': 'Bank BCA', '1-1202': 'Bank BNI', '1-1203': 'Bank BRI', '1-1204': 'Bank Mandiri' };
   let tabProd = 'produksi', prodData = null, prodTerpasang = false;
@@ -14732,22 +14981,247 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
 
   function gambarProduksi() {
     const w = $('#hasilProduksi'), d = prodData;
+    /* Tab Nomor bahan (PAKET 12.1) adalah keadaan SAAT INI — tanpa periode, datanya dimuat sendiri. */
+    const tabNomor = tabProd === 'nomor';
+    if ($('#wadahPeriodeProd')) $('#wadahPeriodeProd').hidden = tabNomor;
+    if (w && tabNomor) return muatNomorTab();
     if (!w || !d) return;
     if (tabProd === 'saldo') w.innerHTML = htmlSaldoProduksi(d);
     else if (tabProd === 'laporan') w.innerHTML = htmlLaporanProduksi(d);
-    else { w.innerHTML = htmlCatatProduksi(d) + htmlDaftarProduksi(d); siapkanFormProduksi(); }
+    else w.innerHTML = htmlPesanProduksi(d) + htmlDaftarProduksi(d);
   }
 
-  /* ---------- Tab Produksi ---------- */
-  function htmlCatatProduksi(d) {
+  /* ---------- Tab Produksi ----------
+   * Formulirnya di PANEL GESER (PAKET 12.7): layarnya tinggal riwayat, tombol "+ Catat produksi" di bar kartunya.
+   * Pesan "Belum ada bahan / aplikasi saldo" tetap di layar, bukan di panel. */
+  const bolehCatatProduksi = (d) => bolehIzin('produksi', 'buat') && !!d && d.bahan.length > 0 && d.aplikasi.some((a) => a.aktif);
+  function htmlPesanProduksi(d) {
     if (!bolehIzin('produksi', 'buat')) return '';
-    const apl = d.aplikasi.filter((a) => a.aktif);
     if (!d.bahan.length) {
       return `<div class="pesan info">Belum ada bahan. Buat produk berkategori <strong>${esc(KATEGORI_BAHAN)}</strong>
         (mis. voucher kosong, perdana kosong) di menu Produk, lalu catat pembeliannya di menu Pembelian cabang ${esc(d.cabang)}.</div>`;
     }
-    if (!apl.length) return '<div class="pesan info">Belum ada aplikasi saldo. Tambahkan lewat ⋮ → Tambah aplikasi.</div>';
-    return `<div class="kartu" id="kartuProduksi"><h3>Catat produksi</h3>
+    if (!d.aplikasi.some((a) => a.aktif)) return '<div class="pesan info">Belum ada aplikasi saldo. Tambahkan lewat ⋮ → Tambah aplikasi.</div>';
+    return '';
+  }
+  async function bukaCatatProduksi() {
+    const d = prodData;
+    if (!bolehCatatProduksi(d)) return;
+    bukaPanel('Catat produksi', htmlIsiProduksi(d),
+      `<button class="tombol" data-tutup="1">${ikonAlat('batal')}<span>Batal</span></button>
+       <button class="tombol utama" id="btnSimpanProduksi">${ikonAlat('simpan')}<span>Simpan produksi</span></button>`);
+    await siapkanFormProduksi();
+    jagaIsianPanel();
+    muatNomorProduksi();   /* PAKET 12.1: nomor tersedia dimuat sendiri, bukan lewat data_produksi */
+  }
+
+  /* ---- Nomor bahan di panel Catat produksi (PAKET 12.1) ----
+     Wajib selama bahan terpilih punya nomor berstatus Bahan; jumlahnya = jadi
+     + gagal (terkunci). Nomor gagal SATU per kotak (pemilik). Daftar yang
+     GAGAL dimuat tidak dibaca kosong: sebabnya ditulis, server tetap menjaga. */
+  let prodNomor = null;   /* { daftar } | { galat } | null (sedang dimuat) */
+  async function muatNomorProduksi() {
+    prodNomor = null;
+    segarkanNomorProduksi();
+    try { prodNomor = await API.nomorBahan({ hanya_bahan: true }); }
+    catch (e) { prodNomor = { galat: e.message || String(e) }; }
+    segarkanNomorProduksi();
+  }
+  function segarkanNomorProduksi() {
+    const w = $('#prodNomorWadah');
+    if (!w) return;
+    if (!prodNomor) { w.innerHTML = '<p class="petunjuk">Memuat nomor bahan…</p>'; return; }
+    if (prodNomor.galat) {
+      w.innerHTML = `<div class="pesan peringatan">Daftar nomor bahan tidak bisa dimuat — ${esc(prodNomor.galat)}. Bila bahannya bernomor, server menolak simpan tanpa nomor.</div>`;
+      return;
+    }
+    const sku = $('#prodBahan')?.value || '';
+    const ada = (prodNomor.daftar || []).filter((r) => r.sku === sku);
+    if (!ada.length) { w.innerHTML = ''; return; }
+    const jadi = Math.max(0, Number($('#prodJadi')?.value) || 0), gagal = Math.max(0, Math.floor(Number($('#prodGagal')?.value) || 0));
+    let blok = $('#prodNomor');
+    if (!blok || blok.dataset.sku !== sku) {
+      const tampil = ada.slice(0, 6).map((r) => (r.awal === r.akhir ? r.awal : r.awal + ' – ' + r.akhir) + ' (' + ribuan(r.jumlah) + ')').join(' · ') +
+        (ada.length > 6 ? ` · … ${ada.length - 6} rentang lagi` : '');
+      w.innerHTML = `<div class="seri-blok" id="prodNomor" data-sku="${esc(sku)}">
+        <div class="seri-judul">Nomor bahan yang diproduksi</div>
+        <div class="seri-baris">
+          <input type="text" inputmode="numeric" id="prodNomorAwal" placeholder="Nomor awal" aria-label="Nomor awal" autocomplete="off">
+          <input type="number" id="prodNomorJumlah" disabled aria-label="Jumlah nomor" title="Jumlah jadi + gagal inject">
+          <span class="sd" id="prodNomorSd"></span>
+        </div>
+        <div class="seri-gagal" id="prodNomorGagal"></div>
+        <div class="seri-kaki"><span class="petunjuk" style="margin:0">Tersedia: ${esc(tampil)}</span></div>
+      </div>`;
+      blok = $('#prodNomor');
+    }
+    const kotak = $('#prodNomorGagal'), lama = $$('#prodNomorGagal input').map((i) => i.value);
+    if (lama.length !== gagal) {
+      kotak.innerHTML = Array.from({ length: gagal }, (_, i) => `<div class="grup"><label for="prodNomorGagal${i + 1}">Nomor gagal ${i + 1}</label>
+        <input type="text" inputmode="numeric" id="prodNomorGagal${i + 1}" data-nomor-gagal="1" autocomplete="off" value="${esc(lama[i] || '')}"></div>`).join('');
+    }
+    kotak.hidden = !gagal;
+    const n = jadi + gagal, awal = ($('#prodNomorAwal')?.value || '').trim(), akhir = nbAkhir(awal, n);
+    $('#prodNomorJumlah').value = n || '';
+    $('#prodNomorSd').innerHTML = akhir === null ? '<span class="sd-galat">melimpah — panjang nomor berubah</span>'
+      : (awal && !/^\d+$/.test(awal)) ? '<span class="sd-galat">angka saja</span>'
+      : akhir ? `s.d. <strong>${esc(akhir)}</strong> · ${ribuan(n)} nomor (${ribuan(jadi)} jadi + ${ribuan(gagal)} gagal)` : '';
+  }
+  /** Nomor untuk dikirim: undefined (tanpa blok) · { galat } · { awal, akhir, gagal[] }. */
+  function nomorProduksiKirim(jadi, gagal) {
+    if (!$('#prodNomor')) return undefined;
+    const awal = ($('#prodNomorAwal').value || '').trim();
+    if (!awal) return { galat: 'Isi nomor awal bahan yang diproduksi.' };
+    if (!/^\d+$/.test(awal)) return { galat: `Nomor awal "${awal}" bukan angka.` };
+    const akhir = nbAkhir(awal, jadi + gagal);
+    if (!akhir) return { galat: 'Nomor awal + jumlah melimpah — panjang nomor berubah.' };
+    const g = $$('#prodNomorGagal input').map((i) => i.value.trim());
+    if (g.length !== gagal || g.some((v) => !v)) return { galat: 'Isi semua kotak nomor gagal (' + gagal + ').' };
+    const lihat = new Set();
+    for (const v of g) {
+      if (!/^\d+$/.test(v) || v.length !== awal.length || BigInt(v) < BigInt(awal) || BigInt(v) > BigInt(akhir)) {
+        return { galat: `Nomor gagal ${v} di luar rentang yang diproduksi (${awal}–${akhir}).` };
+      }
+      if (lihat.has(v)) return { galat: `Nomor gagal ${v} ditulis dua kali.` };
+      lihat.add(v);
+    }
+    return { awal, akhir, gagal: g };
+  }
+  /* ---- Tab "Nomor bahan" (PAKET 12.1) ----
+     Daftar rentang SAAT INI (bukan periode), digabung server per keadaan &
+     dokumen. Cari satu nomor = rentang yang MEMUATNYA, di semua keadaan.
+     Kaki: bernomor (status Bahan di cabang produksi) vs stok buku per bahan —
+     dua sumber, bukan angka ketiga yang disimpan. */
+  const LABEL_NB = { BAHAN: ['Bahan', 'hijau'], TUNGGU: ['Menunggu diterima', 'kuning'], JADI: ['Jadi', 'redup'], RUSAK: ['Rusak', 'merah'], KELUAR: ['Keluar', 'redup'] };
+  const halNomor = buatHalaman('nomorbahan', 'daftar nomor bahan');
+  let nbData = null, nbKeadaan = 'BAHAN', nbBahan = '';
+  async function muatNomorTab() {
+    const w = $('#hasilProduksi');
+    if (!w) return;
+    if (!nbData) w.innerHTML = '<div class="kartu"><p class="petunjuk">Memuat nomor bahan…</p></div>';
+    try { nbData = await API.nomorBahan({ stok: true }); }
+    catch (e) { if (tabProd === 'nomor') w.innerHTML = `<div class="pesan galat">Nomor bahan tidak bisa dimuat — ${esc(e.message || e)}</div>`; return; }
+    if (tabProd !== 'nomor') return;
+    const bolehUbah = bolehIzin('produksi', 'ubah');
+    const bahan = (nbData.bahan || []).slice().sort((a, b) => urutNama(a.nama, b.nama));
+    w.innerHTML = `<div class="kartu"><div class="bar-alat"><h3>Nomor seri / MSISDN</h3>
+        ${bolehUbah ? '<div style="flex:1"></div><button type="button" class="tombol" id="btnKeluarNomor">' + ikonAlat('pembatalan') + '<span>Keluarkan nomor</span></button>' : ''}</div>
+      <div class="saring-baris">
+        <div class="kendali-tetap"><label for="nbBahan">Bahan</label><select id="nbBahan"><option value="">Semua bahan</option>
+          ${bahan.map((b) => `<option value="${esc(b.sku)}"${b.sku === nbBahan ? ' selected' : ''}>${esc(b.nama)}</option>`).join('')}</select></div>
+        <div class="kendali-tetap"><label for="nbKeadaan">Keadaan</label><select id="nbKeadaan"><option value="">Semua keadaan</option>
+          ${Object.keys(LABEL_NB).map((k) => `<option value="${k}"${k === nbKeadaan ? ' selected' : ''}>${LABEL_NB[k][0]}</option>`).join('')}</select></div>
+      </div>
+      <input type="search" class="input-cari" id="nbCari" placeholder="Cari nomor seri / MSISDN…" autocomplete="off" inputmode="numeric" style="width:100%;margin:8px 0">
+      <div id="nbTabel"></div><div id="nbKaki"></div></div>`;
+    gambarNomorTab();
+  }
+  /** Baris yang cocok: nomor berdigit = rentang yang memuatnya (panjang sama); teks lain = potongan nama/dokumen. */
+  function barisNomorTab() {
+    const q = ($('#nbCari')?.value || '').trim();
+    let r = (nbData?.daftar || []).filter((x) => !nbBahan || x.sku === nbBahan);
+    if (!q) return r.filter((x) => !nbKeadaan || x.keadaan === nbKeadaan);
+    if (/^\d+$/.test(q)) {
+      return r.filter((x) => (x.awal.length === q.length && BigInt(x.awal) <= BigInt(q) && BigInt(q) <= BigInt(x.akhir)) ||
+        x.awal.includes(q) || x.akhir.includes(q));
+    }
+    const k = q.toLowerCase();
+    return r.filter((x) => [x.nama, x.no_beli, x.supplier, x.no_produksi, x.jadi, x.alasan].some((v) => String(v || '').toLowerCase().includes(k)));
+  }
+  function dokumenNomor(x) {
+    if (x.keadaan === 'KELUAR') return esc(x.alasan) + (x.keterangan ? ' — ' + esc(x.keterangan) : '');
+    if (x.keadaan === 'RUSAK') return 'Gagal inject · ' + esc(x.no_produksi);
+    if (x.uuid_produksi) return esc(x.jadi) + ' · ' + esc(x.no_produksi);
+    return esc(x.no_beli || '—') + (x.supplier ? ' · ' + esc(x.supplier) : '') + (x.cabang && x.cabang !== nbData.cabang ? ' · cabang ' + esc(x.cabang) : '');
+  }
+  function gambarNomorTab() {
+    const w = $('#nbTabel');
+    if (!w || !nbData) return;
+    const bolehUbah = bolehIzin('produksi', 'ubah');
+    const kolom = [
+      { judul: 'Bahan', kunci: 'nama', render: (x) => esc(x.nama) },
+      { judul: 'Nomor', render: (x) => `<span class="angka-tabular">${esc(x.awal === x.akhir ? x.awal : x.awal + ' – ' + x.akhir)}</span>` },
+      { judul: 'Jumlah pcs', angka: true, kunci: 'jumlah', render: (x) => ribuan(x.jumlah) },
+      { judul: 'Keadaan', render: (x) => lencanaDash(...(LABEL_NB[x.keadaan] || [x.keadaan, 'redup'])) },
+      { judul: 'Dokumen', render: (x) => `<span class="meta-kecil">${dokumenNomor(x)}</span>` },
+      { judul: '', kelas: 'sel-menu', render: (x) => x.keadaan === 'KELUAR'
+          ? (bolehUbah ? tombolBaris('bahaya', 'Batalkan', IKON.batal, `data-nb-batal="${esc(x.uuid_keluar)}"`) : '')
+          : tombolBaris('', 'Dokumen', IKON.tampil, `data-nb-dok="${esc(x.uuid_produksi || x.uuid_beli)}" data-nb-jenis="${x.uuid_produksi ? 'prod' : 'beli'}" data-nb-cabang="${esc(x.cabang)}"`) }
+    ];
+    const semua = halNomor.urutkan(barisNomorTab(), kolom);
+    w.innerHTML = tabel(kolom, halNomor.potong(semua), {
+      kosong: ($('#nbCari')?.value || '').trim() ? 'Nomor itu tidak ditemukan.' : 'Belum ada nomor pada saringan ini.',
+      dataAttr: (x) => x.keadaan === 'KELUAR' ? '' : atributTombol('Buka dokumen nomor ' + x.awal, '[data-nb-dok]') }) + halNomor.pager(semua.length);
+    /* Kaki selisih per bahan yang punya nomor (Bahan di cabang produksi vs stok buku). */
+    const punya = new Set((nbData.daftar || []).map((x) => x.sku));
+    const kaki = (nbData.bahan || []).filter((b) => punya.has(b.sku) && (!nbBahan || b.sku === nbBahan)).map((b) => {
+      const ber = (nbData.daftar || []).filter((x) => x.sku === b.sku && x.keadaan === 'BAHAN' && x.cabang === nbData.cabang).reduce((a, x) => a + x.jumlah, 0);
+      const z = b.stok - ber;
+      return `<p class="petunjuk" data-nb-kaki="${esc(b.sku)}">${esc(b.nama)}: bernomor ${ribuan(ber)} pcs · stok bahan di buku ${ribuan(b.stok)} pcs · selisih ${z ? lencanaDash(String(z), 'kuning') : '0'}</p>`;
+    }).join('');
+    $('#nbKaki').innerHTML = kaki;
+  }
+  async function bukaKeluarNomor() {
+    const bahan = (nbData?.bahan || []).slice().sort((a, b) => urutNama(a.nama, b.nama));
+    lepasUuidDokumen('keluarNomor');
+    bukaPanel('Keluarkan nomor', `
+      <div class="grup"><label for="knBahan">Bahan</label><select id="knBahan">
+        ${bahan.map((b) => `<option value="${esc(b.sku)}"${b.sku === nbBahan ? ' selected' : ''}>${esc(b.nama)}</option>`).join('')}</select></div>
+      <div class="baris2">
+        <div class="grup"><label for="knAwal">Nomor awal</label><input type="text" inputmode="numeric" id="knAwal" autocomplete="off"></div>
+        <div class="grup"><label for="knJumlah">Jumlah</label><input type="number" id="knJumlah" min="1" step="1" value="1"></div>
+      </div>
+      <p class="petunjuk" id="knSd"></p>
+      <div class="grup"><label for="knAlasan">Alasan</label><select id="knAlasan">
+        <option value="Dijual">Dijual</option><option value="Retur ke supplier">Retur ke supplier</option>
+        <option value="Hilang/rusak">Hilang/rusak</option><option value="Lainnya">Lainnya</option></select></div>
+      <div class="grup"><label for="knKet">Keterangan</label><input type="text" id="knKet" maxlength="120" autocomplete="off" placeholder="Wajib bila alasannya Lainnya"></div>
+      <p class="petunjuk">Hanya nomor berstatus Bahan. Ini merapikan daftar nomor saja — stok dan jurnal tidak berubah
+        (stoknya sudah bergerak lewat Kasir, Retur Beli, atau opname). Bisa dibatalkan.</p>`,
+      `<button class="tombol" data-tutup="1">${ikonAlat('batal')}<span>Batal</span></button>
+       <button class="tombol utama" id="btnSimpanKeluarNomor">${ikonAlat('simpan')}<span>Keluarkan nomor</span></button>`);
+    jagaIsianPanel();
+  }
+  async function simpanKeluarNomor(btn) {
+    const p = { uuid: uuidDokumen('keluarNomor'), sku: $('#knBahan').value, awal: $('#knAwal').value.trim(),
+                jumlah: Number($('#knJumlah').value), alasan: $('#knAlasan').value, keterangan: $('#knKet').value.trim() };
+    const akhir = nbAkhir(p.awal, p.jumlah);
+    if (!akhir) return toast(akhir === null ? 'Nomor awal + jumlah melimpah — panjang nomor berubah.' : 'Isi nomor awal (angka) dan jumlahnya.', 'galat');
+    if (p.alasan === 'Lainnya' && p.keterangan.length < 3) return toast('Alasan Lainnya wajib diberi keterangan.', 'galat');
+    btn.disabled = true;
+    try {
+      await API.keluarkanNomor(p);
+      lepasUuidDokumen('keluarNomor');
+      tutupModal();
+      toast(`Nomor ${p.awal}–${akhir} dikeluarkan (${p.alasan}).`, 'sukses');
+      await muatNomorTab();
+    } catch (e) { toast(e.message, 'galat'); btn.disabled = false; }
+  }
+  async function batalKeluarNomor(u) {
+    if (!(await tanya('Batalkan pengeluaran nomor?', '<p class="petunjuk">Nomornya kembali berstatus Bahan dan bisa diproduksi lagi.</p>',
+      { ya: 'Batalkan pengeluaran', jenis: 'bahaya' }))) return;
+    try {
+      await API.batalKeluarNomor({ uuid_keluar: u });
+      toast('Pengeluaran nomor dibatalkan.', 'sukses');
+      await muatNomorTab();
+    } catch (e) { toast(e.message, 'galat'); }
+  }
+  function bukaDokumenNomor(t) {
+    const u = t.dataset.nbDok;
+    if (!u) return;
+    if (t.dataset.nbJenis === 'beli') return bukaPembelian(u, t.dataset.nbCabang);
+    const x = (prodData?.produksi || []).find((p) => p.uuid === u);
+    if (x) return rincianProduksi(u);
+    toast('Produksi itu di luar periode yang dimuat — pilih periodenya di tab Catat produksi.', 'info');
+  }
+
+  /** "a–b · gagal x, y" untuk rincian, kertas, dan konfirmasi Terima. */
+  const teksNomorProduksi = (nm) => !nm ? '' : (nm.awal === nm.akhir ? nm.awal : nm.awal + '–' + nm.akhir) + ' (' + ribuan(nm.jumlah || 0) + ')' +
+    ((nm.gagal || []).length ? ' · gagal ' + nm.gagal.join(', ') : '');
+  /** Isi panel Catat produksi — isian dan aturannya SAMA dengan formulir di layar sebelum PAKET 12.7. */
+  function htmlIsiProduksi(d) {
+    const apl = d.aplikasi.filter((a) => a.aktif);
+    return `<div id="kartuProduksi">
       <!-- Barang jadi selebar penuh, lalu EMPAT isian di .petak-4 (4 / 2 x 2 / 1),
            lalu modal paket & cashback berdua, lalu catatan selebar penuh — tidak
            ada isian yatim di baris terakhir (uji-ruang kategori 3). -->
@@ -14761,13 +15235,13 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
         <div class="grup"><label for="prodJadi">Jumlah jadi</label><input type="number" id="prodJadi" min="1" step="1" inputmode="numeric"></div>
         <div class="grup"><label for="prodGagal">Gagal inject</label><input type="number" id="prodGagal" min="0" step="1" value="0" inputmode="numeric"></div>
       </div>
+      <div id="prodNomorWadah"></div>
       <div class="petak petak-4">
         <div class="grup"><label for="prodModal">Modal paket per unit</label><input type="text" class="uang" id="prodModal" inputmode="numeric" autocomplete="off"></div>
         <div class="grup"><label for="prodCashback">Cashback (total)</label><input type="text" class="uang" id="prodCashback" inputmode="numeric" autocomplete="off"></div>
       </div>
       <div class="grup"><label for="prodCatatan">Catatan</label><input type="text" id="prodCatatan" maxlength="120" autocomplete="off"></div>
       <p class="petunjuk" id="prodPerkiraan">Pilih barang jadi, isi jumlah dan modal paketnya.</p>
-      <div class="aksi"><button class="tombol utama" id="btnSimpanProduksi">${ikonAlat('simpan')}<span>Simpan produksi</span></button></div>
     </div>`;
   }
 
@@ -14819,11 +15293,14 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     if (!sku) return toast('Pilih barang jadinya dari daftar.', 'galat');
     if (!(p.qty_jadi > 0)) return toast('Isi jumlah jadi.', 'galat');
     if (!(p.modal_paket >= 0) || $('#prodModal').value === '') return toast('Isi modal paket per unit (0 bila tanpa inject).', 'galat');
+    const nomor = nomorProduksiKirim(p.qty_jadi, p.qty_gagal);   /* PAKET 12.1 */
+    if (nomor && nomor.galat) return toast(nomor.galat, 'galat');
+    if (nomor) p.nomor = { awal: nomor.awal, gagal: nomor.gagal };
     const jadiNama = $('#kartuProduksi .cari-prd')?.value || sku;
     const apl = prodData.aplikasi.find((a) => a.kode === p.kode_aplikasi), bhn = prodData.bahan.find((b) => b.sku === p.sku_bahan);
     if (!(await tanya('Simpan produksi ini?',
       `<p class="petunjuk"><strong>${esc(jadiNama)}</strong> × ${p.qty_jadi} menunggu diterima Admin Stok, lalu masuk stok ${esc(prodData.cabang)}.</p>
-       <p class="petunjuk">Bahan ${esc(bhn ? bhn.nama : p.sku_bahan)} keluar ${p.qty_jadi + p.qty_gagal}${p.qty_gagal ? ' (' + p.qty_gagal + ' gagal → barang rusak)' : ''}.<br>
+       <p class="petunjuk">Bahan ${esc(bhn ? bhn.nama : p.sku_bahan)} keluar ${p.qty_jadi + p.qty_gagal}${p.qty_gagal ? ' (' + p.qty_gagal + ' gagal → barang rusak)' : ''}${nomor ? ', nomor ' + esc(teksNomorProduksi({ awal: nomor.awal, akhir: nomor.akhir, jumlah: p.qty_jadi + p.qty_gagal, gagal: nomor.gagal })) : ''}.<br>
          Inject ${esc(apl ? apl.nama : p.kode_aplikasi)}: ${rp(p.modal_paket)} × ${p.qty_jadi} = <strong>${rp(p.modal_paket * p.qty_jadi)}</strong>.
          ${p.cashback ? `<br>Cashback ${rp(p.cashback)} kembali ke saldo ${esc(apl ? apl.nama : p.kode_aplikasi)} dan mengurangi modal.` : ''}</p>`,
       { ya: 'Simpan produksi' }))) return;
@@ -14831,6 +15308,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     try {
       const r = await API.simpanProduksi(p);
       lepasUuidDokumen('produksi');
+      tutupModal();   /* berhasil: panel tertutup tanpa bertanya; gagal: panel tetap terbuka dengan isiannya */
       /* Kiriman ulang yang sudah tersimpan dijawab "duplikat" tanpa angka. */
       toast(r.duplikat ? 'Produksi ini sudah tersimpan sebelumnya.'
         : `Produksi ${r.no_dokumen || ''} tersimpan — ${p.qty_jadi} unit menunggu diterima Admin Stok, modal ${rpTeks(r.modal_satuan)}/unit.`, 'sukses');
@@ -14840,7 +15318,8 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
 
   function htmlDaftarProduksi(d) {
     const bolehUbah = bolehIzin('produksi', 'ubah');
-    return `<div class="kartu laporan-uang"><div class="bar-alat"><h3>Riwayat produksi</h3></div>
+    return `<div class="kartu laporan-uang"><div class="bar-alat"><h3>Riwayat produksi</h3>
+      ${bolehCatatProduksi(d) ? '<div style="flex:1"></div>' + tombolTambah('btnCatatProduksi', 'Catat produksi') : ''}</div>
       ${(d.produksi || []).length ? PETUNJUK_KLIK_BARIS('Klik baris untuk membuka rinciannya.') : ''}
       ${tabel([
         { judul: 'Tanggal', render: (x) => `${esc(tglTampil(x.tanggal))}<div class="meta-kecil">${esc(x.no_dokumen)}</div>` },
@@ -14887,6 +15366,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
         ${baris('Inject ' + (x.nama_aplikasi || ''), rp(x.modal_paket) + ' × ' + x.qty_jadi + ' = ' + rp(x.nilai_inject))}
         ${baris('Cashback', x.cashback ? '− ' + rp(x.cashback) : '—')}
         ${baris('Gagal inject', x.qty_gagal ? x.qty_gagal + ' · ' + rp(x.nilai_gagal) + ' (beban rusak)' : '—')}
+        ${x.nomor ? baris('Nomor bahan', `<span class="teks-patah">${esc(teksNomorProduksi(x.nomor))}</span>`) : ''}
         ${baris('Modal per unit', rp(x.modal_satuan))}
         ${baris('Nilai masuk stok', '<strong>' + rp(x.nilai_jadi) + '</strong>')}
       </tbody></table></div>
@@ -14913,8 +15393,9 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       ['Inject ' + (x.nama_aplikasi || ''), uang(x.modal_paket) + ' × ' + esc(x.qty_jadi) + ' = ' + uang(x.nilai_inject)],
       ['Cashback', x.cashback ? '− ' + uang(x.cashback) : '—'],
       ['Gagal inject', x.qty_gagal ? esc(x.qty_gagal) + ' · ' + uang(x.nilai_gagal) + ' (beban rusak)' : '—'],
+      x.nomor && ['Nomor bahan', esc(teksNomorProduksi(x.nomor))],
       ['Modal per unit', uang(x.modal_satuan)]
-    ], `<tr><td>Nilai masuk stok</td><td class="n">${uang(x.nilai_jadi)}</td></tr>`,
+    ].filter(Boolean), `<tr><td>Nilai masuk stok</td><td class="n">${uang(x.nilai_jadi)}</td></tr>`,
     [['Dibuat', 'Produksi', x.nama_user || ''], ['Diterima', 'Admin Stok', x.nama_penerima || ''], ['Disetujui', 'Owner / Head Admin', '']], k);
   }
 
@@ -14923,7 +15404,8 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     if (!x) return;
     if (!(await tanya('Terima produksi ' + (x.no_dokumen || '') + '?',
       `<p class="petunjuk"><strong>${esc(x.nama_jadi)}</strong> × ${x.qty_jadi} masuk stok ${esc(prodData.cabang)} dan bisa dijual,
-       modal ${rp(x.modal_satuan)}/unit. Terima hanya bila jumlah fisiknya sesuai catatan; kalau tidak, Tolak.</p>`,
+       modal ${rp(x.modal_satuan)}/unit. Terima hanya bila jumlah fisiknya sesuai catatan; kalau tidak, Tolak.</p>
+       ${x.nomor ? `<p class="petunjuk">Nomor bahan: <strong>${esc(teksNomorProduksi(x.nomor))}</strong></p>` : ''}`,
       { ya: 'Terima' }))) return;
     try {
       await API.terimaProduksi({ uuid: u });
@@ -15226,12 +15708,13 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     if (prodTerpasang) return;
     prodTerpasang = true;
     document.addEventListener('click', (e) => {
-      const t = e.target.closest('[data-tabprod], [data-prod-aksi], #btnSimpanProduksi, [data-prod-rincian], [data-prod-batal], [data-prod-terima], [data-prod-tolak], ' +
+      const t = e.target.closest('[data-tabprod], [data-prod-aksi], #btnCatatProduksi, #btnSimpanProduksi, [data-prod-rincian], [data-prod-batal], [data-prod-terima], [data-prod-tolak], ' +
         '[data-prod-isi], [data-prod-bonus], [data-prod-cocok], [data-prod-ubah], [data-prod-hapus], #btnSimpanIsiSaldo, #btnSimpanBonus, #btnSimpanCocok, #btnSimpanApl');
       if (!t) return;
       if (t.dataset.tabprod) return pilihTabProduksi(t.dataset.tabprod);
       if (t.dataset.prodAksi === 'aplikasi') return bukaAplikasi('');
       if (t.dataset.prodAksi === 'cetak') return cetakLaporanProduksi();
+      if (t.id === 'btnCatatProduksi') return bukaCatatProduksi();
       if (t.id === 'btnSimpanProduksi') return simpanProduksi(t);
       if (t.dataset.prodRincian) return rincianProduksi(t.dataset.prodRincian);
       if (t.dataset.prodBatal) return batalProduksi(t.dataset.prodBatal);
@@ -15249,9 +15732,29 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     });
     document.addEventListener('input', (e) => {
       if (e.target.closest && e.target.closest('#kartuProduksi') && !e.target.classList.contains('cari-prd')) hitungPerkiraanProduksi();
+      if (['prodJadi', 'prodGagal', 'prodNomorAwal'].includes(e.target.id)) segarkanNomorProduksi();   /* PAKET 12.1 */
+      if (e.target.id === 'nbCari') { halNomor.reset(); gambarNomorTab(); }
+      if (['knAwal', 'knJumlah'].includes(e.target.id)) {
+        const a = nbAkhir(($('#knAwal')?.value || '').trim(), Number($('#knJumlah')?.value));
+        $('#knSd').innerHTML = a === null ? '<span class="sd-galat">melimpah — panjang nomor berubah</span>' : a ? `s.d. <strong>${esc(a)}</strong>` : '';
+      }
+    });
+    document.addEventListener('click', (e) => {
+      /* Nama "nb", bukan "t": penjaga uji.js membaca penangkap "const t = …closest" PERTAMA di berkas ini. */
+      const nb = e.target.closest('#btnKeluarNomor, #btnSimpanKeluarNomor, [data-nb-dok], [data-nb-batal]');
+      if (!nb) return;
+      if (nb.id === 'btnKeluarNomor') return bukaKeluarNomor();
+      if (nb.id === 'btnSimpanKeluarNomor') return simpanKeluarNomor(nb);
+      if (nb.dataset.nbBatal) return batalKeluarNomor(nb.dataset.nbBatal);
+      return bukaDokumenNomor(nb);
     });
     document.addEventListener('change', (e) => {
       if (e.target.id === 'prodBahan' || e.target.id === 'prodAplikasi') hitungPerkiraanProduksi();
+      if (e.target.id === 'prodBahan') segarkanNomorProduksi();
+      if (e.target.id === 'nbBahan' || e.target.id === 'nbKeadaan') {
+        nbBahan = $('#nbBahan').value; nbKeadaan = $('#nbKeadaan').value;
+        halNomor.reset(); gambarNomorTab();
+      }
     });
   }
 
@@ -17883,7 +18386,8 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
        yang menjepitnya diam-diam membuat orang mengira daftarnya melompat. */
     Object.assign(GAMBAR_HALAMAN, {
       produk: { halaman: halProduk, wadah: '#wadahTabelProduk', gambar: gambarBarisProduk },
-      stok:   { halaman: halStok,   wadah: '#tabelStok',        gambar: gambarBarisStok }
+      stok:   { halaman: halStok,   wadah: '#tabelStok',        gambar: gambarBarisStok },
+      nomorbahan: { halaman: halNomor, wadah: '#nbTabel', gambar: gambarNomorTab }   /* PAKET 12.1 */
     });
     Object.assign(GAMBAR_NONAKTIF, {
       produk:    () => { halProduk.reset(); gambarProduk(); },
@@ -17999,8 +18503,18 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
          klik berhenti di tutupModal dan daftarnya tidak dimuat ulang (bagian 500). */
       if (t.id === 'btnSelesaiReturBeli') { tutupModal(); return muat('returbeli'); }
       if (t.id === 'btnSelesaiRetur')   { tutupModal(); return muat('retur'); }
-      if (d.tutup) return tutupModal();
-      if (d.hapusBaris) return t.closest('.baris-anak').remove();
+      if (d.tutup) return tutupDijaga();
+      if (d.hapusBaris) {
+        const b = t.closest('.baris-anak');
+        if (b.nextElementSibling?.classList.contains('seri-blok')) b.nextElementSibling.remove();   /* PAKET 12.1 */
+        b.remove();
+        return hitungUlangSemua();
+      }
+      if (d.tambahRentang) {
+        const daftar = t.closest('.seri-blok').querySelector('[data-seri-daftar]');
+        daftar.insertAdjacentHTML('beforeend', htmlRentangSeri());
+        return daftar.lastElementChild.querySelector('[data-nb="awal"]').focus();
+      }
       if (d.tabm) {
         /* Hanya tab & panel pop-up INI (peninjau-rilis §436): pencarian di
            seluruh dokumen membuang .aktif dari bilah Laporan, Keuangan, Kas … —
@@ -18200,27 +18714,6 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
         return;
       }
       /* --- petugas & poin --- */
-      if (t.id === 'btnSimpanBobot') {
-        const b = { PENJUAL: angka('bobotPenjual'), PEMASANG: angka('bobotPemasang') };
-        if (b.PENJUAL < 0 || b.PEMASANG < 0) {
-          return pesan('#pesanBobot', 'Bobot tidak boleh negatif.', 'galat');
-        }
-        if (b.PENJUAL + b.PEMASANG <= 0) {
-          // Kalau keduanya nol, tidak ada pembagian yang masuk akal — dan server
-          // akan diam-diam kembali ke bobot bawaan. Lebih jujur ditolak di sini.
-          return pesan('#pesanBobot', 'Salah satu bobot harus lebih dari 0.', 'galat');
-        }
-        try {
-          await API.tugas(async () => {
-            await API.simpanSetting({ setting: { bobot_peran_klaim: JSON.stringify(b) } });
-            // Bobot dipakai layar kasir untuk pratinjau, jadi perangkat ini perlu
-            // menariknya ulang supaya angkanya tidak tertinggal.
-            await Sync.tarikMaster(true);
-            await sukses('Bobot peran disimpan.', 'sistem');
-          });
-        } catch (e) { pesan('#pesanBobot', e.message, 'galat'); }
-        return;
-      }
       if (t.id === 'btnPetugasBaru')   return editorPetugas(null);
       if (d.editPetugas)               return editorPetugas(d.editPetugas);
       if (t.id === 'ptFotoPilih') { $('#ptFoto').click(); return; }
@@ -19811,29 +20304,57 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
         return;
       }
 
-      /* --- setting --- */
+      /* --- setting: daftar bagian & Kembali (PAKET 12.2) --- */
+      if (d.stBagian) { pilihBagianSistem(d.stBagian, true); return; }
+      if (d.stKembali !== undefined) { pilihBagianSistem(($('#isiSistem .st2-nav .pas') || t).dataset.stBagian, false); return; }
+      if (t.id === 'btnBatalSetting') {
+        const n = ubahanSistem().n;
+        if (n > 1 && !(await tanya('Batalkan ' + n + ' perubahan?',
+            '<p class="petunjuk">Semua isian kembali ke nilai yang tersimpan.</p>', { ya: 'Batalkan perubahan', jenis: 'bahaya' }))) return;
+        _awalSetting = {};
+        _bobotAwal = null;
+        gambarSistem();
+        return;
+      }
+
+      /* --- setting: satu bilah simpan untuk setelan DAN bobot peran (PAKET 12.2) --- */
       if (t.id === 'btnSimpanSetting') {
         /* HANYA kunci yang berubah terhadap titik nol layar ini (titipan Y2-g).
            Mengirim semua membuat halaman yang dibuka sejak pagi menimpa setelan
            yang siangnya diubah dari layar lain — server menulis setiap kunci
            yang diterimanya tanpa membandingkan. Dibaca lewat bacaSetting(),
            yang terbatas #isiSistem, bukan seluruh dokumen. */
-        const kini = bacaSetting();
+        const u = ubahanSistem();
         const setting = {};
-        Object.keys(kini).forEach(k => { if (kini[k] !== _awalSetting[k]) setting[k] = kini[k]; });
+        u.kunci.forEach(k => { setting[k] = u.kini[k]; });
+        if (u.bobot) {
+          const bb = bobotDiLayar();
+          const tolak = bb.PENJUAL < 0 || bb.PEMASANG < 0 ? 'Bobot peran tidak boleh negatif.'
+            // Kalau keduanya nol, tidak ada pembagian yang masuk akal — dan server
+            // akan diam-diam kembali ke bobot bawaan. Lebih jujur ditolak di sini.
+            : bb.PENJUAL + bb.PEMASANG <= 0 ? 'Bobot peran: salah satu harus lebih dari 0.' : '';
+          if (tolak) { pilihBagianSistem('bobot', true); toast(tolak, 'galat'); return; }
+          setting.bobot_peran_klaim = JSON.stringify(bb);
+        }
         if (!Object.keys(setting).length) return;
         try {
+          /* Satu panggilan: setelan dan bobot tersimpan bersama atau gagal bersama — tidak ada setengah tersimpan. */
           await API.simpanSetting({ setting });
+          (_rowsSistem || []).forEach((r) => { if (Object.prototype.hasOwnProperty.call(setting, r.kunci)) r.nilai = setting[r.kunci]; });
+          /* Bobot dipakai layar kasir untuk pratinjau, jadi perangkat ini menariknya ulang. */
           await Sync.tarikMaster(true);
           await muatMaster();
           /* Yang baru tersimpan JADI titik nolnya yang baru. Tanpa baris ini
-             tombolnya tetap menyala dan jejaknya tetap menyebut angka yang
-             sudah tidak berlaku — layar yang bersih terbaca sebagai layar yang
-             masih punya perubahan tertunda. */
+             bilahnya tetap tampil dan jejaknya tetap menyebut angka yang
+             sudah tidak berlaku. */
           _awalSetting = bacaSetting();
+          _bobotAwal = bobotDiLayar();
           segarkanJejakSetting();
-          toast('Pengaturan tersimpan.');
-        } catch (x) { toast(x.message, 'galat'); }
+          toast(u.bobot && u.kunci.length ? 'Pengaturan dan bobot peran tersimpan.' : u.bobot ? 'Bobot peran tersimpan.' : 'Pengaturan tersimpan.');
+        } catch (x) {
+          toast((u.bobot && u.kunci.length ? 'Pengaturan dan bobot peran TIDAK tersimpan: '
+            : u.bobot ? 'Bobot peran TIDAK tersimpan: ' : 'Pengaturan TIDAK tersimpan: ') + x.message, 'galat');
+        }
         return;
       }
     }
@@ -20043,6 +20564,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
         halStok.reset();     // saringan berubah = mulai dari halaman pertama
         gambarBarisStok();
       }
+      if (e.target.closest('#barisBeli .seri-blok')) hitungSeriBeli(e.target.closest('.seri-blok'));   /* PAKET 12.1 */
       if (e.target.closest('#barisBeli') || ['beliDiskon', 'beliPpn'].includes(e.target.id)) {
         hitungTotalBeli();
       }
@@ -20216,5 +20738,5 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
   const bukaPembelian = (uuid, cabang) => { if (cabang) cabangBeli[uuid] = cabang; return rincianPembelian(uuid); };
   /* menuTindakan & butirEkspor: Paket 5 butir 5.6 — ⋮ unduh di HP dibangun app.js dari kartu yang tampil. */
   /* tabPulsaBoleh & tabKasBoleh: pencarian menu (app.js, ADR-0652) menyaring tab dengan saringan yang SAMA dengan bilahnya. */
-  return { tabPulsaBoleh, tabKasBoleh, muat, pasang, toast, modal: bukaModal, panel: bukaPanel, dokumen: bukaDokumen, bukaMemuat, bukaPembelian, bukaKartuStok: lihatKartuStok, bukaOpname: bukaLayarHitung, bukaRincianBaris, bukaDokumenLuar, sukses, kartuPengajuanSaya: kartuPengajuanKoreksiSaya, tutupModal, tanya, tabel, gambarLapDiskon, menuTindakan, butirEkspor, tombolEkspor, menuEkspor };
+  return { tabPulsaBoleh, tabKasBoleh, bagianSistemBoleh, adaUbahanSistem, tanyaBuangUbahanSistem, muat, pasang, toast, modal: bukaModal, panel: bukaPanel, dokumen: bukaDokumen, bukaMemuat, bukaPembelian, bukaKartuStok: lihatKartuStok, bukaOpname: bukaLayarHitung, bukaRincianBaris, bukaDokumenLuar, sukses, kartuPengajuanSaya: kartuPengajuanKoreksiSaya, tutupModal, tutupDijaga, isianPanelBerubah, jagaIsianPanel, tanya, tabel, gambarLapDiskon, menuTindakan, butirEkspor, tombolEkspor, menuEkspor };
 })();

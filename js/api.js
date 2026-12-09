@@ -126,6 +126,8 @@ const API = (() => {
    */
   const HANYA_BACA = new Set([
     'absen_siap', 'daftar_absensi', 'foto_absen',
+    /* PAKET 12.1: daftar nomor seri / MSISDN bahan — hanya membaca. */
+    'nomor_bahan',
     /* ADR-0595: "saya di toko mana?" dari halaman absen HP — hanya membaca. */
     'absen_hp_lokasi',
     'ping', 'tarik_master', 'shift_aktif', 'daftar_shift', 'laporan_shift',
@@ -297,6 +299,8 @@ const API = (() => {
     /* bagian 445: bacaan modul Produksi, dan tiga tulisan yang servernya menjaga
        duplikat per uuid dokumen (mutasi_stok / jurnal). */
     'data_produksi', 'simpan_produksi', 'isi_saldo_inject', 'cocok_saldo_inject',
+    /* PAKET 12.1: bacaan nomor bahan; Keluarkan nomor dijaga per uuid (ulangan = duplikat). */
+    'nomor_bahan', 'keluarkan_nomor',
     /* bagian 542: redeem bonus dijaga _sudahDijurnal per uuid, sama dengan isi saldo. */
     'redeem_bonus_inject',
     /* bagian 465: Terima yang diulang dijawab duplikat — baris antrean sudah
@@ -326,6 +330,8 @@ const API = (() => {
      sebuah endpoint baca yang lupa didaftarkan akan melempar galat ke layar
      tiap kali Google menjawab 404 sesaat. */
   const TIDAK_DIULANG = new Set([
+    /* PAKET 12.1: batal yang diulang menjawab "sudah dibatalkan" untuk yang sebenarnya berhasil. */
+    'batal_keluar_nomor',
     'batal_opname', 'batal_pembelian', 'batal_bayar_utang', 'periksa_pembelian', 'batal_permintaan', 'ubah_permintaan', 'batal_transfer', 'batal_rencana_beli',
     'buka_shift', 'buka_shift_pulsa', 'catat_cetak_ulang',
     'buka_kunci', 'catat_keluar_paksa', 'ekspor', 'ganti_cabang', 'ganti_pin',
@@ -774,6 +780,10 @@ let _pernahJawab = false;
     batalProduksi:         (d) => panggil('batal_produksi', d),
     terimaProduksi:        (d) => panggil('terima_produksi', d),
     tolakProduksi:         (d) => panggil('tolak_produksi', d),
+    /* PAKET 12.1: nomor seri / MSISDN bahan. */
+    nomorBahan:            (d) => panggil('nomor_bahan', d, { timeout: 90000 }),
+    keluarkanNomor:        (d) => panggil('keluarkan_nomor', d),
+    batalKeluarNomor:      (d) => panggil('batal_keluar_nomor', d),
     isiSaldoInject:        (d) => panggil('isi_saldo_inject', d),
     redeemBonusInject:     (d) => panggil('redeem_bonus_inject', d),   /* bagian 542 */
     cocokSaldoInject:      (d) => panggil('cocok_saldo_inject', d),

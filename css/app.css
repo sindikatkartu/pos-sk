@@ -424,11 +424,17 @@ button { cursor: pointer; border: none; border-radius: var(--radius); }
 #btnLipat { margin-left: auto; }
 
 .sisi-isi { flex: 1; overflow-y: auto; overflow-x: hidden; padding: 4px 10px 14px; }
-/* CARI MENU (PAKET 11.6, ADR-0652): kotak 40 px di atas daftar, di luar kotak gulirnya — selalu tampil saat daftar
-   digulir. Ikon kaca pembesar di kiri, petunjuk Ctrl K di kanan (perangkat berpapan ketik saja). */
+/* CARI MENU (PAKET 11.6, ADR-0652): kotak 40 px di atas daftar, DI DALAM kotak gulir .sisi-isi — ikut tergulir
+   bersama menunya (pemilik 8 Des 2026). Margin negatif menghapus padding samping kotak gulir, jadi kotaknya tetap
+   10 px dari tepi sidebar seperti sebelumnya; 4 px padding atas kotak gulir + 6 = 10 px dari kepala. Ikon kaca
+   pembesar di kiri. Tanpa lencana dan tanpa shortcut papan ketik (PAKET 12.3, pemilik 8 Des 2026: "hapus CTRL + K"). */
 .sisi-cari { position: relative; flex-shrink: 0; padding: 10px 10px 2px; }
+.sisi-isi > .sisi-cari { margin: 0 -10px; padding-top: 6px; }
+#app.sisi-lipat .sisi-isi > .sisi-cari { margin: 0 -8px; padding-top: 6px; }
+/* Jarak kotak cari ke grup pertama sama dengan sebelumnya (2 + 4 + 14). */
+.sisi-nav { padding-top: 4px; }
 .sisi-cari > input[type=search] {
-  width: 100%; min-height: 40px; box-sizing: border-box; padding: 0 52px 0 36px;
+  width: 100%; min-height: 40px; box-sizing: border-box; padding: 0 10px 0 36px;
   font-size: var(--fs-13); border-radius: var(--radius);
 }
 .sisi-cari > input[type=search]::-webkit-search-cancel-button { display: none; }
@@ -438,15 +444,8 @@ button { cursor: pointer; border: none; border-radius: var(--radius); }
   background: none; border: 0; box-shadow: none; color: var(--teks-redup); cursor: text;
 }
 .sisi-cari-ikon .ikon-svg { width: 16px; height: 16px; }
-.sisi-cari-kbd {
-  position: absolute; right: 18px; top: 50%; transform: translateY(-50%); margin-top: 4px; pointer-events: none;
-  font: 600 var(--fs-11) / 1 inherit; color: var(--teks-redup); white-space: nowrap;
-  padding: 2px 6px; border: 1px solid var(--garis); border-radius: 5px; background: var(--panel-2);
-}
-.sisi-cari > input[type=search]:focus ~ .sisi-cari-kbd, .sisi-cari > input[type=search]:not(:placeholder-shown) ~ .sisi-cari-kbd { display: none; }
-@media (hover: none), (pointer: coarse) { .sisi-cari-kbd { display: none; } .sisi-cari > input[type=search] { padding-right: 10px; } }
-/* Hasil menggantikan daftar menu di tempat; baris TIDAK menjorok (bukan isi grup). */
-.sisi-hasil { flex: 1; overflow-y: auto; overflow-x: hidden; padding: 6px 10px 14px; }
+/* Hasil menggantikan daftar menu di tempat, di dalam kotak gulir yang sama; baris TIDAK menjorok (bukan isi grup). */
+.sisi-hasil { padding: 6px 0 0; }
 .sisi-hasil[hidden], #navSisi[hidden] { display: none; }
 .cari-daftar { list-style: none; margin: 0; padding: 0; }
 .cari-item {
@@ -750,7 +749,7 @@ button { cursor: pointer; border: none; border-radius: var(--radius); }
 #app.sisi-lipat .sisi-atas:has(#btnLipat:focus-visible) .sisi-logo { box-shadow: var(--cincin); }
 #app.sisi-lipat .sisi-isi { padding: 4px 8px 14px; }
 #app.sisi-lipat .sisi-cari { padding: 10px 8px 2px; display: flex; justify-content: center; }
-#app.sisi-lipat .sisi-cari > input[type=search], #app.sisi-lipat .sisi-cari-kbd { display: none; }
+#app.sisi-lipat .sisi-cari > input[type=search] { display: none; }
 #app.sisi-lipat .sisi-cari-ikon { position: static; width: 40px; height: 40px; border-radius: var(--radius); cursor: pointer; }
 #app.sisi-lipat .sisi-cari-ikon:hover { background: var(--panel-2); color: var(--teks); }
 #app.sisi-lipat .sisi-isi .item-nav { justify-content: center; padding: 10px 0; }
@@ -1715,6 +1714,47 @@ body:not(:has(#layarKasir.aktif)) .tombol.bahaya:hover { filter: brightness(.9);
   border-bottom: 2px solid var(--peringatan); border-radius: 2px; padding: 0 1px;
 }
 
+/* ==================== BANTUAN: daftar topik + satu topik (PAKET 12.5) ====================
+   Pola Pengaturan Sistem (12.2). > 900 px: daftar di kiri (280 px, menggulir sendiri, kotak cari di
+   atasnya), SATU topik di kanan; ≤ 900 px: daftar = halaman pertama, topik = halaman kedua (`data-hal`).
+   Topik aktif = latar penuh + huruf tebal, tanpa garis satu tepi (12.3). Isi topik ≤ 68 huruf per baris. */
+#layarBantuan .petak-tunggal.bt2 { max-width: 1180px; grid-template-columns: 280px minmax(0, 1fr); column-gap: 24px; align-items: start; }
+.bt2-daftar { position: sticky; top: 0; display: flex; flex-direction: column; gap: 8px; min-width: 0;
+  max-height: calc(100vh - 120px); max-height: calc(100dvh - 120px); }
+/* Bukan kartu lagi (tanpa latar & padding) — sudutnya pun tidak bulat, supaya kotak cari tidak "menutup sudut kartu". */
+.bt2-daftar > .cari-bantuan { position: static; margin: 0; padding: 0; background: none; border: 0; border-radius: 0; box-shadow: none; }
+.bt2-nav { display: flex; flex-direction: column; gap: 2px; min-height: 0; overflow-y: auto; padding: 0 2px 8px; }
+.bt2-kelompok { flex: none; margin: 0; padding: 12px 12px 4px; font-size: var(--fs-13); font-weight: 600; color: var(--teks-redup); }
+.bt2-nav button { display: block; flex: none; width: 100%; height: auto; min-height: 36px; padding: 8px 12px; border: 0; border-radius: var(--radius);
+  background: transparent; box-shadow: none; color: var(--teks-2); font: inherit; font-size: var(--fs-15); font-weight: 500;
+  text-align: left; line-height: 1.35; cursor: pointer; }
+.bt2-nav button:hover { background: var(--panel-2); }
+.bt2-nav button:focus-visible { outline: none; box-shadow: var(--cincin); }
+.bt2-nav button.pas { background: var(--panel); color: var(--teks); font-weight: 700; box-shadow: var(--bayang-1); }
+.bt2-isi { min-width: 0; }
+.bt2-isi > .kartu { margin: 0; padding: 28px 32px; }
+.bt2-isi > .kartu[hidden] { display: none; }
+.bt2-isi > .kartu > :not(.bt2-kembali) { max-width: 31em; }   /* ±68 huruf per baris (diukur uji-bantuan) */
+.bt2-isi > .kartu > h3 { font-size: var(--fs-21); font-weight: 700; letter-spacing: -.01em; margin: 0 0 14px; }
+.bt2-awalan { display: none; }
+.bt2-kembali { display: inline-flex; align-items: center; min-height: 40px; padding: 0; margin: 0 0 4px; border: 0;
+  background: transparent; box-shadow: none; color: var(--teks-redup); font: inherit; font-size: var(--fs-14); cursor: pointer; }
+@media (min-width: 901px) {
+  .bt2-kembali { display: none; }
+}
+@media (max-width: 900px) {
+  #layarBantuan .petak-tunggal.bt2 { grid-template-columns: minmax(0, 1fr); }
+  .bt2-daftar { position: static; max-height: none; }
+  .bt2[data-hal="daftar"] .bt2-isi, .bt2[data-hal="rinci"] .bt2-daftar { display: none; }
+  .bt2-nav { overflow: visible; padding: 6px; border-radius: var(--radius-besar, 14px); background: var(--panel); box-shadow: var(--bayang-1); }
+  .bt2-nav button { min-height: 48px; color: var(--teks); }
+  .bt2-nav button.pas { background: transparent; box-shadow: none; font-weight: 500; }
+}
+@media (max-width: 620px) {
+  .bt2-isi > .kartu { padding: 16px; }
+  .bt2-isi > .kartu > h3 { font-size: var(--fs-19); }
+}
+
 /* ==================== KARTU PERINGATAN ====================
    Penghalang, bukan keterangan: dipakai saat ada satu hal yang HARUS dikerjakan
    sebelum yang lain bisa jalan. Bentuknya sengaja berbeda dari `.pesan` —
@@ -1845,8 +1885,8 @@ label {
 .cek-sku.gagal { color: var(--bahaya); }
 .cek-sku.waspada { color: var(--peringatan); }
 .penentu-sku > .cek-sku { margin: -4px 0 12px; }
-.tambah-prefix { padding: 10px 10px 0; margin-bottom: 10px; border-left: 3px solid var(--utama);
-                 background: var(--panel-2); border-radius: 6px; }
+/* Tanpa garis kiri: garis satu tepi pada kotak bersudut bulat tergambar melengkung seperti bulan sabit (PAKET 12.3). */
+.tambah-prefix { padding: 10px 10px 0; margin-bottom: 10px; background: var(--panel-2); border-radius: 6px; }
 .baris3.baris-tipe-saja { grid-template-columns: 1fr; }   /* dua kelas: .baris3 ditulis sesudahnya */
 /* HP: Tipe selebar kartu, Kategori & Merek masing-masing setengah (aturan setengah-atau-penuh). */
 @media (max-width: 700px) {
@@ -3692,6 +3732,9 @@ th.sempit, td.sempit { width: 1%; white-space: nowrap; }
 /* Keterangan di bawah angka BOLEH patah (bagian 295): sel angka nowrap, dan
    keterangan sebaris memaksa kolomnya selebar keterangan, bukan angkanya. */
 td.angka .meta-kecil { white-space: normal; }
+/* Rentang nomor bahan (PAKET 12.1) — digit panjang tanpa spasi; di HP rincian produksi luber tanpa ini. */
+td.angka .teks-patah { white-space: normal; overflow-wrap: anywhere; }
+td.angka:has(> .teks-patah) { white-space: normal; }   /* HP: aturan flex-nya di blok HP ringkas */
 /* Akun Perkiraan (bagian 296): akun kelompok sedikit menonjol, kode lurus. */
 #isiCoa tr.akun-induk td { background: var(--panel-2); }
 #isiCoa td.kode-akun { font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -3966,6 +4009,19 @@ html[data-tema="gelap"] .tirai.laci > .modal .tab-jendela > .tab-modal button:no
     background: none; border: 0; box-shadow: none; font-size: var(--fs-12); font-weight: 600;
     color: var(--utama); text-align: left; }
 }
+/* PAKET 12.6 (tablet & PC): SATU baris berakhiran "…", "Selengkapnya" di ujung kanan BARIS YANG SAMA —
+   tautan di baris sendiri membuat paragraf dua baris tidak hemat apa pun (diukur sesi diskusi). Paragraf
+   yang muat satu baris tidak diberi tautan (periksaLipat) dan tidak berubah. */
+@media (min-width: 621px) {
+  .petunjuk-lipat:not(.terbuka) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .petunjuk-lipat:not(.terbuka):has(+ .selengkapnya) { padding-right: 112px; margin-bottom: 0; }
+  .bar-alat > .petunjuk-lipat:not(.terbuka) { flex: 1 1 100%; min-width: 0; }
+  .petunjuk-lipat.terbuka:has(+ .selengkapnya) { margin-bottom: 0; }
+  .selengkapnya { display: block; width: max-content; min-height: 24px; padding: 0; margin: -22px 0 10px auto;
+    background: none; border: 0; box-shadow: none; font-size: var(--fs-12); font-weight: 600; color: var(--utama); cursor: pointer; }
+  .petunjuk-lipat.terbuka + .selengkapnya { margin: 2px 0 10px 0; }
+  .bar-alat > .selengkapnya { flex: none; margin: -32px 0 0 auto; }
+}
 @media (max-width: 620px) {
   .unduh-hp:not(:empty) { display: block; }
   .tab-jendela:has(> .unduh-hp:not(:empty)) { position: relative; }
@@ -4000,6 +4056,23 @@ html[data-tema="gelap"] .tirai.laci > .modal .tab-jendela > .tab-modal button:no
 .baris-anak { display: flex; gap: 8px; margin-bottom: 8px; align-items: center; }
 .baris-anak input, .baris-anak select { flex: 1; min-width: 0; padding: 8px 10px; }
 .baris-anak .tombol { flex: 0 0 auto; }
+/* Nomor seri / MSISDN bahan (PAKET 12.1): blok rentang di bawah baris bahan (Pembelian) dan
+   blok nomor di panel Catat produksi. Tiga kolom: nomor awal · jumlah · "s.d. <akhir>";
+   di HP teks s.d. turun ke baris sendiri. Angka tabular supaya nomor panjang sejajar. */
+.seri-blok { margin: 0 0 10px; padding: 10px 12px; border-radius: 10px; background: var(--panel-2); }
+.seri-blok .seri-judul { font-weight: 600; font-size: var(--fs-13); margin-bottom: 6px; }
+.seri-baris { display: grid; grid-template-columns: 1fr 96px 1fr; gap: 8px; align-items: center; margin-bottom: 6px; }
+.seri-baris input { min-width: 0; font-variant-numeric: tabular-nums; }
+.seri-baris .sd { font-size: var(--fs-13); color: var(--teks-redup); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.seri-baris .sd-galat { color: var(--bahaya); }
+.seri-kaki { display: flex; justify-content: space-between; gap: 8px; align-items: center; font-size: var(--fs-13); flex-wrap: wrap; }
+.seri-gagal { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0 0 6px; }
+.seri-gagal .grup { margin: 0; }
+@media (max-width: 620px) {
+  .seri-baris { grid-template-columns: 1fr 84px; }
+  .seri-baris .sd { grid-column: 1 / -1; }
+  .seri-gagal { grid-template-columns: 1fr; }
+}
 /* NOMOR BARIS (Paket 2 butir 2.1, pemilik 30 Nov 2026: "tolong dong hal serupa dilayar manapun
    yang menyebut baris seperti itu diberi kolom angka urut juga biar gak ngitung manual").
    Nomor dari penghitung CSS, bukan teks yang ditulis tiap pembuat baris: menghapus baris di
@@ -4833,6 +4906,10 @@ tr.baris-pindai > td { animation: sorot-pindai 1.2s ease-out; }
     order: 2; flex: 0 0 auto; color: var(--teks); text-align: right;
     font-size: var(--fs-14); font-weight: 650; font-variant-numeric: tabular-nums;
   }
+  /* Nilai berupa teks panjang tanpa spasi (rentang nomor bahan, PAKET 12.1) boleh menyusut dan patah. */
+  .gulir-x > table:is([data-hp="ringkas"], [data-hp="dua"]):not(#_) > tbody > tr > td[data-hp="nilai"]:has(> .teks-patah) {
+    flex: 0 1 62%; min-width: 0; white-space: normal;   /* label tetap ±38 % */
+  }
   /* 5.10 di HP: Hitung ulang ikon saja (nama di aria-label/title, 5.8). */
   .layar:not(.kasir) #btnHitungUlang > span { display: none; }
   .layar:not(.kasir) #btnHitungUlang { width: 40px; padding: 0; justify-content: center; }
@@ -5413,6 +5490,95 @@ label.cek input.sakelar:focus-visible { outline: none; box-shadow: var(--cincin)
   gap: 8px; margin-top: 16px; }
 .set-jejak { font-size: var(--fs-13); color: var(--teks-redup); }
 .set-jejak.ada { color: var(--peringatan); font-weight: 600; }
+
+/* ==================== PENGATURAN SISTEM: daftar bagian + rincian (PAKET 12.2) ====================
+   Pemilik 8 Des 2026: layar lama "berasa aplikasi tahun 2000an". > 900 px: daftar bagian di kiri (232 px),
+   SATU bagian di kanan. Tablet tegak & HP: daftar = halaman pertama (dengan ringkasan nilai), bagian =
+   halaman kedua (`data-hal`). Tiap setelan satu baris: keterangan kiri, kendali kanan (320 px; 160 px di
+   tablet tegak; penuh di HP — aturan setengah-atau-penuh), dipisah garis tipis. Butir aktif = latar penuh +
+   huruf tebal, TANPA garis aksen di satu tepi (PAKET 12.3, pemilik: "hapus pikiranmu soal gaya bulan sabit"). */
+.st2 { display: grid; grid-template-columns: 232px minmax(0, 1fr); gap: 24px; align-items: start; }
+.st2-nav { position: sticky; top: 8px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.st2-nav button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; padding: 8px 12px;
+  border: 0; border-radius: var(--radius); background: transparent; color: var(--teks-2); box-shadow: none;
+  font: inherit; font-size: var(--fs-14); font-weight: 500; text-align: left; cursor: pointer; }
+.st2-nav button:hover { background: var(--panel-2); }
+.st2-nav button:focus-visible { outline: none; box-shadow: var(--cincin); }
+.st2-nav button .ikon-svg { width: 18px; height: 18px; flex: none; color: var(--teks-redup); }
+.st2-nav button.pas { background: var(--panel); color: var(--teks); font-weight: 700; box-shadow: var(--bayang-1); }
+.st2-teks-nav { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.st2-rk { color: var(--teks-redup); font-size: var(--fs-13); font-weight: 400;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st2-titik { width: 8px; height: 8px; border-radius: 50%; background: var(--peringatan); flex: none; }
+.st2-titik[hidden] { display: none; }
+.st2-panah { color: var(--teks-redup); flex: none; }
+.st2-wadah { min-width: 0; }
+.st2-isi { margin: 0; padding: 4px 24px 8px; }
+.st2-isi[hidden] { display: none; }
+.st2-kembali { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 8px 0 0; border: 0;
+  background: transparent; box-shadow: none; color: var(--teks-redup); font: inherit; font-size: var(--fs-14); cursor: pointer; }
+.st2 .set-kepala { margin: 0; padding: 18px 0 14px; }
+.st2 .set-kepala .ikon-svg { display: none; }
+.st2 .set-kepala b { font-size: var(--fs-19); font-weight: 700; letter-spacing: -.01em; text-transform: none; }
+.st2 .set-kepala span { font-size: var(--fs-14); margin-top: 4px; }
+/* Baris setelan. `.petak-form` jadi daftar baris, bukan kisi kolom. */
+.st2 .petak.petak-form { display: block; margin: 0; }
+.st2 .petak-form > input[type=hidden] { display: none; }
+.st2 .petak-form > .grup, .st2 .petak-form > .set-cek {
+  display: grid; grid-template-columns: minmax(0, 1fr) 320px; column-gap: 24px; row-gap: 2px; align-items: center;
+  margin: 0; padding: 14px 0; border-top: 1px solid var(--garis); }
+.st2 .petak-form > .grup > label { grid-column: 1; grid-row: 1; margin: 0; font-size: var(--fs-15); font-weight: 600; color: var(--teks); }
+.st2 .petak-form > .grup > .set-bantu { grid-column: 1; grid-row: 2; margin: 0; font-size: var(--fs-13); line-height: 1.45; max-width: 60ch; }
+.st2 .petak-form > .grup > :where(:not(label):not(.set-bantu):not([type=hidden])) { grid-column: 2; grid-row: 1 / span 2; min-width: 0; margin: 0; }
+.st2 .petak-form > .grup > input:not([type=hidden]), .st2 .petak-form > .grup > select,
+.st2 .petak-form > .grup > .isian-satuan { width: 100%; }
+.st2 .petak-form > .grup > .segmen { justify-self: end; max-width: 100%; }
+.st2 .petak-form > .grup > .set-baca { justify-content: flex-end; }
+/* Kendali lebar (pesan WhatsApp, teks berjalan, daftar centang): turun ke bawah keterangannya, selebar penuh. */
+.st2 .petak-form > .grup:is(.set-panjang, .set-centang, .set-pesan-jalan) { grid-template-columns: minmax(0, 1fr); row-gap: 8px; }
+.st2 .petak-form > .grup:is(.set-panjang, .set-centang, .set-pesan-jalan) > * { grid-column: 1; grid-row: auto; order: 2; }
+.st2 .petak-form > .grup:is(.set-panjang, .set-centang, .set-pesan-jalan) > label { order: 0; }
+.st2 .petak-form > .grup:is(.set-panjang, .set-centang, .set-pesan-jalan) > .set-bantu { order: 1; }
+/* Sakelar: baris polos, sakelarnya di kanan — tanpa kartu bertepi. */
+.st2 .petak-form > label.set-cek { grid-template-columns: minmax(0, 1fr) auto; border-width: 1px 0 0; border-radius: 0;
+  background: none; box-shadow: none; cursor: pointer; }
+.st2 .petak-form > .set-cek > span { grid-column: 1; grid-row: 1; }
+.st2 .petak-form > .set-cek > span b { font-size: var(--fs-15); }
+.st2 .petak-form > .set-cek > span em { font-size: var(--fs-13); line-height: 1.45; }
+.st2 .petak-form > .set-cek > input { grid-column: 2; grid-row: 1; justify-self: end; }
+/* Bilah simpan melayang: muncul hanya saat ada perubahan, menempel di dasar layar. Warnanya kebalikan
+   panel (--teks sebagai latar) supaya terbaca sebagai bilah, di tema terang maupun gelap. */
+.set-kaki { position: sticky; bottom: 12px; z-index: 5; display: flex; flex-direction: row; align-items: center; gap: 12px;
+  margin: 16px 0 0 256px; padding: 10px 12px 10px 18px; border-radius: var(--radius-besar, 14px);
+  background: var(--teks); color: var(--panel); box-shadow: var(--bayang-2); }
+.set-kaki[hidden] { display: none; }
+.set-kaki .set-jejak, .set-kaki .set-jejak.ada { flex: 1; min-width: 0; color: inherit; font-size: var(--fs-14); font-weight: 600; }
+.set-kaki .tombol { margin: 0; flex: none; }
+.set-kaki #btnBatalSetting { background: transparent; color: inherit; border: 1px solid currentColor; box-shadow: none; }
+@media (min-width: 901px) {
+  .st2-rk, .st2-panah, .st2-kembali { display: none; }
+}
+@media (max-width: 900px) {
+  .st2 { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .st2-nav { position: static; padding: 6px; border-radius: var(--radius-besar, 14px); background: var(--panel); box-shadow: var(--bayang-1); }
+  .st2-nav button { min-height: 56px; color: var(--teks); }
+  .st2-nav button.pas { background: transparent; box-shadow: none; font-weight: 500; }
+  .st2-nav button.pas:hover { background: var(--panel-2); }
+  .st2[data-hal="daftar"] .st2-wadah, .st2[data-hal="rinci"] .st2-nav { display: none; }
+  .set-kaki { margin-left: 0; }
+  .st2 .petak-form > .grup, .st2 .petak-form > .set-cek { grid-template-columns: minmax(0, 1fr) 160px; column-gap: 12px; }
+}
+@media (max-width: 620px) {
+  .st2-isi { padding: 0 16px 4px; }
+  .st2 .petak-form > .grup { grid-template-columns: minmax(0, 1fr); row-gap: 6px; }
+  .st2 .petak-form > .grup > * { grid-column: 1; grid-row: auto; order: 2; }
+  .st2 .petak-form > .grup > label { order: 0; }
+  .st2 .petak-form > .grup > .set-bantu { order: 1; }
+  .st2 .petak-form > .grup > .segmen { justify-self: start; }
+  .st2 .petak-form > .grup > .set-baca { justify-content: flex-start; }
+  .st2 .petak-form > label.set-cek { grid-template-columns: minmax(0, 1fr) auto; }
+  .set-kaki { padding: 8px 8px 8px 14px; gap: 8px; }
+}
 
 /* ==================== Lencana wilayah (bagian 328) ====================
    Di layar back office lencana cabang bertulisan "Back Office"; di HP "BO".
