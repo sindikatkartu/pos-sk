@@ -541,10 +541,11 @@ function jamTampil(v) {
  * id_perangkat: dua penyimpanan jarang hilang bersamaan, dan kalau keduanya
  * hilang perangkatnya mendapat kode baru, jadi nomornya tetap tidak kembar.
  */
-async function nomorNotaBerikutnya(prefixCabang, kodePerangkat) {
+async function nomorNotaBerikutnya(prefixCabang, kodePerangkat, seri) {
   const d = new Date();
   const ym = String(d.getFullYear()).slice(-2) + String(d.getMonth() + 1).padStart(2, '0');
-  const kunci = 'urut_' + ym;
+  /* PAKET 13.11: kiriman internal memakai SERI sendiri (penghitung terpisah), bukan nomor nota. */
+  const kunci = 'urut_' + (seri ? seri + '_' : '') + ym;
   let cadangan = 0;
   try { cadangan = Number(localStorage.getItem(kunci)) || 0; } catch (e) { cadangan = 0; }
   // Dinaikkan dalam satu transaksi — lihat DB.naikkan(). Pola baca-lalu-tulis
@@ -2449,6 +2450,17 @@ function kodePelangganBaku(k) {
  * setelannya belum terisi akan menyembunyikan seluruh pelanggan grosir di
  * toko grosir — daftar yang mendadak kosong tanpa satu kata pun.
  */
+/**
+ * PELANGGAN INTERNAL (PAKET 13.11) — setelan "pelanggan_internal" (kode dipisah koma). Nota Kasir atas
+ * pelanggan ini = kiriman internal ke unit ecer. Kembaran pelangganInternal() di 07_Sales.gs; server
+ * yang memutuskan, layar ini hanya menyesuaikan tampilannya.
+ */
+function pelangganInternal(kode, setting) {
+  const k = kodePelangganBaku(kode);
+  if (!k) return false;
+  return String((setting && setting.pelanggan_internal) || '')
+    .split(/[\s,;]+/).map(s => kodePelangganBaku(s.trim())).filter(Boolean).includes(k);
+}
 function daftarTokoGrosir(setting) {
   return String((setting && setting.toko_grosir) || '')
     .split(/[\s,;]+/).map(s => s.trim().toUpperCase()).filter(Boolean);
@@ -2869,6 +2881,235 @@ function pasangTabKartu(wadah, kunci, label, pembuka, akar) {
   });
   pilih(aktif);
 }
+
+/* ==================== PAKET 13: ANIMASI RUPA ====================
+   Enam animasi, disetujui pemilik 9 Des 2026 sesudah melihat demo (potret/paket-13/demo-animasi.mjs):
+   rasa dan kecepatannya persis demo. Aturan bersamanya:
+   - HANYA rupa. Keadaan logis (teks, kelas, urutan baris) berubah SEKETIKA (pola ADR-0650): textContent
+     angka sudah nilai akhir sejak digambar, jadi tidak ada klik, test, atau pembacaan yang menunggu.
+   - prefers-reduced-motion: reduce = semua padam (nilai akhir langsung tampil).
+   - Hanya transform/opacity/teks — ukuran dan tata letak tidak berubah. Tanpa dependency: Web Animations API.
+   - Kasir hanya ikut tekan tombol (13.6, CSS); lima lainnya tidak menyentuh #layarKasir.
+   Satu mekanisme untuk semua layar: penggambaran dikenali lewat MutationObserver, bukan daftar layar —
+   pemanggil rp() dan penggambar tabel tidak perlu tahu apa-apa. */
+const Gerak = (() => {
+  const redam = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const layarAktif = () => document.querySelector('.layar.aktif');
+  const diKasir = (L) => !L || L.id === 'layarKasir';
+  const ease = (x) => 1 - Math.pow(1 - x, 3);
+  const tabAktif = (L) => (L ? Array.from(L.querySelectorAll('.tab-modal button.aktif')).map((b) => b.textContent.trim()).join('/') : '');
+
+  /* KUNCI TEMPAT: layar + tab aktif + jalur dari leluhur ber-id terdekat (urutan anak). Sama untuk dua
+     penggambaran yang bentuknya sama; berbeda begitu letaknya lain — jadi "angka yang sama" dan "tabel yang
+     sama" dikenali tanpa pemanggilnya menyebut nama. */
+  function kunciDom(el, tab) {
+    const L = el.closest('.layar');
+    const jalur = [];
+    let n = el;
+    while (n && n !== L && n !== document.body) {
+      if (n.id) { jalur.push('#' + n.id); break; }
+      const p = n.parentElement;
+      jalur.push(n.tagName + ':' + (p ? Array.prototype.indexOf.call(p.children, n) : 0));
+      n = p;
+    }
+    return (L ? L.id : '') + '|' + (tab == null ? tabAktif(L) : tab) + '|' + jalur.reverse().join('>');
+  }
+
+  /* ---- 13.3 Pindah layar/tab: isi pudar-masuk + naik 6 px, 0,18 dtk. Hanya MASUK. ---- */
+  function masuk(el) {
+    if (!el || redam()) return;
+    el.classList.remove('gerak-masuk');
+    void el.offsetWidth;
+    el.classList.add('gerak-masuk');
+    clearTimeout(el._gerakMasuk);
+    /* Kelasnya dilepas sesudah animasinya: anak yang digambar ulang belakangan (refresh) tidak ikut bergerak. */
+    el._gerakMasuk = setTimeout(() => el.classList.remove('gerak-masuk'), 260);
+  }
+  /* Dipanggil bukaLayar: ingatan angka & daftar milik layar sebelumnya dilupakan — layar yang dibuka lagi
+     tampil PERTAMA kali (nilai akhir langsung, tanpa berhitung dan tanpa baris menyala). */
+  function layar(el, id) {
+    _angka.clear(); _daftar.clear();
+    if (id !== 'kasir') masuk(el);
+  }
+
+  /* ---- 13.5 Sorting: FLIP — catat posisi, susun ulang, geser dari posisi lama 0,3 dtk. > 60 baris: seketika. ---- */
+  function urutAwal(rows) {
+    if (redam() || rows.length > 60) return null;
+    return rows.map((r) => [r, r.getBoundingClientRect().top]);
+  }
+  function urutAkhir(catat) {
+    if (!catat) return;
+    catat.forEach(([r, atas]) => {
+      const d = atas - r.getBoundingClientRect().top;
+      if (Math.abs(d) < 0.5 || !r.animate) return;
+      r.animate([{ transform: 'translateY(' + d + 'px)' }, { transform: 'none' }], { duration: 300, easing: 'cubic-bezier(.2,.7,.2,1)' });
+    });
+  }
+
+  /* ---- 13.4 Grafik: garis digambar dari kiri 0,65 dtk, titik muncul di ujungnya; batang tumbuh dari panjang
+     lama (pertama: dari nol) 0,45 dtk. Data SAMA = tidak bergerak (sidik garis + lebar batang per tempat). ---- */
+  const _sidikGrafik = new Map();
+  function grafik(wadah) {
+    if (!wadah || !wadah.isConnected) return;
+    const garis = Array.from(wadah.querySelectorAll('[data-garis]'));
+    const batang = Array.from(wadah.querySelectorAll('.bb-isi'));
+    const lebar = {};
+    batang.forEach((b, i) => {
+      const l = b.closest('.bb') && b.closest('.bb').querySelector('.bb-label');
+      lebar[(l ? l.textContent : '') + '#' + i] = parseFloat(b.style.width) || 0;
+    });
+    const sidik = garis.map((g) => g.getAttribute('d') || g.getAttribute('points')).join('|') + '#' + JSON.stringify(lebar);
+    const k = kunciDom(wadah);
+    const lama = _sidikGrafik.get(k);
+    _sidikGrafik.set(k, { sidik, lebar });
+    if ((lama && lama.sidik === sidik) || redam()) return;
+    garis.forEach((g) => {
+      if (!g.animate) return;
+      /* Garis berpola putus (seri kedua dst.): dasharray-nya identitas seri, tidak ditimpa — cukup pudar-masuk. */
+      if (g.getAttribute('stroke-dasharray') || !g.getTotalLength) { g.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 650 }); return; }
+      const n = g.getTotalLength();
+      if (!(n > 0)) return;
+      g.animate([{ strokeDasharray: n + ' ' + n, strokeDashoffset: n }, { strokeDasharray: n + ' ' + n, strokeDashoffset: 0 }],
+        { duration: 650, easing: 'cubic-bezier(.3,.6,.2,1)' });
+    });
+    /* Titik & isian bawah garis muncul di ujungnya — berakhir di opacity-nya sendiri (lingkar halo .2). */
+    wadah.querySelectorAll('svg circle, [data-titik], svg path[fill^="url"]').forEach((t) => {
+      if (!t.animate || t.hasAttribute('data-garis')) return;
+      const o = getComputedStyle(t).opacity;
+      t.animate([{ opacity: 0 }, { opacity: 0, offset: .7 }, { opacity: o }], { duration: 750 });
+    });
+    batang.forEach((b, i) => {
+      const l = b.closest('.bb') && b.closest('.bb').querySelector('.bb-label');
+      const kb = (l ? l.textContent : '') + '#' + i;
+      const ke = lebar[kb], dari = lama && lama.lebar[kb] != null ? lama.lebar[kb] : 0;
+      if (!(ke > 0) || dari === ke || !b.animate) return;
+      b.animate([{ transform: 'scaleX(' + (dari / ke) + ')' }, { transform: 'none' }], { duration: 450, easing: 'cubic-bezier(.2,.7,.2,1)' });
+    });
+  }
+
+  /* ---- 13.1 Number counter: angka RINGKASAN (.angka-uang di luar tabel dan pop-up) yang digambar ulang dengan
+     nilai berbeda berhitung dari nilai lama 600 ms, ease-out. Pertama tampil = nilai akhir langsung.
+     textContent sudah nilai akhir sejak awal: digitnya dibungkus span.hitung-akhir (textContent tidak berubah)
+     yang teksnya dibuat tak berwarna, dan angka yang sedang berhitung digambar di ::after di atasnya.
+     "Rp", minus, dan warna tidak tersentuh. Refresh di tengah hitungan melanjutkan dari angka yang tampil. ---- */
+  const _angka = new Map();
+  const _jalan = new Set();
+  const nilaiKini = (s, t) => (s.t0 == null ? s.akhir : s.dari + (s.akhir - s.dari) * ease(Math.min(1, (t - s.t0) / (s.ms || 600))));
+  const fmt = (n) => new Intl.NumberFormat(CONFIG.LOCALE).format(Math.round(n));
+  function selesai(s) {
+    _jalan.delete(s);
+    if (s.sp && s.sp.parentNode) s.sp.parentNode.replaceChild(s.simpul, s.sp);
+    s.sp = null;
+  }
+  function langkah(t) {
+    _jalan.forEach((s) => {
+      if (!s.sp || !s.sp.isConnected) { _jalan.delete(s); return; }
+      if (t - s.t0 >= (s.ms || 600)) { selesai(s); return; }
+      s.sp.setAttribute('data-hitung', fmt(nilaiKini(s, t)));
+    });
+    if (_jalan.size) requestAnimationFrame(langkah);
+  }
+  function hitungSatu(el, k, t, ms) {
+      const simpul = el.lastChild;
+      if (!simpul || simpul.nodeType !== 3 || !/\d/.test(simpul.nodeValue)) return;
+      const akhir = Number(simpul.nodeValue.replace(/\D/g, ''));
+      const s = _angka.get(k);
+      if (s && s.el === el) return;                       // elemen yang sama: belum digambar ulang
+      const baru = { el, simpul, akhir, t0: null, sp: null, ms };
+      _angka.set(k, baru);
+      if (!s || redam()) return;                          // tampil pertama: nilai akhir langsung
+      const berjalan = s.t0 != null && t - s.t0 < (s.ms || 600);
+      if (berjalan && s.akhir === akhir) { baru.dari = s.dari; baru.t0 = s.t0; }
+      else { baru.dari = nilaiKini(s, t); baru.t0 = t; }
+      if (Math.round(baru.dari) === akhir) { baru.t0 = null; return; }   // nilai sama / sudah sampai: tidak bergerak
+      const sp = document.createElement('span');
+      sp.className = 'hitung-akhir';
+      sp.setAttribute('data-hitung', fmt(nilaiKini(baru, t)));
+      el.replaceChild(sp, simpul);
+      sp.appendChild(simpul);
+      baru.sp = sp;
+      _jalan.add(baru);
+      if (_jalan.size === 1) requestAnimationFrame(langkah);
+  }
+  function sapuAngka(L, tab, t) {
+    L.querySelectorAll('.angka-uang').forEach((el) => {
+      if (el.closest('table, .tirai')) return;
+      hitungSatu(el, kunciDom(el, tab), t, 600);
+    });
+  }
+  /* Kasir (13.10): total berhitung versi cepat 0,25 dtk — dipanggil gambarKeranjang, bukan lewat penyapu
+     (penyapu tidak menyentuh #layarKasir). Kuncinya id wadahnya. */
+  function angka(wadah, ms) {
+    if (!wadah) return;
+    const t = performance.now();
+    wadah.querySelectorAll('.angka-uang').forEach((el, i) => hitungSatu(el, 'id|' + wadah.id + '|' + i, t, ms || 600));
+  }
+  /* Kasir (13.10): lencana jumlah di kartu produk membesar sekejap saat bertambah. */
+  function denyut(el) {
+    if (!el || !el.animate || redam()) return;
+    el.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.25)' }, { transform: 'scale(1)' }], { duration: 220, easing: 'ease-out' });
+  }
+
+  /* ---- 13.2 Baris baru: baris yang BARU ada sesudah refresh daftar yang SAMA masuk (pudar + turun 8 px,
+     0,26 dtk) dan menyala warna utama 22 % yang pudar 1,6 dtk. Kunci baris = atribut data-* baris, atau nomor
+     dokumen di sel pertama; tabel yang barisnya tidak berkunci unik tidak ikut. "Daftar yang sama" = tempat
+     tabel + nilai semua kendali layar (saringan, periode, cari): ganti saringan = daftar lain, tidak menyala.
+     Ganti halaman (tak satu pun baris lama tersisa) dan > 20 baris baru = ganti data, tidak menyala. ---- */
+  const _daftar = new Map();
+  const NO_DOK = /^[A-Z]{2,6}[\/-][A-Z0-9\/-]*\d/;
+  function kunciBaris(tr) {
+    const a = Array.from(tr.attributes).filter((x) => /^data-/.test(x.name) && x.value !== '').map((x) => x.name + '=' + x.value);
+    if (a.length) return a.join('&');
+    const t = tr.cells[0] ? tr.cells[0].textContent.trim() : '';
+    return NO_DOK.test(t) ? 'no=' + t : null;
+  }
+  function sapuBaris(L, tab) {
+    const kendali = Array.from(L.querySelectorAll('select, input'))
+      .map((i) => (i.type === 'checkbox' || i.type === 'radio' ? String(i.checked) : i.value)).join('\u0001');
+    L.querySelectorAll('table').forEach((tbl) => {
+      const tb = tbl.tBodies[0];
+      if (!tb || tbl.closest('.tirai')) return;
+      const rows = Array.from(tb.rows).filter((r) => !r.querySelector('td[colspan]'));
+      const kunci = rows.map(kunciBaris);
+      const kt = kunciDom(tbl, tab) + '|' + kendali;
+      if (!rows.length || kunci.some((x) => !x) || new Set(kunci).size !== kunci.length) { _daftar.delete(kt); return; }
+      const lama = _daftar.get(kt);
+      _daftar.set(kt, new Set(kunci));
+      if (!lama || redam()) return;
+      const baru = rows.filter((r, i) => !lama.has(kunci[i]));
+      if (!baru.length || baru.length > 20 || baru.length === rows.length) return;
+      baru.forEach((r) => {
+        r.classList.add('baris-baru');
+        setTimeout(() => r.classList.remove('baris-baru'), 1700);
+      });
+    });
+  }
+
+  function sapu() {
+    const L = layarAktif();
+    if (diKasir(L)) return;
+    const tab = tabAktif(L), t = performance.now();
+    sapuAngka(L, tab, t);
+    sapuBaris(L, tab);
+  }
+
+  if (typeof document !== 'undefined' && document.addEventListener) {
+    /* Pindah TAB: bilah .tab-modal di dalam .tab-jendela (index.html & bingkaiTab) — satu pendengar untuk
+       semua layar. Fase tangkap: dibaca sebelum penangan tab memindahkan kelas 'aktif'. */
+    document.addEventListener('click', (e) => {
+      const b = e.target && e.target.closest ? e.target.closest('.tab-modal button') : null;
+      if (!b || b.disabled || b.classList.contains('aktif') || document.body.classList.contains('tunggu')) return;
+      const j = b.closest('.tab-jendela');
+      if (!j || j.classList.contains('di-modal') || diKasir(b.closest('.layar.aktif'))) return;
+      masuk(j.querySelector(':scope > .tab-badan'));
+    }, true);
+    if (typeof MutationObserver !== 'undefined' && document.body) {
+      new MutationObserver(sapu).observe(document.body, { childList: true, subtree: true });
+    }
+  }
+
+  return { masuk, layar, urutAwal, urutAkhir, grafik, kunciDom, sapu, angka, denyut };
+})();
 
 /* KURVA MONOTON (bagian 437) — jalur SVG halus lewat titik-titik [x, y]
    dengan interpolasi kubik Fritsch–Carlson: kurvanya TIDAK PERNAH melewati

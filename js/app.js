@@ -13,7 +13,7 @@ const APP_STATE = {
   // Daftar frontliner yang boleh mengklaim penjualan di cabang ini. Diisi dari
   // IndexedDB saat master dimuat, jadi tetap ada walau internet mati.
   daftarPetugas: [], klaimWajib: false, timBaris: null,
-  bobotPeran: { PENJUAL: 60, PEMASANG: 40 },
+  bobotPeran: { PENJUAL: 50, PEMASANG: 50 },
   // uuid nota disiapkan saat layar bayar dibuka, bukan saat disimpan: persetujuan
   // diskon menempel pada uuid, jadi nomornya harus sudah ada sebelum diminta.
   uuidNota: null, otorisasiDiskon: null,
@@ -2825,6 +2825,8 @@ function bukaLayar(id) {
   $$('.layar').forEach(l => l.classList.remove('aktif'));
   const el = $('#layar' + id[0].toUpperCase() + id.slice(1));
   if (el) el.classList.add('aktif');
+  /* PAKET 13.3: isi layar pudar-masuk 0,18 dtk (Kasir seketika); ingatan angka/daftar layar lama dilupakan. */
+  if (el && typeof Gerak !== 'undefined') Gerak.layar(el, id);
 
   const m = MENU.find(x => x.id === id);
   menuJudulLayar = m || null;
@@ -3531,7 +3533,7 @@ function bacaSettingKeState() {
     if (!isFinite(v) || v < 0) { sah = false; return; }
     bersih[k] = v; jml += v;
   });
-  APP_STATE.bobotPeran = (sah && jml > 0) ? bersih : { PENJUAL: 60, PEMASANG: 40 };
+  APP_STATE.bobotPeran = (sah && jml > 0) ? bersih : { PENJUAL: 50, PEMASANG: 50 };
 }
 
 /* PEMILIH CABANG & MODE TINJAU DICABUT — 9 Sep 2026, atas permintaan pemilik.
@@ -4493,6 +4495,9 @@ function tombolTimBaris(x) {
     tim.length ? 'Pemasang' : '+ Pemasang'}</button>`;
 }
 
+/* PAKET 13.10: id baris keranjang pada penggambaran sebelumnya — baris yang baru ditambahkan menyala sebentar.
+   null = belum pernah digambar (keranjang yang dipulihkan saat halaman dimuat tidak menyala). */
+let _idKeranjangLama = null;
 function gambarKeranjang() {
   /* Tombol pelanggan ikut di sini (bagian 286): sesudah bayar, keranjang
      dikosongkan lewat gambarKeranjang() SAJA — tanpa gambarProduk() — dan
@@ -4500,30 +4505,42 @@ function gambarKeranjang() {
   gambarTombolPelanggan();
   const b = Keranjang.baris;
   const t = Keranjang.total();
+  const idLama = _idKeranjangLama;
+  /* PAKET 13.11: pelanggan internal = kiriman internal — harga, total, dan tim tidak dipajang. */
+  const internal = kasirInternal();
+  $('#layarKasir')?.classList.toggle('kasir-internal', internal);
+  ['#lncInternal', '#lncInternalPeg', '#infoInternal'].forEach((s) => $(s)?.classList.toggle('sembunyi', !internal));
+  _idKeranjangLama = new Set(b.map((x) => String(x.id)));
 
   $('#isiKeranjang').innerHTML = b.length ? b.map(x => `
     <div class="baris-item" data-id="${x.id}">
       <div class="info">
         <div class="judul">${esc(x.nama)}</div>
-        <div class="rinci">${x.qty} ${esc(x.satuan)} × ${rp(x.harga_satuan)}
+        <div class="rinci">${internal ? x.qty + ' ' + esc(x.satuan) : `${x.qty} ${esc(x.satuan)} × ${rp(x.harga_satuan)}
           ${x.sumber_harga === 'tier' ? '<span class="tanda-tier">tier</span>' : ''}
           ${x.sumber_harga === 'satuan' ? '<span class="tanda-tier">' + esc(x.satuan) + '</span>' : ''}
           ${x.hargaManual ? '<span class="tanda-manual">manual</span>' : ''}
           ${x.diskon > 0 ? '<br>Diskon −' + rp(x.diskon) : ''}
           ${x.diskonDipotong ? '<br><span style="color:var(--peringatan)">diskon dipotong ke batas peran</span>' : ''}
-          ${gambarBarisTim(x)}
+          ${gambarBarisTim(x)}`}
         </div>
       </div>
-      <div class="kanan">${rp(x.qty * x.harga_satuan - x.diskon)}</div>
+      <div class="kanan">${internal ? '' : rp(x.qty * x.harga_satuan - x.diskon)}</div>
       <div class="aksi">
         <button data-aksi="kurang">−</button>
         <input type="number" value="${x.qty}" data-aksi="qty" min="0">
         <button data-aksi="tambah">+</button>
         <button data-aksi="detail">⋯</button>
-        ${tombolTimBaris(x)}
+        ${internal ? '' : tombolTimBaris(x)}
       </div>
     </div>`).join('')
     : '<p style="color:var(--teks-redup);text-align:center;padding:36px 0">Keranjang kosong</p>';
+  /* 13.10 (13.2 versi Kasir): baris yang baru ditambahkan menyala. Lebih dari tiga sekaligus = keranjang
+     diganti (nota ditahan dipanggil), bukan barang yang ditambahkan — tidak menyala. */
+  if (idLama) {
+    const baru = b.filter((x) => !idLama.has(String(x.id)));
+    if (baru.length && baru.length <= 3) baru.forEach((x) => $('#isiKeranjang .baris-item[data-id="' + x.id + '"]')?.classList.add('baris-baru'));
+  }
 
   $('#tSubtotal').innerHTML = rp(t.bruto);
   $('#tDiskon').innerHTML = rp(t.diskon_item + t.diskon_nota);
@@ -4531,7 +4548,14 @@ function gambarKeranjang() {
   $('#tTotal').innerHTML = rp(t.total);
   $('#pegHitung').textContent = t.jumlah_item + ' item';
   $('#pegTotal').innerHTML = rp(t.total);
+  /* 13.10 G: Subtotal/Diskon/PPN hanya tampil bila ada bedanya dengan Total (diskon atau PPN bukan nol). */
+  $('.keranjang-bawah')?.classList.toggle('tanpa-rincian', !((t.diskon_item + t.diskon_nota) > 0) && !(t.ppn > 0));
+  /* 13.10: total berhitung versi cepat (0,25 dtk); textContent sudah nilai akhir. */
+  if (typeof Gerak !== 'undefined') { Gerak.angka($('#tTotal'), 250); Gerak.angka($('#pegTotal'), 250); }
+  $('#btnBayarPeg')?.classList.toggle('sembunyi', b.length === 0);
   $('#btnBayar').disabled = b.length === 0;
+  $('#btnBayar').textContent = internal ? 'KIRIM (F12)' : 'BAYAR  (F12)';
+  if ($('#btnBayarPeg')) $('#btnBayarPeg').textContent = internal ? 'Kirim ›' : 'Bayar ›';
   $('#btnKirimWa')?.classList.toggle('sembunyi', !tokoGrosirIni());
   tandaiKeranjang();
 }
@@ -4558,6 +4582,9 @@ function tandaiKeranjang() {
     k.classList.toggle('ada-di-keranjang', n > 0);
     if (n <= 0) { if (l) l.remove(); return; }
     if (!l) { l = document.createElement('span'); l.className = 'di-keranjang'; k.appendChild(l); }
+    /* 13.10: lencananya membesar sekejap saat jumlahnya BERTAMBAH. */
+    if (n > (Number(l.dataset.n) || 0) && typeof Gerak !== 'undefined') Gerak.denyut(l);
+    l.dataset.n = String(n);
     l.textContent = n.toLocaleString('id-ID');
     l.title = n.toLocaleString('id-ID') + ' di keranjang';
     l.setAttribute('aria-label', l.title);
@@ -5134,6 +5161,8 @@ function bukaBayar() {
       { ya: 'Buka shift' }).then(ya => { if (ya) menujuBukaShift(); });
     return;
   }
+  /* PAKET 13.11: kiriman internal tidak punya pembayaran — "Kirim" langsung menyimpan. */
+  if (kasirInternal()) { kirimInternal(); return; }
   /* Mulai dari 0, BUKAN dari total nota. Kolom ini artinya "uang yang diterima",
      jadi mengisinya lebih dulu sama saja menjawabkan pertanyaan yang seharusnya
      dijawab kasir — dan kalau tidak diperhatikan, kembaliannya jadi salah.
@@ -5548,6 +5577,69 @@ async function kirimOtorisasiDiskon() {
   btn.disabled = false;
 }
 
+/* ==================== KIRIMAN INTERNAL (PAKET 13.11) ====================
+   Pemilik 9 Des 2026: barang grosir yang diambil unit ecer (penjualannya di Accurate) BUKAN penjualan.
+   Pelanggan di setelan pelanggan_internal mengubah nota jadi kiriman: tanpa layar bayar, tanpa harga,
+   bernomor seri sendiri (KI-), dicetak "Surat kiriman internal". Server yang menilainya di harga modal
+   FIFO dan menjurnal Dr R/K Unit Ecer / Cr Persediaan. */
+function kasirInternal() {
+  /* Pelanggan KERANJANG, bukan nilai dropdown: dokumen yang dikirim membawa Keranjang.pelanggan, dan layar
+     yang menilai dari sumber lain bisa menjanjikan kiriman internal yang ditolak server. */
+  return pelangganInternal(Keranjang.pelanggan?.kode || '', APP_STATE.setting);
+}
+
+let _kirimInternalJalan = false;
+async function kirimInternal() {
+  if (_kirimInternalJalan || Keranjang.kosong) return;
+  _kirimInternalJalan = true;
+  const btn = $('#btnBayar');
+  btn.disabled = true;
+  btn.classList.add('sibuk');
+  try {
+    const uid = crypto.randomUUID ? crypto.randomUUID()
+              : 'X' + Date.now() + Math.random().toString(36).slice(2);
+    const prefix = (await DB.kvGet('cabang_list', [])).find(c => c.kode === APP_STATE.cabang)?.prefix
+                   || APP_STATE.cabang;
+    const noDok = await nomorNotaBerikutnya('KI-' + prefix, APP_STATE.perangkat.kode, 'ki');
+    const dok = Keranjang.dokumen({ uuid: uid, no_nota: noDok, id_shift: APP_STATE.idShift,
+                                    bayar: [], jatuh_tempo: '', garansi_hari: 0, id_otorisasi: '' });
+    /* Bukan penjualan: harga, diskon, klaim, dan total NOL di perangkat — angka di Nota Shift Ini dan
+       ringkasan lokal tidak boleh ikut naik. Nilai modalnya dihitung server. */
+    dok.internal = true;
+    dok.item = dok.item.map((it) => ({ ...it, harga_satuan: 0, diskon: 0, klaim: [] }));
+    dok.klaim = [];
+    dok.diskon_nota = 0; dok.ppn = 0; dok.total = 0;
+    const nol = { bruto: 0, diskon_item: 0, diskon_nota: 0, ppn: 0, total: 0, jumlah_item: Keranjang.total().jumlah_item };
+    const arsip = { ...dok, status_sync: 'PENDING', _total: nol, _kembali: 0, _diterima: [],
+                    _nama_kasir: APP_STATE.user?.nama || '', _nama_pelanggan: Keranjang.pelanggan?.nama || '' };
+    await DB.put('penjualan', arsip);
+    await Sync.antrikanPenjualan(dok);
+
+    Keranjang.kosongkan();
+    $('#selPelanggan').value = '';
+    $('#selLevel').value = 'eceran';
+    gambarPilihanPetugas();
+    gambarKeranjang();
+    $('#inpCari').value = '';
+    $('#inpCari').focus();
+    bukaLayarSukses(arsip);
+    try { await kurangiStokLokal(dok); }
+    catch (e) { console.warn('Stok lokal gagal dikurangi:', e.message); }
+    await gambarProduk('');
+    try { await Struk.cetak({ ...arsip, _offline: !API.online }); }
+    catch (e) {
+      pesan('#skPesan', 'Kiriman tersimpan, tapi surat gagal dicetak: ' + e.message, 'galat');
+      Admin.toast('Kiriman tersimpan, tapi surat gagal dicetak: ' + e.message, 'galat');
+    }
+  } catch (e) {
+    Admin.toast('Kiriman gagal disimpan: ' + e.message, 'galat');
+  } finally {
+    _kirimInternalJalan = false;
+    btn.classList.remove('sibuk');
+    btn.disabled = Keranjang.kosong;
+  }
+}
+
 async function selesaikanTransaksi() {
   const btn = $('#btnSelesaikan');
   /* Dimatikan DAN diberi pemintal. Dimatikan saja tidak cukup: tombol padat
@@ -5715,7 +5807,8 @@ function bukaLayarSukses(arsip) {
      menampilkan `Kembali <span class="rp">Rp</span>25.000` apa adanya di
      setiap pembayaran tunai berkembalian — layar paling sering dilihat di
      seluruh aplikasi. */
-  $('#skAngka').textContent = kembali > 0 ? 'Kembali ' + rpTeks(kembali)
+  $('#skAngka').textContent = arsip.internal ? 'Kiriman internal'   // 13.11
+                            : kembali > 0 ? 'Kembali ' + rpTeks(kembali)
                             : adaTunai    ? 'Uang pas'
                             :               'Lunas';
   $('#skNota').textContent = [arsip.no_nota || '', arsip._nama_pelanggan || 'Umum']
@@ -5998,11 +6091,14 @@ async function bukaLaporanShift(idShift, cabang, dariDaftar) {
       <h4 style="margin:16px 0 6px">Nota
         <span class="petunjuk" style="font-weight:400">· ${p.jumlah_nota} aktif${
           p.jumlah_void ? ', ' + p.jumlah_void + ' void' : ''} · ${rp(p.total)}</span></h4>
+      ${d.internal && d.internal.jumlah ? `<p class="petunjuk" id="shiftInternal" style="margin:0 0 8px">Kiriman internal (bukan penjualan):
+        ${d.internal.jumlah} dokumen · ${esc(qtyTeks(d.internal.qty))} barang${d.internal.nilai !== undefined ? ' · modal ' + rp(d.internal.nilai) : ''}</p>` : ''}
       ${d.nota.length ? `<div class="gulir-x"><table>
         <tr><th>No Nota</th><th>Jam</th><th>Metode</th><th class="angka">Total</th><th>Status</th>${d.boleh_koreksi_bayar ? '<th></th>' : ''}</tr>
         ${d.nota.map(n => `<tr ${atributBukaNota(cabang || APP_STATE.cabang, n.uuid)}><td>${esc(n.no_nota)}</td><td>${esc(n.jam)}</td>
-          <td>${esc(labelMetodeGabung(n.metode))}</td><td class="angka">${rp(n.total)}</td>
+          <td>${esc(labelMetodeGabung(n.metode))}</td><td class="angka">${n.status === 'INTERNAL' ? '—' : rp(n.total)}</td>
           <td>${n.status === 'AKTIF' ? '<span class="lencana hijau">aktif</span>'
+            : n.status === 'INTERNAL' ? '<span class="lencana">kiriman internal</span>'
             : `<span class="lencana merah">void</span> <span class="petunjuk">${esc(n.alasan_batal)}</span>`}</td>
           ${d.boleh_koreksi_bayar ? `<td data-aksi-nota="${esc(n.uuid)}">${d.koreksi_menunggu ? '' : aksiKoreksiBayar(n, false)}</td>` : ''}
         </tr>`).join('')}</table></div>
@@ -7181,6 +7277,13 @@ const KOLOM_LAP = {
     { judul: 'Nilai', angka: true, render: x => rp(x.nilai_retur) },
     { judul: 'Alasan', render: x => esc(x.alasan) }
   ],
+  /* PAKET 13.11: kiriman internal ke unit ecer — satu baris; nilai modal hanya bila server mengirimnya
+     (lihat_harga_modal). Bukan penjualan: tidak ada di omzet, nota, maupun produk terlaris. */
+  internal: (d) => [
+    { judul: 'Dokumen', angka: true, render: (b) => esc(String(b.jumlah)) },
+    { judul: 'Jumlah barang', angka: true, render: (b) => esc(qtyTeks(b.qty)) },
+    ...((d.internal || {}).nilai !== undefined ? [{ judul: 'Nilai modal', angka: true, render: (b) => rp(b.nilai) }] : [])
+  ],
   batal: () => [
     { judul: 'No Nota', render: x => esc(x.no_nota) },
     { judul: 'Tanggal', render: x => esc(tglTampil(x.tanggal)) },
@@ -7441,6 +7544,8 @@ function gambarLapRingkas(w, d) {
           total: { label: 'Netto', nilai: (Number(b.jumlah) || 0) - (Number(b.mdr) || 0) } }))}
       ${tabel('Per cabang', KOLOM_LAP.perCabang(d), d.per_cabang || [], 'Tidak ada data.', null, PETUNJUK_KLIK_BARIS('Klik angka Nota atau Omzet untuk membuka nota-notanya.'))}
       </div></div>
+      ${d.internal && d.internal.jumlah ? tabel('Kiriman internal', KOLOM_LAP.internal(d), [d.internal], '', null,
+        '<p class="petunjuk" style="margin-top:-4px">Barang ke unit ecer — bukan penjualan, tidak termasuk omzet di atas.</p>') : ''}
       ${tabel('Produk terlaris', KOLOM_LAP.produk(d), (d.produk_teratas || []).slice(0, 25), 'Belum ada penjualan.', b => atributKartuStok(b.sku, LAP.cabang), petunjukStok())}
       ${tabel('Retur', KOLOM_LAP.retur(), d.retur || [], 'Tidak ada retur di rentang ini.', b => atributBukaNota(b.cabang, b.uuid_penjualan, b.uuid), petunjukNota('Klik baris untuk membuka nota asalnya.'))}
       ${tabel('Nota void', KOLOM_LAP.batal(), d.batal || [], 'Tidak ada nota yang di-void.', b => atributBukaNota(b.cabang, b.uuid), petunjukNota())}
@@ -8035,6 +8140,7 @@ const CETAK_LAP_BAGIAN = {
       tabelCetakLaporan('Per kasir', KOLOM_LAP.perKasir(), d.per_kasir || [], 'Tidak ada penjualan di rentang ini.') +
       tabelCetakLaporan('Per metode bayar', KOLOM_LAP.perMetode(), d.per_metode || [], 'Belum ada pembayaran.') +
       tabelCetakLaporan('Per cabang', KOLOM_LAP.perCabang(d), d.per_cabang || [], 'Tidak ada data.') +
+      (d.internal && d.internal.jumlah ? tabelCetakLaporan('Kiriman internal', KOLOM_LAP.internal(d), [d.internal], '') : '') +
       tabelCetakLaporan('Produk terlaris', KOLOM_LAP.produk(d), (d.produk_teratas || []).slice(0, 50), 'Belum ada penjualan.') +
       tabelCetakLaporan('Retur', KOLOM_LAP.retur(), d.retur || [], 'Tidak ada retur di rentang ini.') +
       tabelCetakLaporan('Nota void', KOLOM_LAP.batal(), d.batal || [], 'Tidak ada nota yang di-void.') +
@@ -10367,6 +10473,19 @@ function pasangEvent() {
 
   /* --- pembayaran --- */
   $('#btnBayar').addEventListener('click', bukaBayar);
+  /* 13.10 C: "Bayar ›" di bilah bawah = tombol BAYAR yang sama (pemeriksaan, body.tunggu, shift). Ketukannya
+     tidak diteruskan ke bilah — bilah itu membuka keranjang. */
+  $('#btnBayarPeg')?.addEventListener('click', (e) => { e.stopPropagation(); $('#btnBayar').click(); });
+  /* 13.10 B2: "N produk" masuk ke kotak cari di tablet & PC (rata kanan); di HP tetap di bawah saringan. */
+  const mqProduk = window.matchMedia('(min-width: 621px)');
+  const taruhJumlahProduk = () => {
+    const l = $('#lncJumlahProduk');
+    if (!l) return;
+    if (mqProduk.matches) $('#layarKasir .kotak-cari')?.appendChild(l);
+    else $('#layarKasir .baris-alat-kasir')?.insertBefore(l, $('#lncTahanan'));
+  };
+  if (mqProduk.addEventListener) mqProduk.addEventListener('change', taruhJumlahProduk);
+  taruhJumlahProduk();
   $('#btnBatalBayar').addEventListener('click', () => $('#tiraiBayar').classList.remove('tampil'));
   $('#btnSelesaiSukses').addEventListener('click', tutupLayarSukses);
   $('#btnCetakUlangSukses').addEventListener('click', async () => {

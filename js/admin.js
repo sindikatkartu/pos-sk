@@ -125,7 +125,10 @@ const Admin = (() => {
     rows.sort((a, b) => arahNum * (angkaKol
       ? angkaUrut(nilai(a)) - angkaUrut(nilai(b))
       : urutNama(nilai(a), nilai(b))));
+    /* PAKET 13.5: baris bergeser dari posisi lamanya (FLIP, 0,3 dtk); > 60 baris seketika. Urutannya sudah final. */
+    const flip = Gerak.urutAwal(Array.from(tbody.rows));
     rows.forEach(r => tbody.appendChild(r));
+    Gerak.urutAkhir(flip);
   }
 
   /**
@@ -2286,7 +2289,8 @@ const Admin = (() => {
       const pt = d.map((v, i) => (i * (W - 6) / (d.length - 1) + 3).toFixed(1) + ',' + (H - 3 - (H - 6) * v / mx).toFixed(1));
       const [lx, ly] = pt[pt.length - 1].split(',');
       el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="7 hari ${esc(c.cabang)}"><title>7 hari terakhir ${esc(c.cabang)}</title>
-        <polyline points="${pt.join(' ')}" fill="none" stroke="${w}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${lx}" cy="${ly}" r="2.5" fill="${w}"/></svg>`;
+        <polyline data-garis="1" points="${pt.join(' ')}" fill="none" stroke="${w}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${lx}" cy="${ly}" r="2.5" fill="${w}"/></svg>`;
+      Gerak.grafik(el);   /* PAKET 13.4 */
     });
     const tgl = potong(g.tanggal), n = tgl.length;
     const wadahTren = $('#cabTren .isi-cab') || $('#cabTren');
@@ -2340,7 +2344,7 @@ const Admin = (() => {
           <text x="${kiri - 4}" y="${(y(tengah) + 4).toFixed(1)}" text-anchor="end">${esc(fmt(tengah))}</text>
           ${ss.map((s, k) => { const d = kurvaMonoton(s.d.map((v, i) => [x(i), y(v)]));
             return `<path d="${d} L${x(n - 1).toFixed(1)} ${y(0).toFixed(1)} L${x(0).toFixed(1)} ${y(0).toFixed(1)} Z" fill="url(#${idG}-${k})" stroke="none"/>
-            <path d="${d}" fill="none" stroke="${s.c}" stroke-width="2.2" stroke-linecap="round"><title>${esc(s.k)}</title></path>`; }).join('')}
+            <path data-garis="1" d="${d}" fill="none" stroke="${s.c}" stroke-width="2.2" stroke-linecap="round"><title>${esc(s.k)}</title></path>`; }).join('')}
           ${ss.map((s) => bertgl.map((i) => `<circle cx="${x(i).toFixed(1)}" cy="${y(s.d[i]).toFixed(1)}" r="7" fill="${s.c}" opacity=".2"/><circle cx="${x(i).toFixed(1)}" cy="${y(s.d[i]).toFixed(1)}" r="3.4" fill="${s.c}" stroke="var(--panel)" stroke-width="1.6"/>`).join('')).join('')}
           ${bertgl.map((i) => `<text x="${x(i).toFixed(1)}" y="${H - 3}" text-anchor="${i === n - 1 ? 'end' : 'middle'}">${esc(String(tgl[i]).substring(8, 10) + '/' + String(tgl[i]).substring(5, 7))}</text>`).join('')}
         </svg>
@@ -2359,6 +2363,7 @@ const Admin = (() => {
       const panelTren = Array.from(document.querySelectorAll('#cabTren .tren-cab'));
       tinggiIsiTrenHari = panelTren.length ? Math.round(panelTren[panelTren.length - 1].getBoundingClientRect().bottom - panelTren[0].getBoundingClientRect().top) : 0;
       kunciTinggiTren = kunciTren;
+      Gerak.grafik($('#cabTren'));   /* PAKET 13.4 */
     };
     if (modeTrenCab !== 'laba') { gambarHari(); return; }
     if (kunciTinggiTren !== kunciTren) gambarHari();
@@ -6914,6 +6919,23 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     $('#beliTotal').innerHTML = rp(total);
   }
 
+  /* PAKET 13.9 (pemilik 9 Des 2026, pilihan A): bahan produksi hanya ada di cabang produksi.
+     Penolakan LEBIH AWAL di layar; pemutusnya tetap server (_tolakBahanLuarProduksi, 26_Produksi.gs)
+     dengan kalimat yang sama. `cabangs` = semua cabang yang disentuh dokumennya. Pulang '' bila boleh. */
+  async function pesanBahanLuarProduksi(item, cabangs, kerja) {
+    const cab = String(APP_STATE.setting?.cabang_produksi || 'SKG01').trim();
+    if (!(cabangs || []).some((c) => String(c || '').trim() !== cab)) return '';
+    const perlu = new Set((item || []).map((x) => String(x?.sku || '')).filter(Boolean));
+    if (!perlu.size) return '';
+    let lokal = [];
+    try { lokal = await DB.all('produk'); } catch (e) { /* katalog perangkat belum ada — server tetap memeriksa */ }
+    const peta = {};
+    [...(lokal || []), ...(cacheProduk || [])].forEach((p) => { if (p && perlu.has(String(p.sku))) peta[String(p.sku)] = p; });
+    const bahan = Object.values(peta).filter((p) => String(p.kategori || '').trim() === 'Bahan Produksi');
+    if (!bahan.length) return '';
+    return bahan.map((p) => p.nama || p.sku).join(', ') + ' adalah bahan produksi — ' + kerja + ' ' + cab + '.';
+  }
+
   async function simpanPembelian() {
     /* Nomor bahan diperiksa LEBIH DULU (PAKET 12.1): baris bahan tanpa rentang
        ber-qty 0 dan akan tersaring diam-diam oleh penyaring di bawah. */
@@ -6927,6 +6949,11 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     if (!item.length) return toast('Minimal satu item.', 'galat');
     /* Konfirmasi (bagian 245): stok masuk dan utang supplier tercatat sekarang. */
     const cabangTuju = $('#beliCabang')?.value || APP_STATE.cabang;
+    const tolakBahan = await pesanBahanLuarProduksi(item, [cabangTuju], 'hanya bisa dibeli di cabang');
+    if (tolakBahan) {
+      $('#pesanBeli').innerHTML = `<div class="pesan galat">${esc(tolakBahan)}</div>`;
+      return toast(tolakBahan, 'galat');
+    }
     if (!(await tanya('Simpan pembelian?',
           `<p class="petunjuk">Cabang <strong>${esc(cabangTuju)}</strong> · ${item.length} jenis barang, ${item.reduce((a, i) => a + (Number(i.qty) || 0), 0)} pcs masuk stok sekarang dan
              tercatat sebagai utang ke supplier, menunggu diperiksa Head Admin atau Akunting.</p>`,
@@ -7343,6 +7370,9 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     const isi = poEd.baris.filter((b) => Number(b.qty) > 0 && (!b.baru || String(b.nama || '').trim()));
     const dilewati = poEd.baris.length - isi.length;
     if (!isi.length) return toast('Isi qty minimal satu barang.', 'galat');
+    const tolakBahan = await pesanBahanLuarProduksi(isi, [String(APP_STATE.setting?.cabang_terima_po || '').trim() || APP_STATE.cabang],
+      'hanya bisa dipesan untuk cabang');
+    if (tolakBahan) return toast(tolakBahan, 'galat');
     const r = poEd.rentang || rentangEdPO();
     if (pesan && !(await tanya('Pesan ke supplier?',
         `<p class="petunjuk">Draft dikunci dan diberi nomor PO, lalu bisa dicetak atau dikirim lewat WhatsApp. Isinya tidak bisa diubah lagi. Stok dan utang belum tersentuh sampai barangnya diterima lewat <strong>Jadikan pembelian</strong>.${dilewati ? ' ' + dilewati + ' baris yang qty-nya belum diisi tidak ikut.' : ''}</p>`,
@@ -7758,7 +7788,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
         return { PENJUAL: Number(j.PENJUAL) || 0, PEMASANG: Number(j.PEMASANG) || 0 };
       }
     } catch (e) { /* setting rusak — pakai bawaan */ }
-    return { PENJUAL: 60, PEMASANG: 40 };
+    return { PENJUAL: 50, PEMASANG: 50 };
   }
 
   /**
@@ -10189,7 +10219,8 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     }, 0);
     w.innerHTML = `
       <div class="kartu laporan-uang">
-        <div class="bar-alat"><h3>Saldo aplikasi per cabang</h3></div>
+        <div class="bar-alat"><h3>Saldo aplikasi per cabang</h3>
+          ${bolehIzin('kas', 'buat') && cabang.length ? '<div style="flex:1"></div>' + tombolTambah('btnBukaTopup', 'Catat topup') : ''}</div>
         <p class="petunjuk">Saldo akhir tiap aplikasi dari shift terakhir yang sudah ditutup di cabang itu.
            Shift yang masih berjalan belum dihitung — angkanya bergeser begitu shift itu ditutup.</p>
         ${cabang.length ? `<div class="gulir-x">
@@ -10212,9 +10243,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
               ${kolom.map(k => `<th class="angka">${rp(totalKolom(k))}</th>`).join('')}
               <th class="angka">${rp(d.total)}</th><th></th><th></th></tr></tfoot>` : ''}
           </table></div>` : '<p class="petunjuk">Belum ada cabang yang bisa ditampilkan.</p>'}
-      </div>${kartuCatatTopup(cabang)}`;
-    const tc = w.querySelector('#topupCabang');
-    if (tc) tc.addEventListener('change', () => { w._topup = { cabang: tc.value }; gambarSaldopulsa(); });
+      </div>`;
   }
 
   /* CATAT TOPUP SALDO APLIKASI (bagian 312). Pemilik, 3 Okt 2026: topup
@@ -10223,14 +10252,41 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
      baris saldo shift yang SEDANG BERJALAN di cabang itu; jurnalnya lahir saat
      shift ditutup. Gerbang kas·buat, sama seperti servernya. Daftar cabang dan
      aplikasinya dari muatan tab Saldo yang sudah ada — tanpa panggilan baru. */
-  function kartuCatatTopup(cabang) {
-    if (!bolehIzin('kas', 'buat')) return '';
+  /* PAKET 13.8 (pola 12.7, ADR-0655): formulirnya di PANEL GESER yang dibuka "+ Catat topup" di bar
+     kartu Saldo, bukan kartu yang menetap di bawah daftar. Pilihan cabang tetap diingat `w._topup`.
+     Berhasil: panel tertutup, daftar disegarkan. Gagal: panel tetap terbuka dengan isiannya. */
+  function cabangTopupTerpilih(cabang) {
     const w = $('#isiSaldopulsa');
     const pilih = (w && w._topup) || {};
-    const c = cabang.find(x => x.kode_cabang === pilih.cabang) || cabang[0] || { kode_cabang: '', sumber: [] };
+    return cabang.find(x => x.kode_cabang === pilih.cabang) || cabang[0] || { kode_cabang: '', sumber: [] };
+  }
+  function bukaCatatTopup() {
+    const w = $('#isiSaldopulsa');
+    const cabang = (w && w._d && w._d.cabang) || [];
+    if (!bolehIzin('kas', 'buat') || !cabang.length) return;
+    bukaPanel('Catat topup saldo aplikasi', `<div id="kartuCatatTopup">${kartuCatatTopup(cabang)}</div>`,
+      `<button class="tombol" data-tutup="1">${ikonAlat('batal')}<span>Batal</span></button>
+       <button class="tombol utama" id="btnCatatTopup">${ikonAlat('simpan')}<span>Catat topup</span></button>`);
+    segarkanPanelTopup(cabang);
+    jagaIsianPanel();
+  }
+  /* Ganti cabang = isi panel digambar ulang di tempat (aplikasinya milik cabang itu); tombol Simpan
+     terkunci selama cabang itu tidak punya shift berjalan. */
+  function segarkanPanelTopup(cabang) {
+    const k = $('#kartuCatatTopup'), btn = $('#btnCatatTopup');
+    if (!k) return;
+    if (btn) btn.disabled = !cabangTopupTerpilih(cabang).shift_buka;
+    const tc = k.querySelector('#topupCabang');
+    if (tc) tc.addEventListener('change', () => {
+      const w = $('#isiSaldopulsa');
+      if (w) w._topup = { cabang: tc.value };
+      k.innerHTML = kartuCatatTopup(cabang);
+      segarkanPanelTopup(cabang);
+    });
+  }
+  function kartuCatatTopup(cabang) {
+    const c = cabangTopupTerpilih(cabang);
     return `
-      <div class="kartu" id="kartuCatatTopup">
-        <div class="bar-alat"><h3>Catat topup saldo aplikasi</h3></div>
         <p class="petunjuk">Diisi Head Admin atau Owner — petugas toko tidak mengetik topup. Nominalnya masuk ke shift
            yang sedang berjalan di cabang itu, dan dibukukan saat shift ditutup. Angka unik dari penyedia
            ikut ditulis apa adanya.</p>
@@ -10247,9 +10303,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
             ${pilihAkunTopup('id="topupAkun" class="kendali-tetap"', '', 'Topup dibayar dari', true)}</div>
         </div>
         ${c.shift_buka ? '' : `<p class="pesan peringatan">Cabang ${esc(c.kode_cabang)} tidak punya shift pulsa yang sedang berjalan —
-           topup hanya bisa dicatat saat shiftnya berjalan. Minta petugas membuka shift dulu.</p>`}
-        <div class="aksi"><button class="tombol utama" id="btnCatatTopup"${c.shift_buka ? '' : ' disabled'}>Catat topup</button></div>
-      </div>`;
+           topup hanya bisa dicatat saat shiftnya berjalan. Minta petugas membuka shift dulu.</p>`}`;
   }
 
   async function catatTopupPulsa(t) {
@@ -10273,6 +10327,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       const h = await API.catatTopupPulsa({ cabang, kode_sumber: kode, nominal, akun_deposit: akun.value });
       toast('Topup ' + rpTeks(nominal) + ' ' + namaSumber + ' dicatat ke shift ' + h.id_shift + '.');
       if (w) w._topup = { cabang };
+      tutupModal();   /* berhasil: panel tertutup; gagal (catch): panel tetap terbuka dengan isiannya */
       await muatSaldopulsa();
     } catch (e) { toast(e.message, 'galat'); t.disabled = false; }
   }
@@ -11450,6 +11505,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     mdr_qris: 'Potongan QRIS', auto_jurnal: 'Posting jurnal otomatis',
     klaim_petugas_wajib: 'Wajib klaim petugas',
     toko_grosir: 'Toko grosir',
+    pelanggan_internal: 'Pelanggan internal (unit ecer)',
     cabang_terima_po: 'Cabang penerima prapesan',
     bank_aktif: 'Rekening bank aktif',
     teks_berjalan: 'Pesan', teks_berjalan_warna: 'Warna',
@@ -11473,6 +11529,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     tema: 'Berlaku untuk SEMUA perangkat, bukan perangkat ini saja.',
     toko_grosir: 'Kasir di toko yang dicentang hanya menampilkan pelanggan grosir dan boleh menerima transfer; toko lain hanya pelanggan eceran, tunai & QRIS. Tidak ada yang dicentang = tidak dipisah.',
     cabang_terima_po: 'Prapesan baru selalu dicatat diterima di cabang ini.',
+    pelanggan_internal: 'Nota Kasir atas pelanggan yang dicentang jadi kiriman internal ke unit ecer: tanpa harga dan pembayaran, dinilai harga modal, tidak masuk omzet. Berlaku untuk nota baru saja.',
     bank_aktif: 'Hanya rekening yang dicentang yang ditawarkan di kasir grosir, topup, pembayaran, dan transfer bank. Minimal satu.',
     teks_berjalan: 'Tampil berurutan di bilah atas layar Kasir semua toko, di tablet & PC (tidak di HP), dipisah tanda •. Warna titik = level pesannya. Semua kosong = tidak tampil.',
     absen_jam_masuk_pagi: 'Shift dihitung dari jam masuk yang terdekat.',
@@ -11619,7 +11676,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       kunci: ['wa_draft_kepala', 'wa_draft_kaki'] },
     { id: 'penjualan', judul: 'Penjualan & stok', ikon: 'stok',
       ket: 'Aturan yang dipakai kasir saat melayani.',
-      kunci: ['izinkan_stok_minus', 'klaim_petugas_wajib', 'mdr_qris', 'cabang_terima_po', 'toko_grosir', 'bank_aktif'] },
+      kunci: ['izinkan_stok_minus', 'klaim_petugas_wajib', 'mdr_qris', 'cabang_terima_po', 'toko_grosir', 'pelanggan_internal', 'bank_aktif'] },
     { id: 'tampilan', judul: 'Tampilan', ikon: 'tampilan',
       ket: 'Berlaku untuk semua perangkat yang masuk.',
       kunci: ['tema'] },
@@ -11819,6 +11876,23 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       return `<label class="cek kartu-cek set-cek">
         <input type="checkbox" class="sakelar" data-setting="${esc(r.kunci)}" ${String(r.nilai) === 'true' ? 'checked' : ''}>
         <span><b>${esc(label)}</b><em>${esc(SUB_SETTING[r.kunci] || '')}</em></span></label>`;
+    }
+    /* PAKET 13.11: pelanggan internal — kisi berisi yang SUDAH dipilih, ditambah lewat daftar pilih
+       (master pelanggan bisa ratusan baris; kisi centang seluruhnya tidak terbaca). Kode dipajang APA
+       ADANYA, tidak dikapitalkan: server mencocokkannya persis. */
+    if (r.kunci === 'pelanggan_internal') {
+      const semua = (typeof APP_STATE !== 'undefined' && APP_STATE.pelanggan) || [];
+      const namaPel = (k) => (semua.find((p) => String(p.kode) === k) || {}).nama || k;
+      const dipilih = pisahKode(r.nilai);
+      const sisa = semua.filter((p) => !dipilih.includes(String(p.kode)))
+        .sort((a, b) => String(a.nama).localeCompare(String(b.nama), 'id'));
+      return `<div class="grup set-centang"><label>${esc(label)}</label>
+        <input type="hidden" data-setting="${esc(r.kunci)}" value="${esc(r.nilai)}">
+        ${kisiCentang(r.kunci, dipilih.map((k) => [k, namaPel(k), k]), dipilih)}
+        <select data-tambah-internal aria-label="Tambah pelanggan internal" style="margin-top:6px">
+          <option value="">+ Tambah pelanggan…</option>
+          ${sisa.map((p) => `<option value="${esc(p.kode)}">${esc(p.nama)} · ${esc(p.kode)}</option>`).join('')}
+        </select>${bantu}</div>`;
     }
     if (OPSI_CENTANG[r.kunci]) {
       const opsi = OPSI_CENTANG[r.kunci]();
@@ -12086,6 +12160,18 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     const ketik = (e) => {
       if (e.target.closest('[data-pj]')) rakitPesanJalan();
       if (e.target.matches('[data-centang]')) rakitCentangSetting(e.target);
+      /* 13.11: memilih dari daftar = satu centang baru di kisi pelanggan internal. */
+      if (e.type === 'change' && e.target.matches('[data-tambah-internal]') && e.target.value) {
+        const sel = e.target, v = sel.value, opt = sel.selectedOptions[0];
+        const nama = opt ? opt.textContent.split(' · ')[0] : v;
+        const kisi = $('#isiSistem [data-kisi-centang="pelanggan_internal"]');
+        if (!kisi) return;
+        kisi.insertAdjacentHTML('beforeend', `<label class="cek"><input type="checkbox" data-centang="pelanggan_internal" value="${esc(v)}" checked> <span>${esc(nama)}<em>${esc(v)}</em></span></label>`);
+        if (opt) opt.remove();
+        sel.value = '';
+        rakitCentangSetting([...kisi.querySelectorAll('[data-centang]')].pop());
+        return;
+      }
       if (e.type === 'change' && e.target.matches('[data-wa-sisip]') && e.target.value) {
         const v = e.target.value;
         e.target.value = '';
@@ -16295,8 +16381,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     if (tabKas === 'setoran') { w.innerHTML = kartuSetoran(belum); return; }
     if (tabKas === 'transfer') {
       w.innerHTML = kartuTransferBank(kas);
-      isiPilihanTransfer();
-      $('#btnSimpanTransferBank')?.addEventListener('click', simpanTransferBank);
+      $('#btnBukaTransferBank')?.addEventListener('click', bukaTransferBank);
       return;
     }
     if (tabKas === 'mutasi') {
@@ -16775,13 +16860,9 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
   const galatTanggalDok = (tgl) => !tgl ? 'Isi tanggalnya.'
     : tgl > tanggalLokal() ? 'Tanggal tidak boleh sesudah hari ini.' : '';
 
-  function kartuTransferBank(kas) {
-    const rows = (kas && kas.kas) || [];
-    const biaya = {};
-    rows.filter((k) => /^TB-.*-B$/.test(String(k.uuid))).forEach((k) => { biaya[String(k.uuid).slice(0, -2)] = +k.jumlah || 0; });
-    const tb = rows.filter((k) => /^TB-/.test(String(k.uuid)) && !/-B$/.test(String(k.uuid)));
+  function htmlFormTransferBank() {
     const banyakCabang = cabangKas === '*';
-    const form = bolehIzin('kas', 'buat') ? `
+    return `
       <div class="saring-baris">
         ${kotakTanggalDok('tbTanggal')}
         ${banyakCabang && bolehCabangDash() ? `<div class="kendali-tetap" id="wadahTbCabang"><label>Cabang</label>
@@ -16797,9 +16878,31 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       </div>
       <div class="grup"><label>Keterangan</label>
         <input type="text" id="tbKet" maxlength="120" placeholder="mis. setor Kas Admin ke BCA"></div>
-      <div class="aksi"><button class="tombol utama" id="btnSimpanTransferBank">Simpan transfer</button></div>
       <p class="petunjuk">Uang berpindah tempat — tidak bertambah atau berkurang, dan tidak dihitung
-         sebagai kas masuk/keluar. Biaya transfer dibukukan ke 8-1100 Beban Administrasi Bank.</p>` : '';
+         sebagai kas masuk/keluar. Biaya transfer dibukukan ke 8-1100 Beban Administrasi Bank.</p>`;
+  }
+
+  /* PAKET 13.8 (pola 12.7, ADR-0655): "+ Transfer" di bar daftar membuka PANEL GESER berisi formulir
+     yang sama. uuid dokumen dibuat SEKALI saat panel dibuka dan bertahan selama panel itu terbuka —
+     kiriman ulang sesudah jawaban hilang dijawab "duplikat", bukan dicatat dua kali. Berhasil: panel
+     tertutup, daftar disegarkan. Gagal: panel tetap terbuka dengan isiannya. */
+  function bukaTransferBank() {
+    if (!bolehIzin('kas', 'buat')) return;
+    _uuidTb = 'TB-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
+    bukaPanel('Transfer bank', htmlFormTransferBank(),
+      `<button class="tombol" data-tutup="1">${ikonAlat('batal')}<span>Batal</span></button>
+       <button class="tombol utama" id="btnSimpanTransferBank">${ikonAlat('simpan')}<span>Simpan transfer</span></button>`);
+    isiPilihanTransfer();
+    $('#btnSimpanTransferBank')?.addEventListener('click', simpanTransferBank);
+    jagaIsianPanel();
+  }
+
+  function kartuTransferBank(kas) {
+    const rows = (kas && kas.kas) || [];
+    const biaya = {};
+    rows.filter((k) => /^TB-.*-B$/.test(String(k.uuid))).forEach((k) => { biaya[String(k.uuid).slice(0, -2)] = +k.jumlah || 0; });
+    const tb = rows.filter((k) => /^TB-/.test(String(k.uuid)) && !/-B$/.test(String(k.uuid)));
+    const banyakCabang = cabangKas === '*';
     const daftar = tb.length ? `<div class="gulir-x"><table class="tabel">
       <thead><tr><th>No.</th><th>Tanggal</th>${banyakCabang ? '<th>Cabang</th>' : ''}<th>Dari</th><th>Ke</th>
         <th class="kanan">Nilai</th><th class="kanan">Biaya</th><th>Keterangan</th></tr></thead>
@@ -16815,8 +16918,9 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
           <td data-l="Keterangan">${esc(i > 0 ? ket.slice(i + 3) : ket)}</td></tr>`;
       }).join('')}</tbody></table></div>` : '<p class="petunjuk">Belum ada transfer bank di periode ini.</p>';
     return `<div class="kartu laporan-uang" id="kartuTransferBank">
-      <div class="bar-alat"><h3>Transfer bank</h3></div>
-      ${form}${daftar}</div>`;
+      <div class="bar-alat"><h3>Transfer bank</h3>
+        ${bolehIzin('kas', 'buat') ? '<div style="flex:1"></div>' + tombolTambah('btnBukaTransferBank', 'Transfer') : ''}</div>
+      ${daftar}</div>`;
   }
 
   async function isiPilihanTransfer() {
@@ -16882,6 +16986,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
         tanggal: tgl, dari, ke, jumlah, biaya, keterangan: ket });
       _uuidTb = null;
       toast('Transfer ' + (r.no || '') + ' tersimpan.');
+      tutupModal();   /* berhasil: panel tertutup; gagal (catch): panel tetap terbuka dengan isiannya */
       await muatHasilKas();
     } catch (e) { toast('Gagal menyimpan transfer: ' + e.message, 'galat'); }
     finally { b.classList.remove('sibuk'); b.disabled = false; }
@@ -19244,6 +19349,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       if (d.ulangkons) return muatHasilKons();
       if (d.fotopulsa) return bukaFotoPulsa(d.fotopulsa);
       if (d.hapusfotopulsa) return hapusFotoPulsa(t);
+      if (t.id === 'btnBukaTopup') return bukaCatatTopup();
       if (t.id === 'btnCatatTopup') return catatTopupPulsa(t);
       if (d.simpanacc) return simpanBerkasAcc();
       if (d.unggahacc) {
@@ -19474,6 +19580,9 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
         const item = kumpulkanAnakBernomor('tf').filter(i => i.sku && Number(i.qty) > 0)
           .map(i => ({ no_layar: i.no_layar, sku: i.sku, kode_varian: i.kode_varian || '', qty: Number(i.qty) }));
         if (!item.length) return toast('Minimal satu barang.', 'galat');
+        const tolakBahan = await pesanBahanLuarProduksi(item, [APP_STATE.cabang, nilai('tfTujuan')],
+          'tidak bisa ditransfer, bahan hanya ada di cabang');
+        if (tolakBahan) return toast(tolakBahan, 'galat');
         /* Konfirmasi (bagian 245): stoknya keluar dari cabang ini saat itu juga. */
         if (!(await tanya('Kirim barang ke ' + (nilai('tfTujuan') || 'cabang tujuan') + '?',
               `<p class="petunjuk">${item.length} jenis barang, ${item.reduce((a, i) => a + i.qty, 0)} pcs keluar dari stok cabang ini sekarang.
@@ -19788,6 +19897,12 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
           return toast(`Baris ${item[ganda].no_layar}: barang ${item[ganda].sku} sudah ada di baris ${pertama.no_layar} — gabungkan qty-nya jadi satu baris.`, 'galat');
         }
         if (nilai('pmAsal') === nilai('pmTujuan')) return toast('Cabang tujuan tidak boleh sama dengan gudang asal.', 'galat');
+        const tolakBahan = await pesanBahanLuarProduksi(item, [nilai('pmAsal'), nilai('pmTujuan')],
+          'tidak bisa diminta antarcabang, bahan hanya ada di cabang');
+        if (tolakBahan) {
+          $('#pesanPm').innerHTML = `<div class="pesan galat">${esc(tolakBahan)}</div>`;
+          return toast(tolakBahan, 'galat');
+        }
         t.disabled = true;
         if (t.dataset.ubah) {
           try {
@@ -20132,7 +20247,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
         if (!q) return;
         $('#hasilCariNotaAjukan').innerHTML = '<div class="pesan info">Mencari…</div>';
         try {
-          const rows = await API.cariNota({ cari: q, cabang: cabangDari('pembatalan') });
+          const rows = await API.cariNota({ cari: q, cabang: cabangDari('pembatalan'), hidup: true });   // 13.11: kiriman internal ikut
           if (!rows.length) {
             $('#hasilCariNotaAjukan').innerHTML = '<div class="pesan galat">Nota tidak ditemukan di cabang ini.</div>';
             return;
@@ -20140,7 +20255,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
           $('#hasilCariNotaAjukan').innerHTML = `<div style="max-height:200px;overflow:auto">${tabel([
             { judul: 'No nota', kunci: 'no_nota' },
             { judul: 'Tanggal', render: r => `${esc(tglTampil(r.tanggal))} ${esc(r.jam)}` },
-            { judul: 'Total', angka: true, render: r => rp(r.total) },
+            { judul: 'Total', angka: true, render: r => r.internal ? '<span class="lencana">Kiriman internal</span>' : rp(r.total) },
             { judul: '', render: r => `<button class="tombol kecil" data-ajukan-void-nota="${esc(r.uuid)}">Ajukan</button>` }
           ], rows)}</div>`;
           $('#hasilCariNotaAjukan')._rows = rows;
@@ -20215,7 +20330,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
         $('#hasilCariNotaVoid').innerHTML = '<div class="pesan info">Mencari…</div>';
         try {
           const cab = cabangVoid();
-          const rows = await API.cariNota({ cari: q, cabang: cab });
+          const rows = await API.cariNota({ cari: q, cabang: cab, hidup: true });   // 13.11: kiriman internal ikut
           if (!rows.length) {
             $('#hasilCariNotaVoid').innerHTML = `<div class="pesan galat">Nota tidak ditemukan di cabang ${esc(cab)}.</div>`;
             return;
@@ -20223,7 +20338,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
           $('#hasilCariNotaVoid').innerHTML = `<div style="max-height:200px;overflow:auto">${tabel([
             { judul: 'No nota', kunci: 'no_nota' },
             { judul: 'Tanggal', render: r => `${esc(tglTampil(r.tanggal))} ${esc(r.jam)}` },
-            { judul: 'Total', angka: true, render: r => rp(r.total) },
+            { judul: 'Total', angka: true, render: r => r.internal ? '<span class="lencana">Kiriman internal</span>' : rp(r.total) },
             { judul: '', render: r => `<button class="tombol kecil bahaya" data-void-nota="${esc(r.uuid)}">Void</button>` }
           ], rows)}</div>`;
           $('#hasilCariNotaVoid')._rows = rows;
@@ -20241,7 +20356,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
            di Chrome — dan sesudah dicentang, void berhenti bekerja tanpa satu
            pun tanda. Sekarang satu pertanyaan: keputusan dan alasannya sekalian. */
         const alasan = await tanya(`Void nota ${nota.no_nota}?`,
-          `<div class="pesan peringatan">Senilai ${rp(nota.total)}. Seluruh nota dibalik —
+          `<div class="pesan peringatan">${nota.internal ? 'Kiriman internal' : 'Senilai ' + rp(nota.total)}. Seluruh nota dibalik —
              stok, jurnal, dan piutang terkait. Tidak bisa diurungkan.</div>`,
           { isian: 'Keterangan (minimal 5 karakter)', minimal: 5, jenisAlasan: JENIS_VOID,
             ya: 'Void nota', jenis: 'bahaya' });

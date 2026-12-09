@@ -215,7 +215,7 @@ const Grafik = (() => {
     seri.forEach((s, si) => {
       const warna = SERI[si % SERI.length];
       const d = s.data.map((v, i) => (i ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(v).toFixed(1)).join(' ');
-      const atr = { d, fill: 'none', stroke: warna, 'stroke-width': 2.2,
+      const atr = { 'data-garis': 1, d, fill: 'none', stroke: warna, 'stroke-width': 2.2,
                     'stroke-linejoin': 'round', 'stroke-linecap': 'round' };
       // Pola putus = isyarat kedua di samping warna, supaya seri tetap terbedakan
       // saat warnanya bertabrakan bagi penderita buta warna.
@@ -224,7 +224,7 @@ const Grafik = (() => {
       svg.appendChild(el('path', atr));
       // Titik hanya digambar bila datanya sedikit — kalau 30 hari, titik justru bikin ramai
       if (tanggal.length <= 14) {
-        s.data.forEach((v, i) => svg.appendChild(penanda(si, x(i), y(v), warna)));
+        s.data.forEach((v, i) => { const t = penanda(si, x(i), y(v), warna); t.setAttribute('data-titik', '1'); svg.appendChild(t); });
       }
     });
 
@@ -258,6 +258,7 @@ const Grafik = (() => {
     /* `opsi.tanpaTabel` — v1.179: kartu dashboard sudah punya kaki "Lihat
        sebagai tabel" sendiri (pop-up); tombol bawaan di sini akan menggandakannya. */
     if (!opsi.tanpaTabel) wadah.appendChild(tombolTabel(() => tabelDeret(tanggal, seri, fmt)));
+    if (typeof Gerak !== 'undefined') Gerak.grafik(wadah);   /* PAKET 13.4 */
   }
 
   /* ==================== Grafik batang mendatar ==================== */
@@ -308,6 +309,7 @@ const Grafik = (() => {
     wadah.innerHTML = '';
     wadah.appendChild(kotak);
     if (!opsi.tanpaTabel) wadah.appendChild(tombolTabel(() => tabelBatang(data, fmt)));
+    if (typeof Gerak !== 'undefined') Gerak.grafik(wadah);   /* PAKET 13.4 */
   }
 
   /* ==================== Legenda & tampilan tabel ==================== */

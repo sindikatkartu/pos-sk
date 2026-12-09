@@ -327,11 +327,17 @@
       <aside class="panel-keranjang" id="panelKeranjang">
         <div class="pegangan" id="pegangan">
           <span id="pegHitung">0 item</span>
+          <!-- PAKET 13.11: pelanggan internal terpilih = kiriman internal ke unit ecer (tanpa harga). -->
+          <span class="lencana lnc-internal sembunyi" id="lncInternalPeg">Kiriman internal</span>
           <span id="pegTotal">Rp 0</span>
+          <!-- PAKET 13.10 C: kata kerja di bilah bawah HP/tablet. Menekan bilah tetap membuka keranjang;
+               "Bayar ›" menjalankan #btnBayar (jalur yang sama, dengan semua pemeriksaannya). -->
+          <button type="button" class="bayar-peg sembunyi" id="btnBayarPeg">Bayar ›</button>
         </div>
         <div class="keranjang-atas">
           <div style="display:flex;justify-content:space-between;align-items:center">
-            <strong>Keranjang</strong>
+            <div><strong>Keranjang</strong>
+              <span class="lencana lnc-internal sembunyi" id="lncInternal">Kiriman internal</span></div>
             <div style="display:flex;gap:8px">
               <!-- Tahan = simpan keranjang ini di perangkat, layani pembeli
                    berikutnya, lanjutkan nanti dari lencana Tahanan. F9. -->
@@ -354,10 +360,11 @@
           <p style="color:var(--teks-redup);text-align:center;padding:36px 0">Keranjang kosong</p>
         </div>
         <div class="keranjang-bawah">
+          <p class="petunjuk sembunyi" id="infoInternal" style="margin:0">Barang berpindah ke unit ecer. Bukan penjualan: tidak ada pembayaran dan tidak masuk omzet.</p>
           <div class="total-baris"><span>Subtotal</span><span id="tSubtotal">Rp 0</span></div>
           <div class="total-baris"><span>Diskon</span><span id="tDiskon">Rp 0</span></div>
           <div class="total-baris" id="brsPpn" style="display:none"><span>PPN</span><span id="tPpn">Rp 0</span></div>
-          <div class="total-baris besar"><span>TOTAL</span><span id="tTotal">Rp 0</span></div>
+          <div class="total-baris besar"><span>Total</span><span id="tTotal">Rp 0</span></div>
           <!-- Pagar shift, dibawa ke tempat keputusannya diambil. Dulu ada juga
                lencana di pojok kanan atas (dicabut 10 Sep 2026); yang dibaca kasir
                saat pembeli menyodorkan uang adalah panel ini — kini satu-satunya
@@ -1093,7 +1100,7 @@
         <div class="kartu">
           <h3>B7. Petugas &amp; bobot peran</h3>
           <p>Menu <strong>Petugas</strong> berbeda dari Pengguna: pramuniaga tidak perlu punya akun login. Isinya nama, peran utama (Penjual, Pemasang, atau Back office), cabang, telepon, dan foto (boleh kosong; diganti lewat <strong>Ubah</strong>). Petugas berperan <strong>Back office</strong> tidak berjualan: namanya tidak ditawarkan sebagai Pramuniaga maupun Pemasang di Kasir dan tidak ikut pembagian poin, tetapi tetap ada di Absensi dan Gaji.</p>
-          <p><strong>Bobot peran</strong> (bawaan 60 : 40) membagi poin, omzet, dan laba antara penjual dan pemasang bila satu pekerjaan dikerjakan berdua. <strong>Tidak ada tarif per orang</strong> — nilai pekerjaan melekat pada produknya, supaya dua orang yang mengerjakan hal yang sama mendapat poin yang sama.</p>
+          <p><strong>Bobot peran</strong> (bawaan 50 : 50) membagi poin, omzet, dan laba antara penjual dan pemasang bila satu pekerjaan dikerjakan berdua. <strong>Tidak ada tarif per orang</strong> — nilai pekerjaan melekat pada produknya, supaya dua orang yang mengerjakan hal yang sama mendapat poin yang sama.</p>
           <p class="petunjuk">Peran utama hanya jadi <em>bawaan</em>; peran sesungguhnya pada sebuah nota ditentukan urutan pemilihan kasir. Petugas yang berhenti cukup <strong>dinonaktifkan</strong>, jangan dihapus — klaim lama masih menunjuk ke namanya.</p>
           <p><strong>Absen petugas</strong> — tombol bergambar orang bercentang di kepala layar (tablet &amp; PC) dan tombol <strong>Absen petugas</strong> di layar masuk. Tidak perlu akun atau PIN: ketuk nama, lalu tekan <strong>Absen masuk</strong> atau <strong>Absen pulang</strong> — foto diambil otomatis dari kamera depan saat tombol itu ditekan. Jamnya jam server, bukan jam tablet. Perangkat tanpa kamera, atau yang izin kameranya ditolak, tidak bisa dipakai absen. Absen lewat tablet hanya jalan di perangkat yang ditandai Owner: menu <strong>Perangkat</strong> → ⋮ → <strong>Boleh absen</strong> (cukup sekali per tablet toko).</p>
           <p><strong>Absen dari HP sendiri</strong> — untuk petugas yang sudah tiba di toko sebelum tablet toko menyala. Buka <strong>alamat halaman absen</strong> di HP (dibagikan admin; tertulis di menu Absensi), izinkan <strong>lokasi</strong> dan <strong>kamera</strong>, isi <strong>kode petugas</strong> dan <strong>PIN absen</strong> 6 angka, lalu tekan <strong>Absen masuk</strong> atau <strong>Absen keluar</strong>. Foto diambil saat tombol ditekan, dan jamnya jam server. Absen dari HP hanya diterima <strong>di titik lokasi toko tempat petugas itu bertugas</strong>; di luar jarak, atau bila lokasi HP kurang teliti, absenlah lewat tablet toko. Pada absen pertama, PIN dari admin wajib diganti dengan PIN buatan sendiri. Lima kali PIN salah mengunci absen dari HP untuk kode itu selama 15 menit — absen lewat tablet tetap bisa.</p>

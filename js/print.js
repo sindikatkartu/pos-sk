@@ -106,6 +106,7 @@ const Struk = (() => {
     }
     out.push(...tengah(APP_STATE.namaCabang || APP_STATE.cabang));
     out.push(garis);
+    if (nota.internal) out.push(...tengah('SURAT KIRIMAN INTERNAL'));   // PAKET 13.11
     out.push(...duaKolom('No', nota.no_nota));
     out.push(...duaKolom(tglCetak(nota.tanggal), nota.jam));
     /* Kasir NOTANYA, bukan pengguna yang sedang mencetak (pemilik 8 Nov 2026,
@@ -122,6 +123,27 @@ const Struk = (() => {
                     : !!nota.id_shift && nota.id_shift === APP_STATE.idShift);
     const kasir = nota._nama_kasir || nota.nama_kasir || (samaKasir ? login.nama : '');
     if (kasir) out.push(...duaKolom('Kasir', kasir));
+    /* PAKET 13.11: kiriman internal — barang + jumlah, TANPA harga; nilai modal tidak dicetak (kasir belum
+       tentu berhak melihatnya, dan nilainya baru dihitung server). Ruang tanda tangan dua pihak. */
+    if (nota.internal) {
+      out.push(...duaKolom('Tujuan', nota._nama_pelanggan || nota.kode_pelanggan || ''));
+      out.push(garis);
+      let jml = 0;
+      nota.item.forEach((it) => {
+        out.push(...bungkus(it.nama));
+        out.push(...duaKolom('', it.qty + ' ' + it.satuan));
+        jml += Number(it.qty) || 0;
+      });
+      out.push(garis);
+      out.push(...duaKolom('Jumlah barang', String(jml)));
+      out.push('');
+      out.push(...duaKolom('Pengirim', 'Penerima'));
+      out.push('', '');
+      out.push(...duaKolom('(__________)', '(__________)'));
+      if (nota._offline) out.push(...tengah('* belum tersinkron *'));
+      out.push('');
+      return out;
+    }
     /* SELURUH yang terlibat, termasuk tim per baris — bukan hanya klaim nota.
        Angka poinnya sengaja TIDAK dicetak: itu angka internal toko, dan struk
        adalah kertas milik pelanggan. Yang perlu terbaca di sini cuma namanya,
