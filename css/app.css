@@ -380,7 +380,9 @@ button { cursor: pointer; border: none; border-radius: var(--radius); }
   margin: 10px 0 10px 10px; border-radius: 18px;
   transition: width .18s ease;
 }
+@media (width > 1024px) { /* PAKET 14.2: keadaan lipat hanya berlaku di layar lebar (ADR-0669); tanpa celah pecahan dengan max-width: 1024px */
 #app.sisi-lipat .sisi { width: var(--lebar-sisi-lipat); }
+}
 
 /* Tingginya DIKUNCI ke tinggi bilah atas, dan garis bawahnya sama.
 
@@ -430,16 +432,22 @@ button { cursor: pointer; border: none; border-radius: var(--radius); }
    pembesar di kiri. Tanpa lencana dan tanpa shortcut papan ketik (PAKET 12.3, pemilik 8 Des 2026: "hapus CTRL + K"). */
 .sisi-cari { position: relative; flex-shrink: 0; padding: 10px 10px 2px; }
 .sisi-isi > .sisi-cari { margin: 0 -10px; padding-top: 6px; }
+@media (width > 1024px) { /* PAKET 14.2: keadaan lipat hanya berlaku di layar lebar (ADR-0669); tanpa celah pecahan dengan max-width: 1024px */
 #app.sisi-lipat .sisi-isi > .sisi-cari { margin: 0 -8px; padding-top: 6px; }
+}
+/* PAKET 14.1 (ADR-0668): ikon dan input dibungkus .sisi-cari-kotak, dan ikonnya merentang setinggi kotak itu
+   (top 0, bottom 0) — padding .sisi-cari boleh berubah tanpa ikonnya meleset. Dulu ikon dipaku top: 10px
+   sementara padding atas wadahnya 6 px: tengah ikon 4 px di bawah tengah kotak. */
+.sisi-cari-kotak { position: relative; }
 /* Jarak kotak cari ke grup pertama sama dengan sebelumnya (2 + 4 + 14). */
 .sisi-nav { padding-top: 4px; }
-.sisi-cari > input[type=search] {
+.sisi-cari-kotak > input[type=search] {
   width: 100%; min-height: 40px; box-sizing: border-box; padding: 0 10px 0 36px;
   font-size: var(--fs-13); border-radius: var(--radius);
 }
-.sisi-cari > input[type=search]::-webkit-search-cancel-button { display: none; }
+.sisi-cari-kotak > input[type=search]::-webkit-search-cancel-button { display: none; }
 .sisi-cari-ikon {
-  position: absolute; left: 10px; top: 10px; width: 34px; height: 40px; padding: 0;
+  position: absolute; left: 0; top: 0; bottom: 0; width: 34px; padding: 0;
   display: flex; align-items: center; justify-content: center;
   background: none; border: 0; box-shadow: none; color: var(--teks-redup); cursor: text;
 }
@@ -723,6 +731,7 @@ button { cursor: pointer; border: none; border-radius: var(--radius); }
    mencabutnya dari pohon aksesibilitas, dan sejak `title=` dibuang (v1.151.0)
    dialah satu-satunya nama yang dipunyai tautan itu. Ia disembunyikan secara
    visual beberapa baris di bawah. */
+@media (width > 1024px) { /* PAKET 14.2: keadaan lipat hanya berlaku di layar lebar (ADR-0669); tanpa celah pecahan dengan max-width: 1024px */
 #app.sisi-lipat .sisi-nama,
 #app.sisi-lipat .kartu-user .nm,
 #app.sisi-lipat .tanda-popover,
@@ -749,7 +758,7 @@ button { cursor: pointer; border: none; border-radius: var(--radius); }
 #app.sisi-lipat .sisi-atas:has(#btnLipat:focus-visible) .sisi-logo { box-shadow: var(--cincin); }
 #app.sisi-lipat .sisi-isi { padding: 4px 8px 14px; }
 #app.sisi-lipat .sisi-cari { padding: 10px 8px 2px; display: flex; justify-content: center; }
-#app.sisi-lipat .sisi-cari > input[type=search] { display: none; }
+#app.sisi-lipat .sisi-cari-kotak > input[type=search] { display: none; }
 #app.sisi-lipat .sisi-cari-ikon { position: static; width: 40px; height: 40px; border-radius: var(--radius); cursor: pointer; }
 #app.sisi-lipat .sisi-cari-ikon:hover { background: var(--panel-2); color: var(--teks); }
 #app.sisi-lipat .sisi-isi .item-nav { justify-content: center; padding: 10px 0; }
@@ -790,8 +799,7 @@ button { cursor: pointer; border: none; border-radius: var(--radius); }
    dalamnya. `bottom: 4px` menyejajarkan kakinya dengan kaki rel, jadi ia
    terbaca tumbuh dari kartu yang membukanya. Lebarnya lebar yang sama dengan
    sidebar terbentang dikurangi tepinya: itu lebar yang isinya sudah terbukti
-   muat. Aturan mode laci (≤1024px) mengembalikannya ke bentuk semula, karena
-   di sana sidebarnya lebar lagi walau kelas lipatnya masih menempel.
+   muat. Di mode laci (≤1024px) aturan lipat tidak berlaku sama sekali (PAKET 14.2).
    #popoverAkun, BUKAN .popover-akun (bagian 276): menu ⋮ memakai kelas
    yang sama, dan aturan ini dulu ikut menggepengkan SEMUA menu ⋮ kepala kartu
    saat sidebar dilipat — kotaknya jadi garis tipis, isinya meluber. */
@@ -799,6 +807,7 @@ button { cursor: pointer; border: none; border-radius: var(--radius); }
   left: calc(100% + 4px); right: auto; bottom: 4px; margin-bottom: 0;
   width: 220px;
 }
+} /* akhir @media (width > 1024px) keadaan lipat */
 
 /* ---------- Popover kartu pengguna ---------- */
 /* Ditempel di ATAS kartunya (bottom:100%), bukan di bawah: kartunya sudah
@@ -4088,6 +4097,9 @@ html[data-tema="gelap"] .tirai.laci > .modal .tab-jendela > .tab-modal button:no
   .selengkapnya { display: block; width: max-content; min-height: 24px; padding: 0; margin: -22px 0 10px auto;
     background: none; border: 0; box-shadow: none; font-size: var(--fs-12); font-weight: 600; color: var(--utama); cursor: pointer; }
   .petunjuk-lipat.terbuka + .selengkapnya { margin: 2px 0 10px 0; }
+  /* PAKET 14.3: "Ringkas" sebuah kelompok berdiri di bawah paragraf terakhirnya. */
+  .petunjuk-ekor:has(+ .selengkapnya) { margin-bottom: 0; }
+  .petunjuk-ekor + .selengkapnya { margin: 2px 0 10px 0; }
   .bar-alat > .selengkapnya { flex: none; margin: -32px 0 0 auto; }
 }
 @media (max-width: 620px) {
@@ -4348,44 +4360,8 @@ tr.baris-pindai > td { animation: sorot-pindai 1.2s ease-out; }
   .tirai-sisi.buka { opacity: 1; pointer-events: auto; }
   #btnLaci { display: flex; }
   #btnLipat { display: none; }
-  /* Saat jadi laci, keadaan "terlipat" tidak berlaku */
-  #app.sisi-lipat .sisi-nama, #app.sisi-lipat .sisi-grup-tombol span,
-  #app.sisi-lipat .kartu-user .nm { display: block; }
-  /* Tombol judul kelompoknya ikut kembali. Sebelum v1.151.0 ia tertinggal
-     `display:none` dari aturan mode terlipat, jadi ponsel yang keadaan
-     lipatnya tersimpan menyala menampilkan judul kelompok KOSONG — kotak
-     setinggi teks tanpa satu huruf pun, dan kelompoknya tidak bisa dilipat
-     lagi. Ketahuan saat memindahkan `.item-nav span` dari daftar yang sama. */
-  #app.sisi-lipat .sisi-grup-tombol { display: flex; }
-  /* Jadi laci, "terlipat" tidak berlaku — nama dan lencananya kembali utuh. */
-  #app.sisi-lipat .sisi-isi .item-nav .item-nama {
-    position: static; width: auto; height: auto; margin: 0;
-    overflow: visible; clip: auto; flex: 1; min-width: 0;
-  }
-  /* Dulu di sini ada aturan khusus yang mengembalikan pil penanda modul di
-     mode laci, sebab `flex: 1` di atas membuat pilnya melar selebar baris.
-     Sejak penandanya jadi keterangan di bawah nama (bukan pil), aturan itu
-     tidak dibutuhkan lagi: baris kedua tidak peduli selebar apa induknya. */
-  #app.sisi-lipat .sisi-isi .item-nav .sisi-lencana {
-    position: static; width: auto; height: auto; min-width: 0;
-    padding: 0 2px; border-radius: 0; overflow: visible; text-indent: 0;
-    background: none; border-color: transparent;
-  }
-  #app.sisi-lipat .sisi-isi .item-nav { justify-content: flex-start; padding: 8px 10px; }
-  /* Laci: kotak cari utuh walau keadaan lipat tersimpan (ADR-0652). */
-  #app.sisi-lipat .sisi-cari { display: block; padding: 10px 10px 2px; }
-  #app.sisi-lipat .sisi-cari > input[type=search] { display: block; }
-  #app.sisi-lipat .sisi-cari-ikon { position: absolute; width: 34px; height: 40px; cursor: text; }
-  /* Laci: "terlipat" tidak berlaku, menjoroknya kembali (ADR-0651). */
-  #app.sisi-lipat .sisi-isi .sisi-daftar:not(.sisi-mandiri) .item-nav { margin-left: 12px; width: calc(100% - 12px); }
-  #app.sisi-lipat .sisi-grup {
-    height: auto; padding: 16px 10px 6px; margin: 0; border-top: none; color: var(--teks-redup);
-  }
-  #app.sisi-lipat .sisi-atas { justify-content: flex-start; padding: 14px 14px 12px; }
-  #app.sisi-lipat .kartu-user { justify-content: flex-start; padding: 0 8px; }
-  #app.sisi-lipat #popoverAkun {
-    left: 8px; right: 8px; bottom: 100%; margin-bottom: 8px; width: auto;
-  }
+  /* PAKET 14.2 (ADR-0669): blok pemulih "#app.sisi-lipat" dibuang — keadaan lipat hanya berlaku
+     di @media (width > 1024px), jadi laci dengan lipat tersimpan sama persis dengan laci biasa. */
 
   /* Satu tetapan, dua panel — lihat .sisi-atas. Menurunkan tinggi bilah atas
      saja akan mematahkan garisnya lagi, di lebar yang justru paling sempit. */

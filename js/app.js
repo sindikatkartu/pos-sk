@@ -95,6 +95,16 @@ const rpKalimat = (n) => {
  */
 const esc = (t) => String(t == null ? '' : t).replace(/[&<>"']/g,
   c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+/* PAKET 14.5 (ADR-0672): di rincian DOKUMEN nama utama = nama katalog (ADR-0042 tetap); nama saat transaksi
+   ditulis sebagai baris kecil "dulu: …" hanya bila berbeda — spasi berlebih dan besar-kecil huruf diabaikan, dan baris
+   lama yang nama tersimpannya kosong tanpa "dulu". Laporan dan peringkat (per SKU) tidak memakainya. */
+const _rapiNama = (s) => String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
+const barisDulu = (nama, saat) => {
+  const s = _rapiNama(saat);
+  return s && s.toLowerCase() !== _rapiNama(nama).toLowerCase()
+    ? '<span class="petunjuk nama-dulu" style="display:block;margin:0">dulu: ' + esc(s) + '</span>' : '';
+};
+const namaDulu = (nama, saat) => esc(nama) + barisDulu(nama, saat);
 
 /**
  * Kasir sebagaimana ditampilkan: NAMA orangnya, dengan kodenya di belakang.
@@ -995,6 +1005,14 @@ function segarkanUnduhHp(idHasil, idSlot, idBaris) {
  * Sesudah dibuka tetap terbuka sampai layarnya digambar ulang (simpul baru = terlipat lagi).
  * `.pesan` bukan `.petunjuk` — tidak pernah dilipat. Sel tabel, pop-up, popover, dan layar
  * Kasir tidak disentuh.
+ *
+ * PAKET 14.3 (ADR-0670): calon yang BERSAUDARA BERURUTAN di satu induk adalah SATU kelompok. Hanya
+ * paragraf pertama (kepala, .petunjuk-lipat) yang diamati dan tampil saat terlipat; sisanya (ekor,
+ * .petunjuk-ekor) disembunyikan — HANYA selama tombolnya ada (kepala kosong/tersembunyi = ekor tetap tampil, tidak
+ * terkunci tanpa pembuka). Ekor diurutkan menurut DOM. Tombolnya satu, ada bila kepala terpotong ATAU kelompoknya
+ * punya ekor; aria-controls diperbarui tiap pemeriksaan.
+ * Terbuka di tablet/PC: tombol "Ringkas" pindah ke bawah paragraf terakhir. Layar Bantuan bukan calon —
+ * ia dibuka untuk dibaca (pemilik 9 Des 2026: "1 A").
  */
 const CALON_LIPAT = '.kartu > p.petunjuk, .kartu > div.petunjuk, .bar-alat > p.petunjuk';
 let _pengamatLipat = null;
@@ -1002,17 +1020,45 @@ function periksaLipat(p) {
   if (!p.isConnected) { _pengamatLipat.unobserve(p); return; }
   if (p.classList.contains('terbuka')) return;
   const n = p.nextElementSibling;
-  const tombol = n && n.classList.contains('selengkapnya') ? n : null;
+  let tombol = n && n.classList.contains('selengkapnya') ? n : null;
+  const ekor = p._ekor = (p._ekor || []).filter((x) => x.isConnected);
   const datar = getComputedStyle(p).whiteSpace === 'nowrap';   /* PAKET 12.6: satu baris di > 620 px */
   const potong = p.clientHeight > 0 && (datar ? p.scrollWidth > p.clientWidth + 1 : p.scrollHeight > p.clientHeight + 1);
-  if (potong && !tombol) p.insertAdjacentHTML('afterend', '<button type="button" class="selengkapnya" aria-expanded="false">Selengkapnya</button>');
-  else if (!potong && tombol) tombol.remove();
+  const perlu = p.clientHeight > 0 && (potong || ekor.length > 0);
+  if (perlu && !tombol) {
+    p.insertAdjacentHTML('afterend', '<button type="button" class="selengkapnya" aria-expanded="false">Selengkapnya</button>');
+    tombol = p.nextElementSibling;
+  } else if (!perlu && tombol) { tombol.remove(); tombol = null; }
+  /* PAKET 14.3: ekor tersembunyi hanya bila ada tombol untuk membukanya. */
+  ekor.forEach((x) => { x.hidden = !!tombol; });
+  if (tombol) tombol.setAttribute('aria-controls', [p, ...ekor].map((x) => x.id || (x.id = 'petunjuk-' + (++_nomorPetunjuk))).join(' '));
+}
+let _nomorPetunjuk = 0;
+/* Saudara sebelumnya, melompati tombol "Selengkapnya" milik kelompok itu sendiri. */
+function _petunjukSebelum(p) {
+  let s = p.previousElementSibling;
+  if (s && s.classList.contains('selengkapnya')) s = s.previousElementSibling;
+  return s;
 }
 function lipatPetunjuk(akar) {
   if (!akar || akar.nodeType !== 1 || typeof ResizeObserver !== 'function') return;
   const calon = akar.matches(CALON_LIPAT) ? [akar] : akar.querySelectorAll(CALON_LIPAT);
   calon.forEach((p) => {
-    if (p.classList.contains('petunjuk-lipat') || p.closest('.modal, td, th, .popover-akun, .layar.kasir')) return;
+    if (p.classList.contains('petunjuk-lipat') || p.classList.contains('petunjuk-ekor')
+        || p.closest('.modal, td, th, .popover-akun, .layar.kasir, #layarBantuan')) return;
+    const sblm = _petunjukSebelum(p);
+    const kepala = sblm && (sblm.classList.contains('petunjuk-lipat') ? sblm : sblm._kepala);
+    /* Petunjuk yang memuat KENDALI (tombol/isian, mis. "Salin alamat" di Absensi) tidak pernah jadi ekor: kendali
+       yang tersembunyi di balik "Selengkapnya" tidak bisa ditemukan. Ia tetap berdiri sendiri seperti sebelum 14.3. */
+    const berkendali = !!p.querySelector('button, input, select, textarea');
+    if (kepala && kepala.parentElement === p.parentElement && !berkendali) {   /* ekor kelompok yang sudah ada */
+      p.classList.add('petunjuk-ekor');
+      p._kepala = kepala;
+      (kepala._ekor = kepala._ekor || []).push(p);
+      kepala._ekor.sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
+      if (_pengamatLipat) periksaLipat(kepala);
+      return;
+    }
     p.classList.add('petunjuk-lipat');
     if (!_pengamatLipat) _pengamatLipat = new ResizeObserver((es) => es.forEach((e) => periksaLipat(e.target)));
     _pengamatLipat.observe(p);
@@ -1230,13 +1276,19 @@ function pasangPengawasTabel() {
   document.addEventListener('click', (e) => {
     const b = e.target.closest('.selengkapnya');
     if (!b) return;
-    const p = b.previousElementSibling;
+    /* PAKET 14.3: tombolnya di bawah kepala (terlipat) atau di bawah ekor terakhir (terbuka). */
+    const sblm = b.previousElementSibling;
+    const p = sblm && (sblm._kepala || sblm);
+    const ekor = (p && p._ekor) || [];
     if (window.matchMedia('(max-width: 620px)').matches) {
       if (p) p.classList.add('terbuka');
+      ekor.forEach((x) => { x.hidden = false; });
       b.remove();
       return;
     }
     const buka = !!p && p.classList.toggle('terbuka');
+    ekor.forEach((x) => { x.hidden = !buka; });
+    if (ekor.length) (buka ? ekor[ekor.length - 1] : p).after(b);
     b.textContent = buka ? 'Ringkas' : 'Selengkapnya';
     b.setAttribute('aria-expanded', buka ? 'true' : 'false');
   });
@@ -8685,7 +8737,7 @@ async function bukaRincianNota(cabang, uuid, retur) {
   const statusVoid = d.status === 'DIBATALKAN' ? `<div class="pesan galat" style="margin:0 0 12px">Di-void${
       v && v.pada ? ' ' + esc(waktuTampil(v.pada)) : ''}${v && v.oleh ? ' oleh ' + esc(v.oleh) : ''}${d.alasan_batal ? ' — ' + esc(d.alasan_batal) : ''}${
       v && v.peminta && v.peminta !== v.oleh ? ' (diajukan ' + esc(v.peminta) + ')' : ''}</div>` : '';
-  const barang = d.item.map(i => `<tr><td data-l="Barang">${esc(i.nama)}</td><td class="kanan" data-l="Qty">${esc(i.qty + ' ' + (i.satuan || ''))}</td>
+  const barang = d.item.map(i => `<tr><td data-l="Barang">${namaDulu(i.nama, i.nama_saat)}</td><td class="kanan" data-l="Qty">${esc(i.qty + ' ' + (i.satuan || ''))}</td>
       <td class="kanan" data-l="Harga">${rp(i.harga)}</td><td class="kanan" data-l="Diskon">${i.diskon ? rp(i.diskon) : ''}</td><td class="kanan" data-l="Subtotal">${rp(i.subtotal)}</td></tr>`).join('');
   const brsR = (l, n, kelas) => `<tr${kelas ? ' class="' + kelas + '"' : ''}><td class="lbl" data-l="">${l}</td><td class="kanan" data-l="${esc(String(l).replace(/<[^>]*>/g, ''))}">${n}</td></tr>`;
   const ringkas = brsR('Subtotal', rp(d.subtotal)) +
@@ -8693,15 +8745,42 @@ async function bukaRincianNota(cabang, uuid, retur) {
     (d.ppn ? brsR('PPN', rp(d.ppn)) : '') + brsR('Total', rp(d.total), 'tebal pisah');
   const bayar = d.bayar.length ? d.bayar.map(b => `<tr><td data-l="Metode">${esc(labelMetode(b.metode))}${b.referensi ? ' <span class="petunjuk">' + esc(b.referensi) + '</span>' : ''}</td>
       <td class="kanan" data-l="Nominal">${rp(b.jumlah)}</td></tr>`).join('') : '<tr><td colspan="2">Belum ada pembayaran tercatat.</td></tr>';
-  const returHtml = d.retur.length ? `<h4 style="margin:14px 0 6px">Retur atas nota ini</h4>
-    <div class="gulir-x"><table id="tabelReturNota"><thead><tr><th>Dokumen</th><th>Jenis</th><th class="kanan">Nilai</th></tr></thead><tbody>${
-      d.retur.map(r => `<tr${r.uuid === retur ? ' class="sorot-akun"' : ''}><td data-l="Dokumen">${esc(r.no_dokumen)} · ${esc(tglTampil(r.tanggal))}${
-        r.uuid === retur ? ' <span class="lencana kuning">retur ini</span>' : ''}${r.item && r.item.length ? '<span class="petunjuk" style="display:block;margin:0">' +
-        esc(r.item.map(i => (i.peran === 'RETUR' ? '' : '→ ') + i.nama + ' ×' + i.qty).join(', ')) + '</span>' : ''}</td>
-        <td data-l="Jenis">${esc(kodeRapi(r.jenis))}</td><td class="kanan" data-l="Nilai">${rp(r.nilai_retur)}</td></tr>`).join('')}</tbody></table></div>` : '';
+  /* PAKET 14.4 (ADR-0671): tiap retur menjelaskan kronologinya — kepala (nomor, waktu, jenis, petugas, alasan),
+     barang kembali + kondisi, barang pengganti + harga, ringkasan selisih + cara bayar. Kolom lama yang kosong
+     tidak ditulis. */
+  const lencanaKondisi = (k) => k === 'RUSAK' ? '<span class="lencana merah">Rusak</span>'
+    : k === 'LAYAK_JUAL' ? '<span class="lencana abu">Layak jual</span>' : (k ? esc(kodeRapi(k)) : '');
+  const jenisRetur = (j) => j === 'TUKAR' ? 'Tukar barang' : j === 'TUNAI' ? 'Retur tunai' : kodeRapi(j);
+  const satuRetur = (r) => {
+    const kembali = (r.item || []).filter(i => i.peran === 'RETUR'), ganti = (r.item || []).filter(i => i.peran !== 'RETUR');
+    const qty = (i) => esc(i.qty + (i.satuan ? ' ' + i.satuan : ''));
+    const baris2 = [tglTampil(r.tanggal) + (r.jam ? ' ' + String(r.jam).substring(0, 5) : ''), r.jenis ? jenisRetur(r.jenis) : '',
+      r.petugas ? 'oleh ' + r.petugas : ''].filter(Boolean).map(esc).join(' · ');
+    const arah = r.selisih > 0 ? 'dibayar pelanggan' : r.selisih < 0 ? 'dikembalikan ke pelanggan' : 'tanpa selisih';
+    const cara = r.selisih && r.metode_selisih ? ' · ' + labelMetode(r.metode_selisih) : '';
+    return `<p class="petunjuk retur-kepala" data-retur="${esc(r.uuid)}" style="margin:0 0 8px"><strong>${esc(r.no_dokumen)}</strong>${
+        r.uuid === retur ? ' <span class="lencana kuning">retur ini</span>' : ''}<br>${baris2}${r.alasan ? '<br>Alasan: ' + esc(r.alasan) : ''}</p>${
+      kembali.length ? `<div class="gulir-x"><table class="tabel-retur-kembali"><thead><tr><th>Barang kembali</th><th class="kanan">Qty</th><th>Kondisi</th><th class="kanan">Nilai</th></tr></thead><tbody>${
+        kembali.map(i => `<tr><td data-l="Barang kembali">${namaDulu(i.nama, i.nama_saat)}</td><td class="kanan" data-l="Qty">${qty(i)}</td>
+          <td data-l="Kondisi">${lencanaKondisi(i.kondisi)}</td><td class="kanan" data-l="Nilai">${i.subtotal ? rp(i.subtotal) : ''}</td></tr>`).join('')}</tbody></table></div>` : ''}${
+      ganti.length ? `<div class="gulir-x" style="margin-top:8px"><table class="tabel-retur-ganti"><thead><tr><th>Barang pengganti</th><th class="kanan">Qty</th><th class="kanan">Harga</th><th class="kanan">Subtotal</th></tr></thead><tbody>${
+        ganti.map(i => `<tr><td data-l="Barang pengganti">${namaDulu(i.nama, i.nama_saat)}</td><td class="kanan" data-l="Qty">${qty(i)}</td>
+          <td class="kanan" data-l="Harga">${i.harga ? rp(i.harga) : ''}</td><td class="kanan" data-l="Subtotal">${i.subtotal ? rp(i.subtotal) : ''}</td></tr>`).join('')}</tbody></table></div>` : ''}
+      <div class="gulir-x" style="margin:8px 0 14px"><table class="ringkas-nota ringkas-retur"><tbody>${
+        brsR('Nilai barang kembali', rp(r.nilai_retur)) + (ganti.length ? brsR('Nilai barang pengganti', rp(r.nilai_pengganti)) : '') +
+        brsR('Selisih <span class="petunjuk">' + esc(arah + cara) + '</span>', rp(Math.abs(r.selisih || 0)), 'tebal pisah')}</tbody></table></div>`;
+  };
+  const returHtml = d.retur.length ? '<h4 style="margin:14px 0 6px">Retur atas nota ini</h4><div id="returNota">' + d.retur.map(satuRetur).join('') + '</div>' : '';
   const bolehJurnal = bolehIzin('laporan_keuangan', 'lihat');
+  /* PAKET 14.4: satu "Buka jurnal retur" per retur; bila returnya lebih dari satu, labelnya memuat nomornya. */
+  const labelJurnal = (j) => {
+    if (j.sumber === 'VOID') return 'Buka jurnal void';
+    if (j.sumber !== 'RETUR') return 'Buka jurnal';
+    const r = d.retur.find(x => x.uuid === j.uuid_dokumen);
+    return 'Buka jurnal retur' + (d.retur.length > 1 && r ? ' ' + r.no_dokumen : '');
+  };
   const tombolJurnal = bolehJurnal ? d.jurnal.map(j => `<button class="tombol" data-nota-jurnal="${esc(j.uuid)}">${
-    ikonAksi('jurnal')}<span>${j.sumber === 'VOID' ? 'Buka jurnal void' : 'Buka jurnal'}</span></button>`).join('') : '';
+    ikonAksi('jurnal')}<span>${esc(labelJurnal(j))}</span></button>`).join('') : '';
   Admin.dokumen('Nota ' + d.no_nota, `
     <p class="petunjuk" style="margin:0 0 10px">${kepala}</p>${statusVoid}
     <div class="gulir-x"><table id="tabelBarangNota"><thead><tr><th>Barang</th><th class="kanan">Qty</th><th class="kanan">Harga</th><th class="kanan">Diskon</th><th class="kanan">Subtotal</th></tr></thead>

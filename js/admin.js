@@ -12170,9 +12170,9 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
         if (opt) opt.remove();
         sel.value = '';
         rakitCentangSetting([...kisi.querySelectorAll('[data-centang]')].pop());
-        return;
-      }
-      if (e.type === 'change' && e.target.matches('[data-wa-sisip]') && e.target.value) {
+        /* PAKET 15.1 (ADR-0673): jatuh ke penyegaran jejak di bawah — dulu `return` di sini, jadi bar Simpan
+           tidak pernah muncul dan pilihan itu tidak bisa disimpan. */
+      } else if (e.type === 'change' && e.target.matches('[data-wa-sisip]') && e.target.value) {
         const v = e.target.value;
         e.target.value = '';
         sisipTeksWa(e.target.dataset.waSisip, () => ['', '{' + v + '}', '']);
@@ -12864,7 +12864,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       <div class="gulir-x"><table>
         <thead><tr><th>Produk</th><th class="angka">Dikirim</th><th class="angka" style="width:120px">Diterima</th></tr></thead>
         <tbody>${t.item.map(i => `<tr>
-          <td><span class="no-baris">${esc(i.baris)}.</span>${esc(i.nama_produk)}<div class="meta-kecil">${esc(i.sku)}${i.kode_varian ? ' · ' + esc(i.kode_varian) : ''}</div></td>
+          <td><span class="no-baris">${esc(i.baris)}.</span>${namaDulu(i.nama_produk, i.nama_saat)}<div class="meta-kecil">${esc(i.sku)}${i.kode_varian ? ' · ' + esc(i.kode_varian) : ''}</div></td>
           <td class="angka">${i.qty_kirim}</td>
           <td><input type="number" data-terima-baris="${i.baris}" value="${i.qty_kirim}" min="0" max="${i.qty_kirim}"></td>
         </tr>`).join('')}</tbody>
@@ -13554,7 +13554,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
         <thead><tr><th>Produk</th><th class="angka">Diminta</th><th class="angka">Sudah</th>
           <th class="angka">Sisa</th><th class="angka" style="width:120px">Disiapkan</th></tr></thead>
         <tbody>${t.item.map(i => `<tr>
-          <td><span class="no-baris">${esc(i.baris)}.</span>${esc(i.nama_produk)}<div class="meta-kecil">${esc(i.sku)}${i.kode_varian ? ' &middot; ' + esc(i.kode_varian) : ''}</div></td>
+          <td><span class="no-baris">${esc(i.baris)}.</span>${namaDulu(i.nama_produk, i.nama_saat)}<div class="meta-kecil">${esc(i.sku)}${i.kode_varian ? ' &middot; ' + esc(i.kode_varian) : ''}</div></td>
           <td class="angka">${i.qty_minta}</td>
           <td class="angka">${i.qty_proses}</td>
           <td class="angka">${i.qty_sisa}</td>
@@ -14043,7 +14043,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
 
       <div style="max-height:44vh;overflow:auto">
         ${selisih.length ? tabel([
-          { judul: 'Produk', render: i => `${esc(i.nama_produk)}<div class="meta-kecil">${esc(i.sku)}</div>` },
+          { judul: 'Produk', render: i => `${namaDulu(i.nama_produk, i.nama_saat)}<div class="meta-kecil">${esc(i.sku)}</div>` },
           { judul: 'Sistem', kunci: 'qty_sistem', angka: true },
           { judul: 'Fisik', kunci: 'qty_fisik', angka: true },
           { judul: 'Selisih', angka: true, render: i => `<strong style="color:${i.selisih < 0 ? 'var(--bahaya)' : 'var(--sukses)'}">${
@@ -14286,7 +14286,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
           </select>
         </div>
         <div class="meta-kecil" data-sku-meta="${esc(i.sku)}" style="margin:-4px 0 8px 2px">${esc(i.nama_produk)} — dibeli ${i.qty} ${esc(i.satuan)}${
-          i.sudah_diretur > 0 ? `, sudah diretur ${i.sudah_diretur}` : ''}</div>`).join('')
+          i.sudah_diretur > 0 ? `, sudah diretur ${i.sudah_diretur}` : ''}${barisDulu(i.nama_produk, i.nama_saat)}</div>`).join('')
       : '';
 
     $('#formIsiRetur').innerHTML = `
@@ -14520,7 +14520,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
           <input type="text" inputmode="numeric" class="uang" data-f="harga_beli" value="${ribuan(i.harga_beli)}" readonly>
         </div>
         <div class="meta-kecil" data-sku-meta="${esc(i.sku)}" style="margin:-4px 0 8px 2px">${esc(i.nama_produk)} — dibeli ${i.qty} ${esc(i.satuan)}${
-          i.sudah_diretur > 0 ? `, sudah diretur ${i.sudah_diretur}` : ''}</div>`).join('')
+          i.sudah_diretur > 0 ? `, sudah diretur ${i.sudah_diretur}` : ''}${barisDulu(i.nama_produk, i.nama_saat)}</div>`).join('')
       : '';
 
     $('#formIsiReturBeli').innerHTML = `
@@ -17833,7 +17833,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       return bukaDokumen('Retur beli ' + r.no_dokumen, kopDok('RETUR PEMBELIAN', r.no_dokumen) + `<p class="petunjuk">${esc(tglTampil(r.tanggal))} · ${esc(r.nama_supplier)} · oleh ${orangTampil(r.nama_user, r.id_user)}
           <br>Faktur asal ${t(r.no_dok_pembelian)} · ${r.penyelesaian === 'POTONG_UTANG' ? 'potong utang' : 'uang kembali'} · alasan: ${t(r.alasan)}</p>
         ${tabel([
-          { judul: 'Barang', render: (i) => `${esc(i.nama_produk)}<div class="meta-kecil">${esc(i.sku)}</div>` },
+          { judul: 'Barang', render: (i) => `${namaDulu(i.nama_produk, i.nama_saat)}<div class="meta-kecil">${esc(i.sku)}</div>` },
           { judul: 'Qty', angka: true, render: (i) => esc(i.qty) + ' ' + esc(i.satuan || '') },
           { judul: 'Harga beli', angka: true, render: (i) => rp(i.harga_beli) },
           { judul: 'Klaim', angka: true, render: (i) => rp(i.subtotal_klaim) }
