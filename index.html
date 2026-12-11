@@ -1060,6 +1060,17 @@
           <p class="petunjuk">Membatalkan hanya bisa di cabang asal, hanya selagi berstatus Dikirim, dan hanya oleh peran yang berizin. Yang sudah diterima tidak bisa dibatalkan.</p>
         </div>
 
+        <!-- PAKET 17.1 (ADR-0679): teks persis konstanta KARTU di potret/paket-17/rancang-bantuan-internal.mjs. -->
+        <div class="kartu">
+          <h3>B3b. Kiriman internal ke unit ecer</h3>
+          <p>Dipakai saat barang grosir diambil <strong>unit ecer</strong> milik sendiri. Ini <strong>bukan penjualan</strong>: stok grosir berkurang, tetapi tidak ada pembayaran, tidak masuk omzet, dan tidak memberi klaim atau poin.</p>
+          <p><strong>Mengirim.</strong> Di Kasir pilih pelanggan internalnya — muncul lencana <strong>Kiriman internal</strong> dan harga tidak ditampilkan. Isi barangnya, lalu tekan <strong>KIRIM (F12)</strong>. Nomornya berawalan <strong>KI-</strong> dan yang tercetak <strong>Surat Kiriman Internal</strong> tanpa harga, dengan tanda tangan pengirim dan penerima. Pelanggan internal ditetapkan di <strong>Pengaturan Sistem › Penjualan</strong>.</p>
+          <p><strong>Salah kirim.</strong> Batalkan lewat menu <strong>Void Nota</strong>; stoknya kembali. Kiriman internal tidak bisa diretur — kalau hanya sebagian yang dikembalikan, void kirimannya lalu buat kiriman baru dengan jumlah yang benar.</p>
+          <p><strong>Pembukuan.</strong> Tiap kiriman menambah akun <strong>1-1910 R/K Unit Ecer</strong> sebesar harga modal barangnya. Ini otomatis; tidak ada yang perlu dicatat tangan. Saldo akun itu adalah nilai seluruh barang yang sudah diambil unit ecer.</p>
+          <p><strong>Kalau suatu saat unit ecer menyetor uang.</strong> Biasanya tidak ada setoran: barangnya diambil tanpa pembayaran dan saldo R/K dibiarkan. Kalau ada, buka <strong>Kas &amp; Bank › Penerimaan</strong>, tekan <strong>Setoran unit ecer</strong>, pilih rekening yang menerima uangnya, lalu isi nominalnya. Setoran yang dicatat selain Owner <strong>menunggu pengesahan Owner</strong> di menu Persetujuan; sesudah disahkan, saldo R/K berkurang sebesar itu.</p>
+          <p class="petunjuk">Saldo dan riwayatnya ada di Laporan Keuangan › Buku besar, akun 1-1910. Angkanya dicocokkan dengan catatan unit ecer di Accurate.</p>
+        </div>
+
         <div class="kartu">
           <h3>B4. Permintaan barang ke gudang</h3>
           <p>Menu <strong>Permintaan Barang</strong> adalah <strong>daftar pekerjaan untuk gudang</strong>, bukan transaksi. Pemilik, manajer, atau kepala cabang menekan <strong>Minta barang</strong>, memilih <strong>gudang asal</strong> dan <strong>cabang tujuan</strong>, lalu menuliskan barang yang dibutuhkan. Membuatnya <strong>tidak</strong> menggerakkan stok dan tidak membuat jurnal apa pun.</p>

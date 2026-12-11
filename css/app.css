@@ -4410,6 +4410,10 @@ tr.baris-pindai > td { animation: sorot-pindai 1.2s ease-out; }
   .layar:not(.kasir) { padding-inline: calc((100% - 1600px) / 2); }
 }
 
+/* PAKET 17.2: nomor dokumen rincian kiriman internal hanya di baris pertama tiap dokumen (PC/tablet);
+   salinannya di baris berikutnya hanya tampil di HP (blok HP utama). */
+#rinciKi .ki-ulang { display: none; }
+
 @media (max-width: 620px) {
   /* BLOK-HP-UTAMA — penjaga di uji/uji.js memotong blok INI, dan mencarinya
      lewat penanda di baris ini, bukan lewat "yang pertama ketemu". Blok 620px
@@ -4583,6 +4587,14 @@ tr.baris-pindai > td { animation: sorot-pindai 1.2s ease-out; }
   .bar-alat.dua-kendali > .pengisi-bar { display: none; }
   /* PAKET 16.2: kendali ketiga (Kondisi) Retur Jual melintang PENUH — setengah atau penuh, tidak sendirian di setengah baris. */
   .bar-alat.dua-kendali > #retKondisi { grid-column: 1 / -1; max-width: none; }
+  /* PAKET 17.2: di HP tiap barang rincian kiriman internal jadi kartu yang menyebut dokumennya. */
+  #rinciKi .ki-ulang { display: inline; }
+  /* Semua baris HP menulis "nomor · tanggal" (sesi diskusi, pemeriksaan hasil Paket 17). */
+  #rinciKi .ki-tgl::before { content: '· '; }
+  /* Baris Total rincian SEBARIS di HP (spesifikasi 17.2): label kiri, angka kanan — bukan kartu bertingkat. */
+  #rinciKi .gulir-x > table > tfoot > tr { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  #rinciKi .gulir-x > table > tfoot > tr > :is(th, td) { display: block; border-bottom: 0; padding: 8px 0; }
+  #rinciKi .gulir-x > table > tfoot > tr > [data-l]::before { content: none; }
   .saring-baris { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .saring-baris > .aksi { grid-column: 1 / -1; }
   .saring-baris > .aksi > .tombol { flex: 1 1 auto; }

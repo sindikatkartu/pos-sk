@@ -724,6 +724,8 @@ const HP_PERAN = ['judul', 'nilai', 'ket', 'sisa', 'aksi', 'aksi-bawah', 'aksi-m
  * tiga kolom bulan terakhir. `aksi-bawah=_` = kolom aksi tanpa kepala turun ke bawah baris (R6).
  */
 const PERAN_HP = [
+  /* PAKET 17.2: rincian kiriman internal — tiap barang satu kartu ringkas yang menyebut dokumennya. */
+  ['Dokumen|Barang|Qty|Modal satuan|Nilai modal', 'judul=Barang; nilai=Nilai modal; ket=Dokumen,Qty,Modal satuan'],
   ['Jenis|Permintaan|Cabang|Oleh|Nilai|', 'judul=Permintaan; nilai=Nilai; ket=Jenis,Cabang,Oleh; aksi-bawah=_'],
   /* Rincian Jejak audit: isi perubahan utuh dan boleh patah (bagian 550) — bawaan menebak "Sesudah" sebagai
      angka (nowrap) dan teks panjang melebarkan pop-up sampai 2.700 px. */
@@ -7211,7 +7213,7 @@ const tiketLaporanBasi = (t) =>
 /* `attr(baris)` opsional (bagian 396): atribut <tr>, mis. baris yang bisa diklik. */
 /* Kolom pertama `Peringkat.kolom()` (ADR-0647) = daftar peringkat: nomornya diberi di sini, satu tempat. */
 const nomoriBilaPeringkat = (kolom, baris) => (kolom[0] && kolom[0].peringkat ? Peringkat.nomori(baris) : baris);
-const lapTabel = (judul, kolom, baris, kosong, attr, petunjuk) => `<div class="kartu" data-bagian="${esc(judul)}">
+const lapTabel = (judul, kolom, baris, kosong, attr, petunjuk, ekor = '') => `<div class="kartu" data-bagian="${esc(judul)}">
   <h3>${esc(judul)}</h3>${baris.length && petunjuk ? petunjuk : ''}
   ${nomoriBilaPeringkat(kolom, baris).length ? `<div class="gulir-x"><table>
     <thead><tr>${kolom.map(k => `<th class="${((k.angka ? 'angka ' : '') + (k.kelas || '')).trim()}">${esc(k.judul)}</th>`).join('')}</tr></thead>
@@ -7222,7 +7224,60 @@ const lapTabel = (judul, kolom, baris, kosong, attr, petunjuk) => `<div class="k
       const kelas = ((k.angka ? 'angka' : '') + (k.kelas ? ' ' + k.kelas : '') + (atrSel ? ' baris-klik' : '')).trim();
       return `<td class="${kelas}" data-l="${esc(k.judul)}"${atrSel ? ' ' + atrSel.replace(/^class="baris-klik"\s*/, '') : ''}>${k.render(b)}</td>`;
     }).join('')}</tr>`).join('')}</tbody>
-  </table></div>` : `<p class="petunjuk">${esc(kosong)}</p>`}</div>`;
+  </table></div>` : `<p class="petunjuk">${esc(kosong)}</p>`}${ekor}</div>`;
+
+/* ---------- PAKET 17.2 (ADR-0680): rincian per barang kiriman internal ----------
+   `internal.rinci` hanya dikirim server bagi lihat_harga_modal; tidak datang = bagian ini tidak digambar.
+   Nilai modal dan Total SELALU dari hpp_total (sumber jurnal 1-1910); modal satuan hanya tampilan,
+   dibulatkan ke rupiah — qty 0 → sel kosong, bukan NaN/∞. */
+const rinciKi = (d) => (d && d.internal && Array.isArray(d.internal.rinci) && d.internal.rinci.length ? d.internal.rinci : null);
+const modalSatuanKi = (x) => (Number(x.qty) > 0 ? Math.round((Number(x.hpp_total) || 0) / Number(x.qty)) : null);
+const jumlahRinciKi = (r) => r.reduce((a, x) => a + (Number(x.hpp_total) || 0), 0);
+/** Tabel rincian. `kertas` = dokumen A4 (table.isi, tanpa peran HP). Nomor dokumen + tanggal ditulis sekali
+ *  di baris pertama tiap dokumen; di HP tiap barang jadi kartu ringkas yang menyebut dokumennya (.ki-ulang). */
+function tabelRinciKi(r, kertas) {
+  let lalu = '';
+  const badan = r.map((x) => {
+    const awal = x.no_dokumen !== lalu; lalu = x.no_dokumen;
+    const ms = modalSatuanKi(x);
+    const dok = kertas ? (awal ? `${esc(x.no_dokumen)}<br>${esc(tglTampil(x.tanggal))}` : '')
+      : awal ? `<strong style="white-space:nowrap">${esc(x.no_dokumen)}</strong><div class="meta-kecil ki-tgl">${esc(tglTampil(x.tanggal))}</div>`
+        : `<span class="ki-ulang"><strong style="white-space:nowrap">${esc(x.no_dokumen)}</strong> <span class="ki-tgl">${esc(tglTampil(x.tanggal))}</span></span>`;
+    const n = kertas ? 'n' : 'angka';
+    return `<tr><td data-l="Dokumen">${dok}</td>
+      <td data-l="Barang">${namaDulu(x.nama, x.nama_saat)}<div class="meta-kecil">${esc(x.sku)}</div></td>
+      <td class="${n}" data-l="Qty">${qtySatuan(x.qty, x.satuan)}</td>
+      <td class="${n}" data-l="Modal satuan">${ms === null ? '' : rp(ms)}</td>
+      <td class="${n}" data-l="Nilai modal">${rp(x.hpp_total)}</td></tr>`;
+  }).join('');
+  const n = kertas ? 'n' : 'angka';
+  return `${kertas ? '<table class="isi">' : '<table id="tabelRinciKi">'}
+    <thead><tr><th>Dokumen</th><th>Barang</th><th class="${n}">Qty</th><th class="${n}">Modal satuan</th><th class="${n}">Nilai modal</th></tr></thead>
+    <tbody>${badan}</tbody>
+    <tfoot><tr><th colspan="4">Total</th><th class="${n}" id="${kertas ? '' : 'rinciKiTotal'}">${rp(jumlahRinciKi(r))}</th></tr></tfoot></table>`;
+}
+/** Ekor kartu "Kiriman internal" di layar: judul, Cetak A4, petunjuk, tabel. */
+function htmlRinciKi(d) {
+  const r = rinciKi(d);
+  if (!r) return '';
+  return `<div id="rinciKi">
+    <div class="bar-alat" style="margin-top:14px"><h3>Rincian per barang</h3><div style="flex:1"></div>
+      <button type="button" class="tombol" id="btnCetakRinciKi">${ikonAksi('cetak')}<span>Cetak A4</span></button></div>
+    <p class="petunjuk">Untuk dicatat di pembukuan unit ecer. Modal satuan = nilai modal dibagi jumlah.</p>
+    <div class="gulir-x">${tabelRinciKi(r, false)}</div></div>`;
+}
+/** Lembar A4 "RINCIAN KIRIMAN INTERNAL" (juga dipakai Cetak A4 seluruh laporan). */
+function cetakRinciKiHtml(d) {
+  const r = rinciKi(d);
+  if (!r) return '';
+  return `<h3>Rincian kiriman internal</h3>${tabelRinciKi(r, true)}`;
+}
+function cetakRinciKi(d) {
+  const r = rinciKi(d);
+  if (!r) return;
+  Struk.cetakDokumen('RINCIAN KIRIMAN INTERNAL',
+    kopLaporan('Rincian Kiriman Internal') + tabelRinciKi(r, true) + kakiLaporan());
+}
 
 /* ---------- Definisi kolom: SATU tempat untuk layar dan cetak ---------- */
 
@@ -7597,12 +7652,13 @@ function gambarLapRingkas(w, d) {
       ${tabel('Per cabang', KOLOM_LAP.perCabang(d), d.per_cabang || [], 'Tidak ada data.', null, PETUNJUK_KLIK_BARIS('Klik angka Nota atau Omzet untuk membuka nota-notanya.'))}
       </div></div>
       ${d.internal && d.internal.jumlah ? tabel('Kiriman internal', KOLOM_LAP.internal(d), [d.internal], '', null,
-        '<p class="petunjuk" style="margin-top:-4px">Barang ke unit ecer — bukan penjualan, tidak termasuk omzet di atas.</p>') : ''}
+        '<p class="petunjuk" style="margin-top:-4px">Barang ke unit ecer — bukan penjualan, tidak termasuk omzet di atas.</p>', htmlRinciKi(d)) : ''}
       ${tabel('Produk terlaris', KOLOM_LAP.produk(d), (d.produk_teratas || []).slice(0, 25), 'Belum ada penjualan.', b => atributKartuStok(b.sku, LAP.cabang), petunjukStok())}
       ${tabel('Retur', KOLOM_LAP.retur(), d.retur || [], 'Tidak ada retur di rentang ini.', b => atributBukaNota(b.cabang, b.uuid_penjualan, b.uuid), petunjukNota('Klik baris untuk membuka nota asalnya.'))}
       ${tabel('Nota void', KOLOM_LAP.batal(), d.batal || [], 'Tidak ada nota yang di-void.', b => atributBukaNota(b.cabang, b.uuid), petunjukNota())}
       ${tabel('Piutang yang lahir di periode ini', KOLOM_LAP.piutang(), pi.daftar || [], 'Tidak ada penjualan kredit di rentang ini.')}`;
 
+  $('#btnCetakRinciKi')?.addEventListener('click', () => cetakRinciKi(d));
   /* Grafik digambar SESUDAH innerHTML, bukan disisipkan sebagai teks: wadahnya
      baru ada setelah rangkanya terpasang. */
   const hari = d.per_hari || [];
@@ -8192,7 +8248,7 @@ const CETAK_LAP_BAGIAN = {
       tabelCetakLaporan('Per kasir', KOLOM_LAP.perKasir(), d.per_kasir || [], 'Tidak ada penjualan di rentang ini.') +
       tabelCetakLaporan('Per metode bayar', KOLOM_LAP.perMetode(), d.per_metode || [], 'Belum ada pembayaran.') +
       tabelCetakLaporan('Per cabang', KOLOM_LAP.perCabang(d), d.per_cabang || [], 'Tidak ada data.') +
-      (d.internal && d.internal.jumlah ? tabelCetakLaporan('Kiriman internal', KOLOM_LAP.internal(d), [d.internal], '') : '') +
+      (d.internal && d.internal.jumlah ? tabelCetakLaporan('Kiriman internal', KOLOM_LAP.internal(d), [d.internal], '') + cetakRinciKiHtml(d) : '') +
       tabelCetakLaporan('Produk terlaris', KOLOM_LAP.produk(d), (d.produk_teratas || []).slice(0, 50), 'Belum ada penjualan.') +
       tabelCetakLaporan('Retur', KOLOM_LAP.retur(), d.retur || [], 'Tidak ada retur di rentang ini.') +
       tabelCetakLaporan('Nota void', KOLOM_LAP.batal(), d.batal || [], 'Tidak ada nota yang di-void.') +
@@ -8246,23 +8302,31 @@ const isiCetakKerugian = (d) => kotakCetakLaporan(angkaKerugianLaporan(d)) +
  * penyusun kolomnya; yang menerima (`Struk.cetakDokumen`) memasangnya apa
  * adanya.
  */
-function dokumenLaporan(bagian, kini) {
+/* Kop + kaki dokumen A4 laporan penjualan — satu pembuat, dipakai dokumen lengkap dan
+   Rincian kiriman internal (Paket 17.2), supaya kertas yang terpisah tetap berkop usaha. */
+function kopLaporan(judul, kini) {
   const s = APP_STATE.setting || {};
   const t = kini ? new Date(kini) : new Date();
   const info = (k, v) => `<tr><td class="k">${esc(k)}</td><td>${v}</td></tr>`;
-  const kop = `<h1>${esc(String(s.nama_usaha || 'SINDIKAT KARTU').toUpperCase())}</h1>` +
+  return `<h1>${esc(String(s.nama_usaha || 'SINDIKAT KARTU').toUpperCase())}</h1>` +
     (s.alamat_usaha ? `<p class="sub">${esc(s.alamat_usaha)}</p>` : '') +
-    `<h2 class="judul-dok">Laporan Penjualan</h2>
+    `<h2 class="judul-dok">${esc(judul)}</h2>
     <table class="info">
       ${info('Periode', esc(tglTampil(LAP.dari)) + ' – ' + esc(tglTampil(LAP.sampai)))}
       ${info('Cabang', esc(labelCabangLaporan()))}
       ${info('Dicetak', esc(tglTampil(tanggalLokal(t))) + ' ' + esc(String(t.getHours()).padStart(2, '0') + ':' + String(t.getMinutes()).padStart(2, '0')) +
               ' oleh ' + esc(APP_STATE.user?.nama || '—'))}
     </table>`;
+}
+function kakiLaporan() {
+  const s = APP_STATE.setting || {};
+  return `<div class="kaki">${esc(String(s.nama_usaha || 'Sindikat Kartu'))} · v${esc(CONFIG.VERSI)} · ${esc(tglTampil(LAP.dari))} – ${esc(tglTampil(LAP.sampai))}</div>`;
+}
+function dokumenLaporan(bagian, kini) {
+  const kop = kopLaporan('Laporan Penjualan', kini);
   const isi = LAP_BAGIAN.filter(b => bagian.includes(b.id)).map(b =>
     `<section class="bagian"><h2>${esc(b.judul)}</h2>${CETAK_LAP_BAGIAN[b.id](LAP.data[b.id])}</section>`).join('');
-  const kaki = `<div class="kaki">${esc(String(s.nama_usaha || 'Sindikat Kartu'))} · v${esc(CONFIG.VERSI)} · ${esc(tglTampil(LAP.dari))} – ${esc(tglTampil(LAP.sampai))}</div>`;
-  return kop + isi + kaki;
+  return kop + isi + kakiLaporan();
 }
 
 /** Dialog pilih bagian, lalu cetak. Dipanggil tombol Cetak di bar alat. */

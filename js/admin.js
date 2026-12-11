@@ -14727,9 +14727,12 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
    */
   /* + rekening per bank 1-1201..1-1204 (bagian 289). */
   const AKUN_KAS = ['1-1100', '1-1150', '1-1200', '1-1210', '1-1201', '1-1202', '1-1203', '1-1204'];
-  /* Salinan `AKUN_MODAL_SAH` (00_Config.gs, bagian 517): Modal Pemilik & Prive —
-     dokumen kas yang memuatnya dari selain Owner diajukan dulu. Dikunci penjaga. */
-  const AKUN_MODAL_SAH = ['3-1100', '3-1200'];
+  /* Salinan `AKUN_WAJIB_SAH` (00_Config.gs): Modal Pemilik & Prive (bagian 517) + R/K Unit Ecer
+     (PAKET 17.3, ADR-0681) — dokumen kas yang memuatnya dari selain Owner diajukan dulu. Server yang
+     menentukan; salinan ini hanya untuk kalimat konfirmasi. Dikunci penjaga (bentuk server ↔ klien). */
+  const AKUN_WAJIB_SAH = ['3-1100', '3-1200', '1-1910'];
+  /* AKUN.RK_ECER (00_Config.gs) — belum ada jalur yang menurunkan kode akun ke klien; salinan dikunci penjaga. */
+  const AKUN_RK_ECER = '1-1910';
   /* Yang ditawarkan di layar: bank aktif saja (bagian 317). AKUN_KAS tetap
      katalog penuh — dokumen lama berakun BNI/Mandiri tetap terbaca. */
   /* 1-1200 Bank (umum) DITUTUP (bagian 430, titipan sesi data bagian 427:
@@ -16466,6 +16469,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     return `<div class="kartu laporan-uang" id="kartuDok${jenis}">
       <div class="bar-alat"><h3>${c.label}</h3>
         <div style="flex:1"></div>
+        ${bolehIzin('kas', 'buat') && jenis === 'BKM' ? '<button type="button" class="tombol" id="btnSetorEcer"><span>Setoran unit ecer</span></button>' : ''}
         ${bolehIzin('kas', 'buat') ? tombolTambah(id, c.label) : ''}</div>
       ${dok.length ? `<div class="gulir-x"><table class="tabel">
         <thead><tr><th>No.</th><th>Tanggal</th>${banyakCabang ? '<th>Cabang</th>' : ''}<th>Akun kas</th>
@@ -16629,12 +16633,12 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     const namaKas = (($('#dokAkunKas option[value="' + akunKas + '"]') || {}).textContent || akunKas);
     /* Setor/tarik modal oleh selain Owner menunggu pengesahan Owner (bagian
        517) — server yang menentukan; kalimat ini hanya memberi tahu lebih dulu. */
-    const ajukan = String(APP_STATE.user?.peran || '') !== 'OWNER' && baris.some((x) => AKUN_MODAL_SAH.includes(x.kode_akun));
+    const ajukan = String(APP_STATE.user?.peran || '') !== 'OWNER' && baris.some((x) => AKUN_WAJIB_SAH.includes(x.kode_akun));
     if (!(await tanya('Simpan ' + c.label.toLowerCase() + ' ' + rpTeks(total) + '?',
           `<p class="petunjuk">${baris.length} baris · ${esc(tglTampil(tgl))} · ${kePusat ? 'ditanggung Back Office' : 'ditanggung ' + esc(cab)} ·
              ${_jenisDokKas === 'BKM' ? 'masuk ke' : 'keluar dari'} ${esc(namaKas)}.</p>
            ${ajukan
-             ? `<p class="petunjuk">Dokumen ini memuat Modal Pemilik atau Prive, jadi diajukan dulu dan baru tercatat
+             ? `<p class="petunjuk">Dokumen ini memuat Modal Pemilik, Prive, atau R/K Unit Ecer, jadi diajukan dulu dan baru tercatat
                  (bernomor dan berjurnal) sesudah disahkan Owner di menu Persetujuan.</p>`
              : `<p class="petunjuk">Nomor dibuat sistem. Jurnalnya dicatat sekarang; salah catat dibetulkan dengan
                  Koreksi balik per baris.</p>`}`,
@@ -16647,6 +16651,88 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       _uuidDokKas = null;
       tutupModal();
       toast(r.menunggu ? c.label + ' diajukan — menunggu pengesahan Owner.' : c.label + ' ' + (r.no || '') + ' tersimpan.');
+      await muatHasilKas();
+    } catch (e) { toast('Gagal menyimpan: ' + e.message, 'galat'); }
+    finally { if (b) { b.classList.remove('sibuk'); b.disabled = false; } }
+  }
+
+  /* ==================== SETORAN UNIT ECER (PAKET 17.3, ADR-0681) ====================
+     Formulir pendek di atas pintu yang SAMA dengan Penerimaan (API.dokumenKas, BKM satu baris 1-1910):
+     nomor BKM, rincian, cetak, Koreksi balik, dan semua pagar pintu itu berlaku apa adanya. Saldo R/K
+     dibaca dari neraca (sumber yang dijurnal), bukan dihitung di sini; gagal dimuat → kalimat saldonya
+     tidak ditulis. Selain Owner: server menahan dokumennya sampai disahkan Owner (AKUN_WAJIB_SAH). */
+  let _uuidSetor = null, _saldoEcer = null, _tiketSaldoEcer = 0;
+  const cabangSetorEcer = () => nilai('setCabang') || (cabangKas !== '*' ? cabangKas : APP_STATE.cabang);
+  async function bukaFormSetorEcer() {
+    _uuidSetor = null; _saldoEcer = null;
+    const nama = await namaAkunKasBank();
+    const awal = cabangKas !== '*' ? cabangKas : APP_STATE.cabang;
+    bukaPanel('Terima setoran unit ecer', `
+      <div class="saring-baris">
+        ${bolehCabangDash() ? `<div class="kendali-tetap"><label>Cabang</label><select id="setCabang" class="kendali-tetap">
+          ${daftarKodeCabang().map((x) => `<option value="${esc(x)}" ${x === awal ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></div>` : ''}
+        <div class="kendali-penuh"><label>Masuk ke akun</label>
+          <select id="setAkunKas">${akunKasAktif().map((x) => `<option value="${x}" ${x === '1-1150' ? 'selected' : ''}>${esc(x)} — ${esc(nama[x] || x)}</option>`).join('')}</select></div>
+        <div class="kendali-tetap"><label>Tanggal</label>
+          <input type="date" id="setTanggal" class="kendali-tetap" value="${esc(tanggalLokal())}" max="${esc(tanggalLokal())}"></div>
+      </div>
+      <div class="grup"><label>Keterangan dokumen</label>
+        <input type="text" id="setKet" maxlength="120" value="Setoran unit ecer"></div>
+      <div class="grup"><label>Nominal setoran</label>
+        <input type="text" inputmode="numeric" class="uang" id="setNominal" placeholder="0"></div>
+      <p class="petunjuk" id="setSaldo" style="margin:0">Mengurangi akun 1-1910 R/K Unit Ecer.</p>`,
+      `<button class="tombol" data-tutup="1">${ikonAlat('batal')}<span>Batal</span></button>
+       <button class="tombol utama" id="btnSimpanSetor">${ikonAlat('simpan')}<span>Simpan setoran</span></button>`);
+    $('#setNominal')?.addEventListener('input', tulisSaldoEcer);
+    $('#setCabang')?.addEventListener('change', muatSaldoEcer);
+    muatSaldoEcer();
+  }
+  async function muatSaldoEcer() {
+    const tiket = ++_tiketSaldoEcer;
+    _saldoEcer = null; tulisSaldoEcer();
+    try {
+      const ner = await API.neraca({ periode: tanggalLokal().substring(0, 7), cabang: cabangSetorEcer() });
+      if (tiket !== _tiketSaldoEcer) return;
+      const a = ((ner && ner.aset) || []).find((x) => String(x.kode) === AKUN_RK_ECER);
+      _saldoEcer = a ? Number(a.jumlah) || 0 : 0;
+    } catch (e) { if (tiket === _tiketSaldoEcer) _saldoEcer = null; }
+    if (tiket === _tiketSaldoEcer) tulisSaldoEcer();
+  }
+  function tulisSaldoEcer() {
+    const el = $('#setSaldo');
+    if (!el) return;
+    const n = angkaDari(nilai('setNominal')) || 0;
+    const ajukan = String(APP_STATE.user?.peran || '') !== 'OWNER';
+    el.innerHTML = 'Mengurangi akun 1-1910 R/K Unit Ecer.' + (_saldoEcer === null ? ''
+      : ` Saldo sekarang <strong>${rp(_saldoEcer)}</strong> · sesudah setoran ini${ajukan ? ' disahkan' : ''} <strong>${rp(_saldoEcer - n)}</strong>.`);
+  }
+  async function simpanSetorEcer() {
+    const tgl = nilai('setTanggal'), akunKas = nilai('setAkunKas'), ket = nilai('setKet').trim();
+    const n = angkaDari(nilai('setNominal'));
+    if (!tgl) return toast('Isi tanggal setorannya.', 'galat');
+    if (tgl > tanggalLokal()) return toast('Tanggal setoran tidak boleh sesudah hari ini.', 'galat');
+    if (ket.length < 3) return toast('Keterangan dokumen wajib diisi.', 'galat');
+    if (!(Number.isInteger(n) && n > 0)) return toast('Isi nominal setorannya (bilangan bulat lebih dari 0).', 'galat');
+    const cab = cabangSetorEcer();
+    const ajukan = String(APP_STATE.user?.peran || '') !== 'OWNER';
+    const namaKas = (($('#setAkunKas option[value="' + akunKas + '"]') || {}).textContent || akunKas);
+    const lebih = _saldoEcer !== null && n > _saldoEcer;
+    if (!(await tanya('Simpan setoran unit ecer ' + rpTeks(n) + '?',
+          `<p class="petunjuk">${esc(cab)} · ${esc(tglTampil(tgl))} · masuk ke ${esc(namaKas)}.</p>
+           ${lebih ? `<p class="pesan peringatan">Nominal ini melebihi saldo R/K Unit Ecer sebesar ${rp(n - _saldoEcer)}.</p>` : ''}
+           ${ajukan
+             ? '<p class="petunjuk">Setoran ini diajukan dulu dan baru tercatat (bernomor dan berjurnal) sesudah disahkan Owner di menu Persetujuan.</p>'
+             : '<p class="petunjuk">Nomor dibuat sistem. Jurnalnya dicatat sekarang; salah catat dibetulkan dengan Koreksi balik.</p>'}`,
+          { ya: 'Simpan setoran' }))) return;
+    const b = $('#btnSimpanSetor');
+    if (b) { b.classList.add('sibuk'); b.disabled = true; }
+    try {
+      const r = await API.dokumenKas({ jenis: 'BKM', cabang: cab, ditanggung_pusat: false, tanggal: tgl, akun_kas: akunKas, keterangan: ket,
+        uuid: _uuidSetor || (_uuidSetor = 'BKM-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8)),
+        baris: [{ kode_akun: AKUN_RK_ECER, jumlah: n, keterangan: ket }] });
+      _uuidSetor = null;
+      tutupModal();
+      toast(r.menunggu ? 'Setoran unit ecer diajukan — menunggu pengesahan Owner.' : 'Setoran unit ecer ' + (r.no || '') + ' tersimpan.');
       await muatHasilKas();
     } catch (e) { toast('Gagal menyimpan: ' + e.message, 'galat'); }
     finally { if (b) { b.classList.remove('sibuk'); b.disabled = false; } }
@@ -19740,6 +19826,8 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       if (d.dokKas) return bukaDetailDokKas(d.dokKas);
       if (d.cetakDokKas) return cetakDokKas(d.cetakDokKas);
       if (t.id === 'btnBkm') return bukaFormDokKas('BKM');
+      if (t.id === 'btnSetorEcer') return bukaFormSetorEcer();
+      if (t.id === 'btnSimpanSetor') return simpanSetorEcer();
       if (t.id === 'btnBkk') return bukaFormDokKas('BKK');
       if (t.id === 'btnDokBaris') return tambahBarisDok();
       if (d.hapusDok) { const tr = t.closest('tr'); if (tr && $('#tabelDokKas tbody').children.length > 1) tr.remove(); return hitungTotalDok(); }
