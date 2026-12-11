@@ -386,6 +386,18 @@ const Keranjang = (() => {
   };
 })();
 
+/**
+ * PAKET 16.3 (ADR-0677): "qty satuan" dalam satu sel tabel — "2 pcs" tidak boleh patah jadi "2" lalu "pcs"
+ * saat kolom lain (nama barang panjang) mendesak lebarnya. Satu penolong untuk semua sel Qty; gaya
+ * nowrap ditulis di elemennya juga, karena dokumen A4 (jendela cetak) tidak memuat app.css.
+ * Di pos.js, bukan app.js: beberapa test harness memuat admin.js + pos.js tanpa app.js (ADR-0672).
+ * esc() dipanggil saat dirender, sesudah app.js (atau stub harness) tersedia.
+ */
+function qtySatuan(qty, satuan) {
+  const t = String(qty == null ? '' : qty) + (satuan ? ' ' + satuan : '');
+  return '<span class="qty-satuan" style="white-space:nowrap">' + esc(t) + '</span>';
+}
+
 /** Tanggal lokal format yyyy-MM-dd (jangan pakai toISOString — itu UTC dan bisa mundur sehari). */
 function tanggalLokal(d = new Date()) {
   const p = (n) => String(n).padStart(2, '0');

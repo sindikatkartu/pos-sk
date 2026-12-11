@@ -6516,7 +6516,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
         { judul: 'Isi', angka: true, kunci: 'faktor',
           render: i => i.faktor === 1 ? '1' : `<span class="stok-kritis">${esc(String(i.faktor))}</span>` },
         { judul: 'Masuk stok', angka: true, kunci: 'qty_dasar',
-          render: i => `${esc(String(i.qty_dasar))} ${esc(i.satuan_dasar)}` },
+          render: i => qtySatuan(i.qty_dasar, i.satuan_dasar) },
         { judul: 'Harga beli', angka: true, kunci: 'harga_satuan', render: i => rp(i.harga_satuan) },
         { judul: 'Subtotal', angka: true, kunci: 'subtotal', render: i => rp(i.subtotal) },
         { judul: 'Modal masuk', angka: true, kunci: 'modal_per_dasar',
@@ -14114,13 +14114,22 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
             memang <strong>salah dibuat</strong> dan harus di-void (dibatalkan seluruhnya), itu bukan retur: buka menu <strong>Void Nota</strong>.</p>`;
 
   /** Menu Retur Jual bagi pemegang laporan_penjualan·lihat (bagian 545). */
+  /* PAKET 16.2 (ADR-0676): saringan Kondisi Retur Jual — '' semua, 'RUSAK', 'LAYAK_JUAL'. Bertahan selama
+     aplikasi terbuka (ganti periode/cabang, gambar ulang); kembali ke semua saat aplikasi dimuat ulang. */
+  let kondisiRetur = '';
   async function muatPantauRetur() {
     /* Bawaannya cabang sesi seperti dulu; "Semua cabang" pilihan baru khusus pemantauan. */
     if (bolehPilihCabang() && !cabangLayar.retur) cabangLayar.retur = APP_STATE.cabang;
     const r = rentangKendali(PERIODE_RETUR);
     const par = { dari: r.dari, sampai: r.sampai, cabang: bolehPilihCabang() ? cabangLayar.retur : String(APP_STATE.cabang || '') };
     await muatTersimpan('#isiRetur', 'retur', 'daftar_retur', { ...par, pantau: 1 }, () => API.pantauRetur(par), (d) => {
-      const rows = d.retur || [];
+      const semua = d.retur || [];
+      /* PAKET 16.2: disaring di KLIEN dari muatan yang sudah ada — mengganti Kondisi tidak memanggil server.
+         Dokumen lolos bila punya minimal satu barang RETUR berkondisi itu, jadi Campuran muncul di keduanya;
+         kotak angka dan tabel menghitung dokumen yang lolos SEUTUHNYA (pemilik: "1 A"). */
+      const gambar = () => {
+      const rows = !kondisiRetur ? semua
+        : semua.filter((x) => (x.item || []).some((i) => i.peran === 'RETUR' && i.kondisi === kondisiRetur));
       const barang = (x) => (x.item || []).filter((i) => i.peran === 'RETUR');
       const ganti = (x) => (x.item || []).filter((i) => i.peran === 'PENGGANTI');
       const pcs = (l) => l.reduce((a, i) => a + (Number(i.qty) || 0), 0);
@@ -14150,12 +14159,14 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
           <div class="bar-alat dua-kendali">
             ${pilihCabangHtml('retur', true)}
             ${htmlPeriode(PERIODE_RETUR, r)}
+            <select class="kendali-tetap" id="retKondisi" title="Kondisi" aria-label="Kondisi">${[['', 'Semua kondisi'], ['RUSAK', 'Rusak'], ['LAYAK_JUAL', 'Layak jual']]
+              .map(([v, t]) => `<option value="${v}"${v === kondisiRetur ? ' selected' : ''}>${t}</option>`).join('')}</select>
             <div class="pengisi-bar" style="flex:1"></div>
             ${tombolTambah('btnReturBaru', 'Retur baru')}
           </div>
           ${PETUNJUK_RETUR}
         </div>
-        ${peringatanPantau(d, 'retur', rows.length)}
+        ${peringatanPantau(d, 'retur', semua.length)}
         ${petakAngka(kotak.map((k) => ({ ...k, atribut: atributGulir('Riwayat retur', '[data-bagian="Riwayat retur"]') })), 'petak-4')}
         <div class="kartu laporan-uang riwayat-10" data-bagian="Riwayat retur">
           <h3>Riwayat retur</h3>${rows.some((x) => x.uuid_penjualan) ? petunjukNota('Klik baris untuk membuka nota asalnya.') : ''}
@@ -14168,10 +14179,15 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
             { judul: 'Uang', angka: true, nilai: (x) => x.selisih, render: (x) => x.selisih
                 ? (x.selisih < 0 ? rp(x.selisih) : '<span style="color:var(--sukses)">+ ' + rp(x.selisih) + '</span>') + `<div class="meta-kecil">${esc(labelMetode(x.metode_selisih || 'tunai'))}</div>` : '—' },
             { judul: 'Alasan', render: (x) => selAlasan(x.alasan, JENIS_RETUR) }
-          ], rows, { kosong: 'Tidak ada retur di periode ini', dataAttr: (x) => atributBukaNota(x.cabang, x.uuid_penjualan, x.uuid) })}
+          ], rows, { kosong: kondisiRetur === 'RUSAK' ? 'Tidak ada retur rusak di periode ini' : kondisiRetur === 'LAYAK_JUAL' ? 'Tidak ada retur layak jual di periode ini' : 'Tidak ada retur di periode ini',
+            dataAttr: (x) => atributBukaNota(x.cabang, x.uuid_penjualan, x.uuid) })}
           ${tombolSemua(rows.length)}
         </div>`;
       }, () => API.tugas(() => muatRetur(), { baca: true }));
+      const pilih = $('#retKondisi');
+      if (pilih) pilih.addEventListener('change', () => { kondisiRetur = pilih.value; gambar(); });
+      };
+      gambar();
     });
   }
 
@@ -17834,7 +17850,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
           <br>Faktur asal ${t(r.no_dok_pembelian)} · ${r.penyelesaian === 'POTONG_UTANG' ? 'potong utang' : 'uang kembali'} · alasan: ${t(r.alasan)}</p>
         ${tabel([
           { judul: 'Barang', render: (i) => `${namaDulu(i.nama_produk, i.nama_saat)}<div class="meta-kecil">${esc(i.sku)}</div>` },
-          { judul: 'Qty', angka: true, render: (i) => esc(i.qty) + ' ' + esc(i.satuan || '') },
+          { judul: 'Qty', angka: true, render: (i) => qtySatuan(i.qty, i.satuan) },
           { judul: 'Harga beli', angka: true, render: (i) => rp(i.harga_beli) },
           { judul: 'Klaim', angka: true, render: (i) => rp(i.subtotal_klaim) }
         ], r.item || [], { kosong: 'Tidak ada barang.', dataAttr: (i) => atributKartuStok(i.sku, cabang) })}
@@ -17853,7 +17869,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       r.alasan && ['Alasan', esc(r.alasan)],
       ['Dicatat oleh', esc(r.nama_user || r.id_user || '—')]
     ], [['No', (b, i) => i + 1, true], ['SKU', (b) => esc(b.sku)], ['Nama produk', (b) => esc(b.nama_produk)],
-        ['Qty', (b) => esc(b.qty) + ' ' + esc(b.satuan || ''), true], ['Harga beli', (b) => esc(rpTeks(b.harga_beli)), true],
+        ['Qty', (b) => qtySatuan(b.qty, b.satuan), true], ['Harga beli', (b) => esc(rpTeks(b.harga_beli)), true],
         ['Klaim', (b) => esc(rpTeks(b.subtotal_klaim)), true]],
     item, [['Nilai klaim', r.nilai_klaim], r.ppn && ['PPN', r.ppn]].filter(Boolean)
       .map(([l, n]) => `<tr><td colspan="5">${esc(l)}</td><td class="n">${esc(rpTeks(n))}</td></tr>`).join(''),

@@ -4581,6 +4581,8 @@ tr.baris-pindai > td { animation: sorot-pindai 1.2s ease-out; }
   /* Pengisi yang mendorong tombol ke kanan di layar lebar tidak boleh memakan
      sel grid di HP (Pembelian, bagian 451). */
   .bar-alat.dua-kendali > .pengisi-bar { display: none; }
+  /* PAKET 16.2: kendali ketiga (Kondisi) Retur Jual melintang PENUH — setengah atau penuh, tidak sendirian di setengah baris. */
+  .bar-alat.dua-kendali > #retKondisi { grid-column: 1 / -1; max-width: none; }
   .saring-baris { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .saring-baris > .aksi { grid-column: 1 / -1; }
   .saring-baris > .aksi > .tombol { flex: 1 1 auto; }

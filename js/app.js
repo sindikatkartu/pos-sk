@@ -1803,7 +1803,7 @@ const ISTILAH_LAZIM = {
       'Mutasi kas': 'Cash Movements' },
     pembelian: { 'Daftar pembelian': 'Purchase List', Prapesan: 'Pre-Order' },
     utang: { 'Belum lunas': 'Unpaid', 'Riwayat pembayaran': 'Payment History' },
-    jurnal: { 'Jurnal penyesuaian': 'Adjusting Entries', 'Daftar koreksi': 'Corrections' },
+    jurnal: { 'Jurnal penyesuaian': 'Adjusting Entries', 'Daftar koreksi': 'Corrections', 'Status periode': 'Period Status' },
     laporan: { Ringkasan: 'Summary', 'Riwayat transaksi': 'Transaction History', 'Per shift': 'By Shift',
       'Per petugas': 'By Staff', Void: 'Void', Diskon: 'Discounts', 'Per pelanggan': 'By Customer',
       'Per produk': 'By Product', Kunjungan: 'Visits' },
@@ -7252,7 +7252,7 @@ const KOLOM_LAP = {
   /* Dokumen satu pelanggan (bagian 396): isi tiap nota & returnya. */
   pelangganItem: () => [
     { judul: 'Barang', render: i => esc(i.nama || i.sku) },
-    { judul: 'Qty', angka: true, render: i => esc(String(i.qty)) + ' ' + esc(i.satuan || '') },
+    { judul: 'Qty', angka: true, render: i => qtySatuan(i.qty, i.satuan) },
     { judul: 'Harga', angka: true, render: i => rp(i.harga) },
     { judul: 'Nominal', angka: true, render: i => rp(i.subtotal) }
   ],
@@ -7476,7 +7476,7 @@ const KOLOM_LAP = {
     { judul: 'No nota', render: x => esc(x.no_nota) },
     { judul: 'SKU', render: x => esc(x.sku) },
     { judul: 'Nama', render: x => esc(x.nama) },
-    { judul: 'Qty', angka: true, render: x => x.qty + ' ' + esc(x.satuan || '') },
+    { judul: 'Qty', angka: true, render: x => qtySatuan(x.qty, x.satuan) },
     { judul: 'Harga', angka: true, render: x => rp(x.harga) },
     { judul: 'Subtotal', angka: true, render: x => rp(x.subtotal) }
   ]
@@ -8510,15 +8510,59 @@ let jrnTab = 'penyesuaian';
 let _korTiket = 0;
 
 function muatTabJrn() {
-  return jrnTab === 'koreksi' ? tampilkanKoreksi() : tampilkanJurnalManual();
+  return jrnTab === 'koreksi' ? tampilkanKoreksi() : jrnTab === 'periode' ? tampilkanStatusPeriode() : tampilkanJurnalManual();
 }
 
 function pilihTabJrn(tab) {
-  jrnTab = tab === 'koreksi' ? 'koreksi' : 'penyesuaian';
+  jrnTab = tab === 'koreksi' || tab === 'periode' ? tab : 'penyesuaian';
   $$('#tabJrn button').forEach(b => b.classList.toggle('aktif', b.dataset.tabJrn === jrnTab));
   $('#hasilJurnal').classList.toggle('sembunyi', jrnTab !== 'penyesuaian');
   $('#hasilKoreksi').classList.toggle('sembunyi', jrnTab !== 'koreksi');
+  $('#hasilPeriode').classList.toggle('sembunyi', jrnTab !== 'periode');
+  /* PAKET 16.1: bar tab di HP bisa digeser (isinya lebih lebar dari layar) — tab yang dipilih
+     digulir sampai tampak penuh, cara yang sama dengan bar tab Keuangan (admin.js). */
+  const bar = $('#tabJrn'), akt = bar.querySelector('button.aktif');
+  if (akt) bar.scrollLeft = Math.max(0, akt.offsetLeft - bar.offsetLeft - (bar.clientWidth - akt.offsetWidth) / 2);
   return muatTabJrn();
+}
+
+/**
+ * PAKET 16.1 (ADR-0675): tab "Status periode" — semua bulan dari bulan pertama buku sampai bulan
+ * berjalan, dikunci atau belum. Hanya membaca; tidak disaring Periode/Cabang (bar di atas milik
+ * tombol Tutup buku). Panggilan yang GAGAL menulis galatnya dan tidak menggambar tabel: daftar
+ * kosong akan terbaca "semua terbuka" — kebalikan dari kenyataan.
+ */
+let _perTiket = 0;
+async function tampilkanStatusPeriode() {
+  const w = $('#hasilPeriode');
+  const tiket = ++_perTiket;
+  Rangka.pasang(w, rangkaLaporan());
+  try {
+    const d = await API.statusPeriode();
+    if (tiket !== _perTiket) return;
+    const daftar = d.periode || [];
+    const kunci = daftar.filter(p => p.status === 'DIKUNCI').length;
+    const bulanTeks = (p) => (KAL_BULAN[Number(String(p).slice(5, 7)) - 1] || '') + ' ' + String(p).slice(0, 4);
+    /* "Dikunci pada" = DD/MM/YY HH:MM tanpa detik (koreksi sesi diskusi, ADR-0675) — dari tglTampil + jamTampil. */
+    const baris = (p) => {
+      const dikunci = p.status === 'DIKUNCI';
+      const lencana = dikunci ? '<span class="lencana hijau">Dikunci</span>'
+        : '<span class="lencana' + (p.berjalan ? '' : ' kuning') + '">Terbuka</span>';
+      return `<tr data-periode="${esc(p.periode)}"><td data-l="Periode">${esc(bulanTeks(p.periode))}${p.berjalan ? '<br><span class="petunjuk">bulan berjalan</span>' : ''}</td>
+        <td data-l="Status">${lencana}</td>${dikunci
+          ? `<td data-l="Dikunci pada">${esc(tglTampil(p.tanggal_kunci) + (/^\d{2}:\d{2}/.test(jamTampil(p.tanggal_kunci)) ? ' ' + jamTampil(p.tanggal_kunci).slice(0, 5) : ''))}</td><td data-l="Oleh">${esc(p.oleh)}</td>`
+          : '<td></td><td></td>'}</tr>`;
+    };
+    w.innerHTML = `<div class="kartu">
+      <div class="bar-alat"><h3>Status periode</h3></div>
+      <p class="petunjuk">Bulan yang sudah Tutup buku tidak menerima transaksi baru. ${kunci} bulan dikunci · ${daftar.length - kunci} bulan terbuka.</p>
+      <div class="gulir-x"><table>
+        <thead><tr><th>Periode</th><th>Status</th><th>Dikunci pada</th><th>Oleh</th></tr></thead>
+        <tbody>${daftar.map(baris).join('')}</tbody></table></div>
+    </div>`;
+  } catch (e) {
+    if (tiket === _perTiket) w.innerHTML = `<div class="kartu"><div class="pesan galat">${esc(e.message)}</div></div>`;
+  }
 }
 
 async function tampilkanKoreksi() {
@@ -8737,7 +8781,7 @@ async function bukaRincianNota(cabang, uuid, retur) {
   const statusVoid = d.status === 'DIBATALKAN' ? `<div class="pesan galat" style="margin:0 0 12px">Di-void${
       v && v.pada ? ' ' + esc(waktuTampil(v.pada)) : ''}${v && v.oleh ? ' oleh ' + esc(v.oleh) : ''}${d.alasan_batal ? ' — ' + esc(d.alasan_batal) : ''}${
       v && v.peminta && v.peminta !== v.oleh ? ' (diajukan ' + esc(v.peminta) + ')' : ''}</div>` : '';
-  const barang = d.item.map(i => `<tr><td data-l="Barang">${namaDulu(i.nama, i.nama_saat)}</td><td class="kanan" data-l="Qty">${esc(i.qty + ' ' + (i.satuan || ''))}</td>
+  const barang = d.item.map(i => `<tr><td data-l="Barang">${namaDulu(i.nama, i.nama_saat)}</td><td class="kanan" data-l="Qty">${qtySatuan(i.qty, i.satuan)}</td>
       <td class="kanan" data-l="Harga">${rp(i.harga)}</td><td class="kanan" data-l="Diskon">${i.diskon ? rp(i.diskon) : ''}</td><td class="kanan" data-l="Subtotal">${rp(i.subtotal)}</td></tr>`).join('');
   const brsR = (l, n, kelas) => `<tr${kelas ? ' class="' + kelas + '"' : ''}><td class="lbl" data-l="">${l}</td><td class="kanan" data-l="${esc(String(l).replace(/<[^>]*>/g, ''))}">${n}</td></tr>`;
   const ringkas = brsR('Subtotal', rp(d.subtotal)) +
@@ -8753,7 +8797,7 @@ async function bukaRincianNota(cabang, uuid, retur) {
   const jenisRetur = (j) => j === 'TUKAR' ? 'Tukar barang' : j === 'TUNAI' ? 'Retur tunai' : kodeRapi(j);
   const satuRetur = (r) => {
     const kembali = (r.item || []).filter(i => i.peran === 'RETUR'), ganti = (r.item || []).filter(i => i.peran !== 'RETUR');
-    const qty = (i) => esc(i.qty + (i.satuan ? ' ' + i.satuan : ''));
+    const qty = (i) => qtySatuan(i.qty, i.satuan);
     const baris2 = [tglTampil(r.tanggal) + (r.jam ? ' ' + String(r.jam).substring(0, 5) : ''), r.jenis ? jenisRetur(r.jenis) : '',
       r.petugas ? 'oleh ' + r.petugas : ''].filter(Boolean).map(esc).join(' · ');
     const arah = r.selisih > 0 ? 'dibayar pelanggan' : r.selisih < 0 ? 'dikembalikan ke pelanggan' : 'tanpa selisih';
@@ -11017,7 +11061,8 @@ function pasangEvent() {
      dimuat ulang, dan hasil uji bulan sebelumnya dibuang — hasil uji yang
      tertinggal di bawah bulan lain terbaca sebagai milik bulan itu. */
   $('#wadahPeriodeJrn').innerHTML = Periode.html(PERIODE_JRN);
-  const muatUlangJurnal = () => { $('#hasilUji').innerHTML = ''; jrnDimuat = true; return muatTabJrn(); };
+  /* Status periode tidak bergantung pada Periode/Cabang (PAKET 16.1) — menggantinya tidak memanggil server lagi. */
+  const muatUlangJurnal = () => { $('#hasilUji').innerHTML = ''; jrnDimuat = true; return jrnTab === 'periode' ? null : muatTabJrn(); };
   Periode.pasang(PERIODE_JRN, muatUlangJurnal);
   $('#jrnCabang').addEventListener('change', muatUlangJurnal);
   /* Pendengar di LAYARNYA, bukan di #hasilKeuangan: Cetak A4 ada di baris saringan dan di ⋮ baris tab —
@@ -11145,6 +11190,7 @@ function pasangEvent() {
     try {
       await API.tutupBuku({ periode });
       Admin.toast('Periode ' + periode + ' dikunci.');
+      if (jrnTab === 'periode') tampilkanStatusPeriode();   /* PAKET 16.1: bulan yang baru dikunci langsung terlihat */
     } catch (e) {
       $('#hasilUji').innerHTML = `<div class="pesan galat">${esc(e.message)}
         ${e.detail ? `<ul style="margin:8px 0 0 16px">${e.detail.map(h =>

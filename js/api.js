@@ -145,6 +145,7 @@ const API = (() => {
     'shift_pulsa_aktif', 'daftar_shift_pulsa', 'riwayat_koreksi_shift_pulsa', 'foto_pulsa',
     'rincian_shift_pulsa', 'saldo_pulsa_cabang', 'ringkasan_konsolidasi', 'accurate_periode',
     'daftar_jurnal_manual', 'daftar_koreksi', 'buku_besar', 'daftar_akun_bergerak', 'rincian_jurnal', 'jurnal_dokumen', 'rincian_nota',
+    'status_periode',
     /* Pengajuan diskon ke Owner (bagian 288): kasir menanyakan keputusan tiap
        beberapa detik, Owner membaca antreannya — keduanya membaca saja. */
     'cek_diskon',
@@ -283,6 +284,7 @@ const API = (() => {
     /* tulisan yang servernya menjaga duplikat per uuid */
     'hitung_ulang_bulan',   /* Paket 5 butir 5.10 — menghitung ulang saldo_bulanan; mengulang = hasil sama */
     'simpan_kas', 'transfer_bank', 'dokumen_kas', 'jurnal_manual', 'daftar_jurnal_manual', 'daftar_koreksi', 'buku_besar', 'daftar_akun_bergerak', 'rincian_jurnal', 'jurnal_dokumen', 'rincian_nota',
+    'status_periode',
     'simpan_pembelian', 'kirim_transfer', 'buat_permintaan',
     /* ADR-0581: draft & pesan PO dijaga uuid-nya (pesan yang diulang dijawab nomor yang sama). */
     'simpan_rencana_beli', 'pesan_rencana_beli', 'daftar_rencana_beli', 'produk_supplier',
@@ -936,6 +938,7 @@ let _pernahJawab = false;
     balikJurnalManual: (d) => panggil('balik_jurnal_manual', d, { timeout: 60000 }),
     daftarJurnalManual:(d) => panggil('daftar_jurnal_manual', d, { timeout: 60000 }),
     daftarKoreksi:     (d) => panggil('daftar_koreksi', d, { timeout: 60000 }),   /* bagian 572 */
+    statusPeriode:     ()  => panggil('status_periode', {}),                       /* PAKET 16.1, ADR-0675 */
     bukuBesar:         (d) => panggil('buku_besar', d, { timeout: 60000 }),
     daftarAkunBergerak:(d) => panggil('daftar_akun_bergerak', d, { timeout: 60000 }),
     rincianJurnal:     (d) => panggil('rincian_jurnal', d),   /* bagian 538 */
