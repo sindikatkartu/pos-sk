@@ -14212,7 +14212,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
             { judul: 'Tanggal', render: r => `${esc(tglTampil(r.tanggal))}<div class="meta-kecil">${esc(r.jam)}</div>` },
             { judul: 'No dokumen', render: r => `${esc(r.no_dokumen)}<div class="meta-kecil">oleh ${orangTampil(r.nama_user, r.id_user)}</div>` },
             { judul: 'Nota asal', render: r => esc(r.no_nota_asal || 'tanpa nota') },
-            { judul: 'Jenis', render: r => `<span class="lencana ${r.jenis === 'TUKAR' ? 'kuning' : ''}">${esc(r.jenis)}</span>` },
+            { judul: 'Jenis', render: r => `<span class="lencana ${r.jenis === 'TUKAR' ? 'kuning' : ''}">${esc(r.jenis === 'KEMBALI_KI' ? 'Kembali dari unit ecer' : r.jenis)}</span>` },
             { judul: 'Nilai retur', angka: true, render: r => rp(r.nilai_retur) },
             { judul: 'Selisih', angka: true, render: r => r.selisih < 0
                 ? rp(r.selisih)   /* minus merah penuh lewat rp() (bagian 256) */
@@ -16661,12 +16661,15 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
      nomor BKM, rincian, cetak, Koreksi balik, dan semua pagar pintu itu berlaku apa adanya. Saldo R/K
      dibaca dari neraca (sumber yang dijurnal), bukan dihitung di sini; gagal dimuat → kalimat saldonya
      tidak ditulis. Selain Owner: server menahan dokumennya sampai disahkan Owner (AKUN_WAJIB_SAH). */
-  let _uuidSetor = null, _saldoEcer = null, _tiketSaldoEcer = 0;
-  const cabangSetorEcer = () => nilai('setCabang') || (cabangKas !== '*' ? cabangKas : APP_STATE.cabang);
-  async function bukaFormSetorEcer() {
+  /* PAKET 18.1 (ADR-0682): panel yang SAMA dibuka dari Kas & Bank › Penerimaan dan dari layar Kiriman Internal
+     › Mutasi R/K. Pemanggil memberi cabang awal dan pemuat ulang layarnya sendiri. */
+  let _uuidSetor = null, _saldoEcer = null, _tiketSaldoEcer = 0, _cabangSetor = null, _sesudahSetor = null;
+  const cabangSetorEcer = () => nilai('setCabang') || _cabangSetor || APP_STATE.cabang;
+  async function bukaFormSetorEcer(cabangAwal, sesudah) {
     _uuidSetor = null; _saldoEcer = null;
+    const awal = _cabangSetor = cabangAwal || (cabangKas !== '*' ? cabangKas : APP_STATE.cabang);
+    _sesudahSetor = sesudah || muatHasilKas;
     const nama = await namaAkunKasBank();
-    const awal = cabangKas !== '*' ? cabangKas : APP_STATE.cabang;
     bukaPanel('Terima setoran unit ecer', `
       <div class="saring-baris">
         ${bolehCabangDash() ? `<div class="kendali-tetap"><label>Cabang</label><select id="setCabang" class="kendali-tetap">
@@ -16733,7 +16736,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       _uuidSetor = null;
       tutupModal();
       toast(r.menunggu ? 'Setoran unit ecer diajukan — menunggu pengesahan Owner.' : 'Setoran unit ecer ' + (r.no || '') + ' tersimpan.');
-      await muatHasilKas();
+      await (_sesudahSetor || muatHasilKas)();
     } catch (e) { toast('Gagal menyimpan: ' + e.message, 'galat'); }
     finally { if (b) { b.classList.remove('sibuk'); b.disabled = false; } }
   }
@@ -16757,6 +16760,29 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     ((await DB.kvGet('coa', [])) || []).forEach((c) => { nama[String(c.kode)] = c.nama; });
     return nama;
   }
+  /* Tabel mutasi satu akun dengan saldo berjalan (bagian 304) — dipakai Rekening koran Kas & Bank dan tab
+     Mutasi R/K layar Kiriman Internal (PAKET 18.1, ADR-0682): bentuknya satu, angkanya dari apiBukuBesar
+     apa adanya (saldo berjalan & kaki dihitung server, tidak dihitung ulang di sini). */
+  function htmlTabelKoran(bb, akun, gabungan, labelSumber) {
+    const baris = bb.baris || [];
+    return `${baris.length && bolehIzin('laporan_keuangan', 'lihat') ? PETUNJUK_KLIK_BARIS('Klik baris untuk membuka rincian jurnalnya.') : ''}
+        <div class="gulir-x"><table class="tabel">
+        <thead><tr><th>Tanggal</th><th>Sumber</th><th>Keterangan</th>${gabungan ? '<th>Cabang</th>' : ''}
+          <th class="kanan">Debit</th><th class="kanan">Kredit</th><th class="kanan">Saldo</th></tr></thead>
+        <tbody><tr><td colspan="${gabungan ? 6 : 5}"><strong>Saldo awal</strong></td>
+            <td class="kanan"><strong>${rp(bb.saldo_awal)}</strong></td></tr>
+          ${baris.map((b) => `<tr ${atributJurnal(b.uuid_jurnal, akun)}><td data-l="Tanggal">${esc(tglTampil(b.tanggal))}<br><span class="petunjuk">${esc(b.no_jurnal || '')}</span></td>
+            <td data-l="Sumber">${esc(labelSumber(b))}</td>
+            <td data-l="Keterangan">${esc(b.keterangan || '')}</td>
+            ${gabungan ? `<td data-l="Cabang">${esc(b.cabang || '')}</td>` : ''}
+            <td class="kanan" data-l="Debit">${+b.debit ? rp(b.debit) : ''}</td>
+            <td class="kanan" data-l="Kredit">${+b.kredit ? rp(b.kredit) : ''}</td>
+            <td class="kanan" data-l="Saldo">${rp(b.saldo)}</td></tr>`).join('')}</tbody>
+        <tfoot><tr><th colspan="${gabungan ? 4 : 3}">Saldo akhir · ${baris.length} mutasi</th>
+          <th class="kanan">${rp(bb.total_debit)}</th><th class="kanan">${rp(bb.total_kredit)}</th>
+          <th class="kanan">${rp(bb.saldo_akhir)}</th></tr></tfoot></table></div>`;
+  }
+
   async function muatKoran() {
     const w = $('#hasilKas');
     if (!w) return;
@@ -16803,33 +16829,334 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       $('#isiKoran').innerHTML = `<p class="petunjuk">${esc(bb.akun ? bb.akun.nama : akunKoran)} · ${esc(bulanTeks(periode))} ·
           ${(bb.cabang || cabangKas) === '*' ? 'gabungan semua cabang' : 'cabang ' + esc(bb.cabang || cabangKas)}${
             bb.reklas_tersembunyi ? ' · ' + esc(String(bb.reklas_tersembunyi)) + ' baris reklas pembukaan Back Office tidak ditampilkan (saling menghapus)' : ''}</p>
-        ${baris.length && bolehIzin('laporan_keuangan', 'lihat') ? PETUNJUK_KLIK_BARIS('Klik baris untuk membuka rincian jurnalnya.') : ''}
-        <div class="gulir-x"><table class="tabel">
-        <thead><tr><th>Tanggal</th><th>Sumber</th><th>Keterangan</th>${cabangKas === '*' ? '<th>Cabang</th>' : ''}
-          <th class="kanan">Debit</th><th class="kanan">Kredit</th><th class="kanan">Saldo</th></tr></thead>
-        <tbody><tr><td colspan="${cabangKas === '*' ? 6 : 5}"><strong>Saldo awal</strong></td>
-            <td class="kanan"><strong>${rp(bb.saldo_awal)}</strong></td></tr>
-          ${baris.map((b) => `<tr ${atributJurnal(b.uuid_jurnal, akunKoran)}><td data-l="Tanggal">${esc(tglTampil(b.tanggal))}<br><span class="petunjuk">${esc(b.no_jurnal || '')}</span></td>
-            <td data-l="Sumber">${esc(LABEL_SUMBER_KAS[b.sumber] || b.sumber || '')}</td>
-            <td data-l="Keterangan">${esc(b.keterangan || '')}</td>
-            ${cabangKas === '*' ? `<td data-l="Cabang">${esc(b.cabang || '')}</td>` : ''}
-            <td class="kanan" data-l="Debit">${+b.debit ? rp(b.debit) : ''}</td>
-            <td class="kanan" data-l="Kredit">${+b.kredit ? rp(b.kredit) : ''}</td>
-            <td class="kanan" data-l="Saldo">${rp(b.saldo)}</td></tr>`).join('')}</tbody>
-        <tfoot><tr><th colspan="${cabangKas === '*' ? 4 : 3}">Saldo akhir · ${baris.length} mutasi</th>
-          <th class="kanan">${rp(bb.total_debit)}</th><th class="kanan">${rp(bb.total_kredit)}</th>
-          <th class="kanan">${rp(bb.saldo_akhir)}</th></tr></tfoot></table></div>`;
+        ${htmlTabelKoran(bb, akunKoran, cabangKas === '*', (b) => LABEL_SUMBER_KAS[b.sumber] || b.sumber || '')}`;
     });
     $('#koranAkun')?.addEventListener('change', (e) => { akunKoran = e.target.value; muatKoran(); });
+  }
+
+  /* ---------- PAKET 17.2 (ADR-0680) → 18.1 (ADR-0682): rincian per barang kiriman internal ----------
+     Pindah dari app.js (PAKET 18.1): hanya layar Kiriman Internal yang memakainya. Dibaca dari muatan apiKirimanInternal: `rinci` hanya dikirim server bagi
+     lihat_harga_modal; tidak datang = tabelnya tidak digambar. Nilai modal dan Total SELALU dari hpp_total
+     (sumber jurnal 1-1910); modal satuan hanya tampilan, dibulatkan ke rupiah — qty 0 → sel kosong. */
+  const rinciKi = (d) => (d && Array.isArray(d.rinci) && d.rinci.length ? d.rinci : null);
+  const modalSatuanKi = (x) => (Number(x.qty) > 0 ? Math.round((Number(x.hpp_total) || 0) / Number(x.qty)) : null);
+  const jumlahRinciKi = (r) => r.reduce((a, x) => a + (Number(x.hpp_total) || 0), 0);
+  /** Tabel rincian. `kertas` = dokumen A4 (table.isi, tanpa peran HP). Nomor dokumen + tanggal ditulis sekali
+   *  di baris pertama tiap dokumen; di HP tiap barang jadi kartu ringkas yang menyebut dokumennya (.ki-ulang). */
+  function tabelRinciKi(r, kertas, ket) {
+    let lalu = '';
+    const badan = r.map((x) => {
+      const awal = x.no_dokumen !== lalu; lalu = x.no_dokumen;
+      const ms = modalSatuanKi(x);
+      const dok = kertas ? (awal ? `${esc(x.no_dokumen)}<br>${esc(tglTampil(x.tanggal))}` : '')
+        : awal ? `<strong style="white-space:nowrap">${esc(x.no_dokumen)}</strong><div class="meta-kecil ki-tgl">${esc(tglTampil(x.tanggal))}</div>`
+          : `<span class="ki-ulang"><strong style="white-space:nowrap">${esc(x.no_dokumen)}</strong> <span class="ki-tgl">${esc(tglTampil(x.tanggal))}</span></span>`;
+      const n = kertas ? 'n' : 'angka';
+      /* Layar: baris membuka notanya (ADR-0610 — setiap angka uang bertujuan); kertas tanpa atribut. */
+      const atr = kertas ? '' : atributBukaNota(x.cabang, x.uuid_penjualan);
+      return `<tr${atr ? ' ' + atr : ''}><td data-l="Dokumen">${dok}</td>
+        <td data-l="Barang">${namaDulu(x.nama, x.nama_saat)}<div class="meta-kecil">${esc(x.sku)}</div></td>
+        <td class="${n}" data-l="Qty">${qtySatuan(x.qty, x.satuan)}</td>
+        <td class="${n}" data-l="Modal satuan">${ms === null ? '' : rp(ms)}</td>
+        <td class="${n}" data-l="Nilai modal">${rp(x.hpp_total)}</td></tr>`;
+    }).join('');
+    const n = kertas ? 'n' : 'angka';
+    return `${kertas ? '<table class="isi">' : '<table id="tabelRinciKi">'}
+      <thead><tr><th>Dokumen</th><th>Barang</th><th class="${n}">Qty</th><th class="${n}">Modal satuan</th><th class="${n}">Nilai modal</th></tr></thead>
+      <tbody>${badan}</tbody>
+      <tfoot><tr><th colspan="4">Total${ket ? ' · ' + esc(ket) : ''}</th><th class="${n}" id="${kertas ? '' : 'rinciKiTotal'}">${rp(jumlahRinciKi(r))}</th></tr></tfoot></table>`;
+  }
+  /** Lembar A4 "RINCIAN KIRIMAN INTERNAL" dari layar Kiriman Internal. `ctx` = periode & cabang layar itu
+   *  untuk kop dan kaki (bukan saringan Laporan Penjualan). */
+  function cetakRinciKi(d, ctx, ket) {
+    const r = rinciKi(d);
+    if (!r) return;
+    Struk.cetakDokumen('RINCIAN KIRIMAN INTERNAL',
+      kopLaporan('Rincian Kiriman Internal', null, ctx) + tabelRinciKi(r, true, ket) + kakiLaporan(ctx));
+  }
+
+  /* ==================== KIRIMAN INTERNAL (PAKET 18.1, ADR-0682) ====================
+     Layar induk urusan grosir → unit ecer (pemilik 11 Des 2026: "kenapa tidak ada tab induk / layar induk").
+     SATU panggilan (laporan_kiriman_internal): buku besar 1-1910 bulan itu + jumlah dokumen/barang + rincian
+     per barang (hanya lihat_harga_modal). Empat kotak dan tab Mutasi R/K membaca angka buku besar APA ADANYA;
+     tab Kiriman membaca rincian yang sama dengan jurnal Dr 1-1910. Gagal dimuat → muatTersimpan menulis
+     sebabnya, tidak ada angka 0. Pindah tab tidak memanggil server lagi (simpanan laporan yang sama). */
+  const PERIODE_KI = { id: 'kiPeriodePilih', dari: 'kiPeriode', bulanan: true, nilai: 'bulan', label: 'Periode' };
+  const TAB_KI = [['kiriman', 'Kiriman'], ['mutasi', 'Mutasi R/K'], ['cocok', 'Cocokkan Accurate']];
+  let tabKi = 'kiriman', cabangKi = '*', kiData = null, kiKunci = '';
+  /* Sumber jurnal di akun 1-1910: nota INTERNAL = kiriman, VOID = void kiriman, KAS di sisi kredit = setoran,
+     RETUR = barang kembali dari unit ecer (PAKET 19.1, ADR-0683). */
+  const labelSumberKi = (b) => b.sumber === 'POS' ? 'Kiriman internal' : b.sumber === 'VOID' ? 'Void kiriman'
+    : b.sumber === 'RETUR' ? 'Barang kembali'
+    : (b.sumber === 'KAS' && +b.kredit) ? 'Setoran unit ecer' : (LABEL_SUMBER_KAS[b.sumber] || b.sumber || '');
+  const parKi = () => ({ periode: nilai('kiPeriode') || tanggalLokal().substring(0, 7), cabang: cabangKi });
+  const ketKi = (d) => d.jumlah + ' dokumen · ' + qtyTeks(d.qty) + ' barang';
+  async function muatKiriman() {
+    const w = $('#isiKiriman');
+    if (!w) return;
+    if (!$('#tabKi')) {
+      w.innerHTML = `
+        <div class="kartu">
+          <div class="tab-modal" id="tabKi" role="group" aria-label="Bagian kiriman internal">
+            ${TAB_KI.map(([id, label]) => `<button type="button" data-tabki="${id}" class="${id === tabKi ? 'aktif' : ''}">${label}</button>`).join('')}
+          </div>
+          <div class="saring-baris">
+            <span class="wadah-periode" id="wadahPeriodeKi"></span>
+            ${bolehCabangDash() ? `<div class="kendali-tetap"><label>Cabang</label>
+              <select id="kiCabang" class="kendali-tetap" title="Cabang">
+                <option value="*" ${cabangKi === '*' ? 'selected' : ''}>Semua cabang</option>
+                ${daftarKodeCabang().map((c) => `<option value="${esc(c)}" ${cabangKi === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}
+              </select></div>` : ''}
+          </div>
+          <p class="petunjuk" id="petunjukKi">Barang grosir yang diambil unit ecer, dan saldo yang ditanggung unit ecer ke grosir (R/K Unit Ecer).</p>
+        </div>
+        <div id="hasilKi"></div>`;
+      bingkaiTab(w, $('#tabKi'));
+      $('#wadahPeriodeKi').innerHTML = Periode.html(PERIODE_KI);
+      Periode.pasang(PERIODE_KI, muatHasilKi);
+      $('#kiCabang')?.addEventListener('change', (e) => { cabangKi = e.target.value; muatHasilKi(); });
+    }
+    return muatHasilKi();
+  }
+  function pilihTabKi(id) {
+    if (!TAB_KI.some(([x]) => x === id)) return;
+    tabKi = id;
+    document.querySelectorAll('#tabKi [data-tabki]').forEach((b) => b.classList.toggle('aktif', b.dataset.tabki === id));
+    if (id === 'cocok') return muatHasilKi();
+    /* Kedua tab membaca muatan yang SAMA: pindah tab menggambar ulang dari muatan yang sudah ada. */
+    if (kiData && kiKunci === JSON.stringify(parKi()) && $('#petakKi')) return gambarKi(kiData);
+    return muatHasilKi();
+  }
+  async function muatHasilKi() {
+    /* PAKET 19.2 (ADR-0684): Cocokkan Accurate = buku GABUNGAN, tanpa saringan Cabang (seperti rekonsiliasi bank). */
+    $('#kiCabang')?.parentElement?.classList.toggle('sembunyi', tabKi === 'cocok');
+    $('#petunjukKi')?.classList.toggle('sembunyi', tabKi === 'cocok');
+    if (tabKi === 'cocok') return muatCocokKi();
+    const par = parKi();
+    await muatTersimpan('#hasilKi', 'kiriman', 'kiriman_internal', par, () => API.kirimanInternal(par), (d) => {
+      kiData = d; kiKunci = JSON.stringify(par);
+      gambarKi(d);
+    });
+  }
+  function gambarKi(d) {
+    const bb = d.buku || {}, baris = bb.baris || [];
+    const nVoid = baris.filter((b) => b.sumber === 'VOID' && +b.kredit).length;
+    const nKembali = baris.filter((b) => b.sumber === 'RETUR' && +b.kredit).length;
+    const nSetor = baris.filter((b) => b.sumber !== 'VOID' && b.sumber !== 'RETUR' && +b.kredit).length;
+    /* Keempat angka dibaca dari buku besar 1-1910 apa adanya — kotaknya membuka Buku besar itu (ADR-0610). */
+    const bbKi = { atribut: atributBukaAkun(AKUN_RK_ECER, d.periode, bb.cabang || cabangKi) };
+    $('#hasilKi').innerHTML = `<div class="petak-mini petak-uang petak-empat" id="petakKi">
+        ${kotakMini('Saldo awal', rp(bb.saldo_awal), 'awal ' + esc(bulanTeks(d.periode)), bbKi)}
+        ${kotakMini('Kiriman', rp(bb.total_debit), esc(ketKi(d)), bbKi)}
+        ${kotakMini('Setoran, kembali & void', rp(bb.total_kredit), nSetor + ' setoran · ' + nKembali + ' kembali · ' + nVoid + ' void', bbKi)}
+        ${kotakMini('Saldo akhir', rp(bb.saldo_akhir), 'R/K Unit Ecer ' + esc(bb.akun ? bb.akun.kode : AKUN_RK_ECER), bbKi)}
+      </div>
+      <div class="kartu laporan-uang" id="kartuKi">${tabKi === 'mutasi' ? htmlMutasiKi(bb) : htmlKirimanKi(d)}</div>
+      ${tabKi === 'kiriman' ? kartuPengajuanKoreksiSaya(d.pengajuan_saya, { id: 'kartuPengajuanKi', apa: 'Barang kembali', kolom: 'Jenis', dokumen: false }) : ''}`;
+  }
+  function htmlKirimanKi(d) {
+    const r = rinciKi(d);
+    const bar = `<div class="bar-alat"><h3>Rincian per barang</h3><div style="flex:1"></div>
+      ${bolehIzin('retur', 'buat') ? '<button type="button" class="tombol" id="btnKembaliKi"><span>Barang kembali</span></button>' : ''}
+      ${r ? `<button type="button" class="tombol" id="btnCetakRinciKi">${ikonAksi('cetak')}<span>Cetak A4</span></button>
+        ${menuEkspor('kiriman_internal', parKi())}` : ''}</div>`;
+    if (!Array.isArray(d.rinci)) return bar + '<p class="petunjuk">Rincian per barang dan nilai modalnya hanya untuk peran yang boleh melihat harga modal.</p>';
+    if (!r) return bar + '<p class="petunjuk">Tidak ada kiriman internal di bulan ini.</p>';
+    /* #rinciKi: aturan HP Paket 17.2 (kartu per barang, "nomor · tanggal", Total sebaris) menempel di sini. */
+    return bar + `<div id="rinciKi"><p class="petunjuk">Tiap baris dicatat di Accurate unit ecer sebagai Penyesuaian Persediaan, lawannya akun R/K Grosir. Modal satuan = nilai modal dibagi jumlah.</p>
+      <div class="gulir-x">${tabelRinciKi(r, false, ketKi(d))}</div>${petunjukNota()}</div>`;
+  }
+  function htmlMutasiKi(bb) {
+    return `<div class="bar-alat"><h3>Mutasi R/K Unit Ecer</h3><div style="flex:1"></div>
+        ${bolehIzin('kas', 'buat') ? '<button type="button" class="tombol" id="btnSetorEcerKi"><span>Setoran unit ecer</span></button>' : ''}</div>
+      <p class="petunjuk">Akun 1-1910. Kiriman menambah saldo; void, barang kembali, dan setoran menguranginya. Saldo akhir dicocokkan dengan akun R/K Grosir di Accurate unit ecer.</p>
+      ${htmlTabelKoran(bb, AKUN_RK_ECER, (bb.cabang || cabangKi) === '*', labelSumberKi)}`;
+  }
+  /* ==================== BARANG KEMBALI DARI UNIT ECER (PAKET 19.1, ADR-0683) ====================
+     Retur atas dokumen kiriman internal lewat pintu retur yang SAMA (API.buatRetur): stok masuk pada modal
+     asal kirimannya, jurnal Dr Persediaan / Dr 5-1300 Barang Rusak — Cr 1-1910. Tanpa uang kembali dan
+     tanpa pengganti. Selain Owner: server menahan dokumennya sampai disahkan Owner (menu Persetujuan).
+     Daftar dokumen = API.cariNota ki:true — hanya kiriman yang masih punya barang belum kembali. */
+  let _bkDaftar = [], _bkUuid = null, _tiketBk = 0, _bkSaldo = null;
+  const KALIMAT_BK = 'Stok grosir bertambah: barang layak masuk persediaan lagi pada modal asalnya, barang rusak dicatat sebagai beban barang rusak grosir. ' +
+    'R/K Unit Ecer (1-1910) berkurang sebesar nilai modalnya.';
+  const cabangBk = () => nilai('bkCabang') || (cabangKi !== '*' ? cabangKi : APP_STATE.cabang);
+  function bukaBarangKembali() {
+    _bkUuid = null; _bkDaftar = []; _bkSaldo = null;
+    const awal = cabangKi !== '*' ? cabangKi : APP_STATE.cabang;
+    bukaPanel('Barang kembali dari unit ecer', `
+      <div class="saring-baris">
+        ${bolehCabangDash() ? `<div class="kendali-tetap"><label>Cabang</label><select id="bkCabang" class="kendali-tetap">
+          ${daftarKodeCabang().map((x) => `<option value="${esc(x)}" ${x === awal ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></div>` : ''}
+        <div class="kendali-penuh"><label>Dokumen kiriman</label><select id="bkDok" disabled aria-busy="true"><option value="">—</option></select></div>
+        <div class="kendali-tetap"><label>Tanggal</label>
+          <input type="date" id="bkTanggal" class="kendali-tetap" value="${esc(tanggalLokal())}" max="${esc(tanggalLokal())}"></div>
+      </div>
+      <div class="grup"><label>Keterangan</label>
+        <input type="text" id="bkKet" maxlength="120" placeholder="mis. salah ambil, dikembalikan ke grosir"></div>
+      <div id="bkBarang"></div>
+      <p class="petunjuk" id="bkSaldo" style="margin:0">${KALIMAT_BK}</p>`,
+      `<button class="tombol" data-tutup="1">${ikonAlat('batal')}<span>Batal</span></button>
+       <button class="tombol utama" id="btnSimpanKembaliKi">${ikonAlat('simpan')}<span>Simpan</span></button>`);
+    $('#bkCabang')?.addEventListener('change', muatDokBk);
+    $('#bkDok')?.addEventListener('change', gambarBarangBk);
+    $('#bkBarang')?.addEventListener('input', hitungBk);
+    $('#bkBarang')?.addEventListener('change', hitungBk);
+    muatDokBk();
+  }
+  async function muatDokBk() {
+    const tiket = ++_tiketBk, cab = cabangBk();
+    _bkDaftar = []; _bkSaldo = null;
+    const sel = $('#bkDok');
+    if (sel) { sel.disabled = true; sel.setAttribute('aria-busy', 'true'); sel.innerHTML = '<option value="">—</option>'; }
+    gambarBarangBk();
+    try {
+      const [rows, ner] = await Promise.all([API.cariNota({ cabang: cab, cari: '', ki: true }),
+        API.neraca({ periode: tanggalLokal().substring(0, 7), cabang: cab }).catch(() => null)]);
+      if (tiket !== _tiketBk) return;
+      _bkDaftar = rows || [];
+      const a = ner ? ((ner.aset || []).find((x) => String(x.kode) === AKUN_RK_ECER)) : null;
+      _bkSaldo = ner ? (a ? Number(a.jumlah) || 0 : 0) : null;
+      if (sel) { sel.disabled = false; sel.removeAttribute('aria-busy'); }
+      if (sel) sel.innerHTML = _bkDaftar.length
+        ? '<option value="">Pilih dokumen kiriman</option>' + _bkDaftar.map((n) =>
+            `<option value="${esc(n.uuid)}">${esc(n.no_nota)} · ${esc(tglTampil(n.tanggal))}</option>`).join('')
+        : '<option value="">Tidak ada kiriman yang barangnya belum kembali</option>';
+    } catch (e) {
+      if (tiket !== _tiketBk) return;
+      if (sel) { sel.removeAttribute('aria-busy'); sel.innerHTML = '<option value="">Gagal memuat</option>'; }
+      $('#bkBarang').innerHTML = `<p class="pesan galat">Daftar kiriman gagal dimuat: ${esc(e.message)}</p>`;
+      return;
+    }
+    gambarBarangBk();
+  }
+  const notaBk = () => _bkDaftar.find((n) => n.uuid === nilai('bkDok')) || null;
+  function gambarBarangBk() {
+    const w = $('#bkBarang');
+    if (!w) return;
+    const n = notaBk();
+    if (!n) { w.innerHTML = ''; return hitungBk(); }
+    const modal = n.item.some((i) => i.hpp_satuan !== undefined && i.hpp_satuan !== null);
+    w.innerHTML = `<div class="gulir-x"><table class="tabel" id="tabelBk">
+      <thead><tr><th>Barang</th><th class="kanan">Dikirim</th><th class="kanan">Kembali</th><th>Kondisi</th>
+        ${modal ? '<th class="kanan">Nilai modal</th>' : ''}</tr></thead>
+      <tbody>${n.item.map((i, k) => {
+        const sisa = Math.max(0, Number(i.sisa_bisa_retur) || 0);
+        return `<tr data-bk="${k}"><td data-l="Barang">${esc(i.nama_produk || i.sku)}<div class="meta-kecil">${esc(i.sku)}</div></td>
+          <td class="kanan" data-l="Dikirim">${qtyTeks(i.qty)}${Number(i.sudah_diretur) ? `<div class="meta-kecil">sudah kembali ${qtyTeks(i.sudah_diretur)}</div>` : ''}</td>
+          <td class="kanan" data-l="Kembali"><input type="number" inputmode="numeric" style="width:72px" min="0" max="${sisa}" step="1" value="0"
+            data-bk-qty="${k}" ${sisa ? '' : 'disabled'} aria-label="Jumlah kembali ${esc(i.sku)}"></td>
+          <td data-l="Kondisi"><select data-bk-kondisi="${k}" style="min-width:120px" ${sisa ? '' : 'disabled'} aria-label="Kondisi ${esc(i.sku)}">
+            <option value="LAYAK_JUAL">Layak jual</option><option value="RUSAK">Rusak</option></select></td>
+          ${modal ? `<td class="kanan" data-l="Nilai modal" data-bk-nilai="${k}"></td>` : ''}</tr>`;
+      }).join('')}</tbody>
+      <tfoot><tr><th colspan="2">Total</th><th class="kanan" id="bkTotalQty">0</th><th></th>
+        ${modal ? '<th class="kanan" id="bkTotalNilai"></th>' : ''}</tr></tfoot></table></div>`;
+    hitungBk();
+  }
+  /** Baris yang diisi: [{item, qty, kondisi}]; qty dijepit ke sisa yang boleh kembali. */
+  function barisBk() {
+    const n = notaBk();
+    if (!n) return [];
+    return n.item.map((i, k) => {
+      const q = Math.floor(Number(($('[data-bk-qty="' + k + '"]') || {}).value) || 0);
+      return { i, qty: q, kondisi: ($('[data-bk-kondisi="' + k + '"]') || {}).value || 'LAYAK_JUAL' };
+    }).filter((x) => x.qty > 0);
+  }
+  function hitungBk() {
+    const n = notaBk(), baris = barisBk();
+    let nilaiTotal = 0, qtyTotal = 0;
+    if (n) n.item.forEach((i, k) => {
+      const q = Math.floor(Number(($('[data-bk-qty="' + k + '"]') || {}).value) || 0);
+      const v = (Number(i.hpp_satuan) || 0) * q * (Number(i.faktor) || 1);
+      const sel = $('[data-bk-nilai="' + k + '"]');
+      if (sel) sel.innerHTML = q > 0 ? rp(v) : '';
+      nilaiTotal += v; qtyTotal += q;
+    });
+    const tq = $('#bkTotalQty'), tn = $('#bkTotalNilai');
+    if (tq) tq.textContent = qtyTeks(qtyTotal);
+    if (tn) tn.innerHTML = rp(nilaiTotal);
+    const el = $('#bkSaldo');
+    if (!el) return;
+    const modal = n && n.item.some((i) => i.hpp_satuan !== undefined && i.hpp_satuan !== null);
+    const ajukan = String(APP_STATE.user?.peran || '') !== 'OWNER';
+    el.innerHTML = KALIMAT_BK +
+      (_bkSaldo === null || !modal ? '' : ` Saldo sekarang <strong>${rp(_bkSaldo)}</strong> · sesudah barang kembali ini${ajukan ? ' disahkan' : ''} <strong>${rp(_bkSaldo - nilaiTotal)}</strong>.`);
+  }
+  async function simpanBarangKembali() {
+    const n = notaBk(), tgl = nilai('bkTanggal'), ket = nilai('bkKet').trim();
+    if (!n) return toast('Pilih dokumen kirimannya dulu.', 'galat');
+    if (!tgl) return toast('Isi tanggalnya.', 'galat');
+    if (tgl > tanggalLokal()) return toast('Tanggal tidak boleh sesudah hari ini.', 'galat');
+    if (tgl < String(n.tanggal).substring(0, 10)) return toast('Tanggal tidak boleh sebelum tanggal kirimannya.', 'galat');
+    const baris = barisBk();
+    if (!baris.length) return toast('Isi jumlah kembali minimal satu barang.', 'galat');
+    const lewat = baris.find((x) => x.qty > (Number(x.i.sisa_bisa_retur) || 0));
+    if (lewat) return toast((lewat.i.nama_produk || lewat.i.sku) + ': kembali lebih banyak daripada yang belum kembali (' + qtyTeks(lewat.i.sisa_bisa_retur) + ').', 'galat');
+    if (ket.length < 3) return toast('Keterangan wajib diisi, minimal 3 karakter.', 'galat');
+    const ajukan = String(APP_STATE.user?.peran || '') !== 'OWNER';
+    const rusak = baris.filter((x) => x.kondisi === 'RUSAK').reduce((a, x) => a + x.qty, 0);
+    if (!(await tanya('Simpan barang kembali atas ' + n.no_nota + '?',
+          `<p class="petunjuk">${esc(cabangBk())} · ${esc(tglTampil(tgl))} · ${baris.reduce((a, x) => a + x.qty, 0)} barang kembali${rusak ? ', ' + rusak + ' di antaranya rusak (jadi beban barang rusak)' : ''}.</p>
+           ${ajukan
+             ? '<p class="petunjuk">Dokumen ini diajukan dulu; stok dan jurnalnya baru berlaku sesudah disahkan Owner di menu Persetujuan.</p>'
+             : '<p class="petunjuk">Stok dan jurnalnya dicatat sekarang.</p>'}`,
+          { ya: 'Simpan barang kembali' }))) return;
+    const b = $('#btnSimpanKembaliKi');
+    if (b) { b.classList.add('sibuk'); b.disabled = true; }
+    try {
+      const r = await API.buatRetur({
+        uuid: _bkUuid || (_bkUuid = 'RTK-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8)),
+        cabang: cabangBk(), uuid_penjualan: n.uuid, jenis: 'TUNAI', tanggal: tgl,
+        item_retur: baris.map((x, k) => ({ no_layar: k + 1, sku: x.i.sku, kode_varian: x.i.kode_varian || '', nama: x.i.nama_produk || '',
+          qty: x.qty, satuan: x.i.satuan || 'pcs', faktor: Number(x.i.faktor) || 1, harga_satuan: 0, kondisi: x.kondisi })),
+        item_pengganti: [], alasan: ket, id_shift: '' });
+      _bkUuid = null;
+      tutupModal();
+      toast(r.menunggu ? 'Barang kembali diajukan — menunggu pengesahan Owner.' : 'Barang kembali ' + (r.no_dokumen || '') + ' tersimpan.');
+      if (!r.menunggu) await Sync.tarikStok();
+      await muatHasilKi();
+    } catch (e) { toast('Gagal menyimpan: ' + e.message, 'galat'); }
+    finally { if (b) { b.classList.remove('sibuk'); b.disabled = false; } }
+  }
+
+  /* Tab Cocokkan Accurate (PAKET 19.2): layar rekonsiliasi yang SAMA (gambarRekon), akun 1-1910, label
+     "bank" diganti "Accurate". Angkanya dari apiRekonBank; menyimpan & mengunci lewat apiSimpanRekonBank. */
+  async function muatCocokKi() {
+    const w = $('#hasilKi');
+    if (!w) return;
+    const periode = nilai('kiPeriode') || tanggalLokal().substring(0, 7);
+    w.innerHTML = '<div class="kartu laporan-uang" id="kartuRekon"><div id="isiRekon"></div></div>';
+    rekonAsal = { akun: AKUN_RK_ECER, muat: muatCocokKi };
+    await muatTersimpan('#isiRekon', 'kiriman', 'kiriman_rekon', { akun: AKUN_RK_ECER, periode },
+      () => API.rekonBank({ kode_akun: AKUN_RK_ECER, periode }), (d) => { rekonData = d; gambarRekon(); });
+  }
+
+  function cetakKi() {
+    if (!kiData) return;
+    const bb = kiData.buku || {};
+    cetakRinciKi(kiData, { dari: bb.dari, sampai: bb.sampai, cabang: (bb.cabang || cabangKi) === '*' ? 'Semua cabang' : (bb.cabang || cabangKi) }, ketKi(kiData));
   }
 
   /* ==================== REKONSILIASI BANK (bagian 304) ====================
      Server: apiRekonBank / apiSimpanRekonBank (08_Accounting.gs). Buku GABUNGAN
      semua cabang; centang baris yang sudah muncul di mutasi bank; ketik saldo
      akhir menurut bank. Kunci hanya bila selisih 0 — server menghitung ulang. */
-  /* Tanpa 1-1200 sejak bagian 430 — sama dengan AKUN_REKON server. */
+  /* Tanpa 1-1200 sejak bagian 430 — sama dengan AKUN_REKON_BANK server (1-1910 punya tab sendiri, PAKET 19.2). */
   const AKUN_REKON_LAYAR = ['1-1201', '1-1202', '1-1203', '1-1204', '1-1210'];
   let akunRekon = '1-1201', rekonData = null;
+  /* Layar asal rekonsiliasi yang sedang tampil: Kas & Bank (akun bank) atau Kiriman Internal (1-1910). */
+  let rekonAsal = { akun: '1-1201', muat: () => muatRekon() };
+  /* Kata yang berbeda untuk akun R/K: pembandingnya buku Accurate unit ecer, bukan mutasi bank. */
+  const kataRekon = () => rekonAsal.akun === AKUN_RK_ECER
+    ? { saldo: 'Saldo di Accurate', ketik: 'saldo R/K Grosir', cara: 'Centang mutasi yang sudah dicatat di Accurate unit ecer, lalu ketik saldo akun R/K Grosir dari Accurate.', seharusnya: 'Saldo Accurate seharusnya', selisih: 'saldo Accurate − seharusnya',
+        belum: 'Belum dicatat di Accurate', belumEkor: 'menambah / mengurangi', seharusnyaEkor: 'POS − menambah + mengurangi', cocok: 'Sudah', masuk: 'Menambah', keluar: 'Mengurangi',
+        cocokKata: 'SUDAH dicatat di Accurate unit ecer (akun R/K Grosir)', judul: 'Cocokkan Accurate', bukuKata: 'R/K di POS',
+        menyentuh: 'kiriman internal, barang kembali, dan setoran unit ecer' }
+    : { saldo: 'Saldo akhir menurut bank', ketik: 'ketik dari mutasi', seharusnya: 'Saldo bank seharusnya', selisih: 'saldo bank − seharusnya',
+        belum: 'Belum cocok', belumEkor: 'masuk / keluar di buku, belum di bank', seharusnyaEkor: 'buku − masuk + keluar belum cocok', cocok: 'Cocok', masuk: 'Masuk', keluar: 'Keluar', cara: '',
+        cocokKata: 'SUDAH muncul di mutasi bank', judul: 'Rekonsiliasi', bukuKata: 'Saldo buku',
+        menyentuh: 'kas, transfer, pelunasan, koreksi pembayaran' };
   async function muatRekon() {
     const w = $('#hasilKas');
     if (!w) return;
@@ -16844,6 +17171,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       <div id="isiRekon"></div></div>`;
     $('#rekonAkun').addEventListener('change', (e) => { akunRekon = e.target.value; muatRekon(); });
     const akunIni = akunRekon;
+    rekonAsal = { akun: akunIni, muat: () => muatRekon() };
     await muatTersimpan('#isiRekon', 'kas', 'kas_rekon', { akun: akunIni, periode },
       () => API.rekonBank({ kode_akun: akunIni, periode }), (d) => { rekonData = d; gambarRekon(); });
   }
@@ -16871,42 +17199,44 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     const d = rekonData, r = d.rekon, kunci = r && r.status === 'KUNCI';
     const cocok = new Set((r && r.cocok) || []);
     const boleh = bolehIzin('kas', 'ubah') && !kunci;
+    const K = kataRekon();
     $('#isiRekon').innerHTML = `
-      <p class="petunjuk">${esc(d.akun ? d.akun.nama : d.kode_akun)} · ${esc(bulanTeks(d.periode))} · buku GABUNGAN semua cabang.
+      <p class="petunjuk">${esc(d.akun ? d.akun.nama : d.kode_akun)} · ${esc(bulanTeks(d.periode))} · buku gabungan semua cabang.
         ${kunci ? `<strong>Dikunci</strong> ${esc(waktuTampil(r.waktu))} — tidak bisa diubah.` : (r ? (r.status === 'DIBUKA' ? 'Kuncinya dibuka — kunci ulang sesudah dibetulkan.' : 'Draft tersimpan.') : '')}
         ${/* Pengingat kunci ulang, semua bulan akun ini (bagian 458). */ (d.dibuka || []).length
           ? '<br>' + lencanaDash('Belum dikunci ulang: ' + d.dibuka.map(bulanTeks).join(', '), 'kuning') : ''}
         ${d.lalu_status && d.lalu_status !== 'KUNCI' ? '<br>Rekonsiliasi bulan lalu belum dikunci — baris tertundanya belum terbawa ke sini.' : ''}</p>
+      ${K.cara && boleh ? `<p class="petunjuk" id="rekonCara">${K.cara}</p>` : ''}
       ${/* Paket 2 butir 2.6 tahap 2: keempat angka rekonsiliasi berasal dari daftar baris di bawahnya (yang
             dicentang dan yang belum) — angka hidup, berubah tiap centang, jadi kotaknya menggulir ke daftar itu. */''}
-      <div class="petak-mini petak-uang" data-kotak-gulir="#tabelRekon">
-        ${miniKons('Saldo buku', rp(d.saldo_buku), 'akhir bulan, semua cabang')}
-        ${miniKons('Belum cocok', '<span id="rekonMasukBelum"></span> / <span id="rekonKeluarBelum"></span>', 'masuk / keluar di buku, belum di bank')}
-        ${miniKons('Saldo bank seharusnya', '<span id="rekonSeharusnya"></span>', 'buku − masuk + keluar belum cocok')}
-        ${miniKons('Selisih', '<span id="rekonSelisih">—</span>', 'saldo bank − seharusnya')}
+      <div class="petak-mini petak-uang petak-empat" data-kotak-gulir="#tabelRekon">
+        ${miniKons(K.bukuKata, rp(d.saldo_buku), 'akhir bulan, semua cabang')}
+        ${miniKons(K.belum, '<span id="rekonMasukBelum"></span> / <span id="rekonKeluarBelum"></span>', K.belumEkor)}
+        ${miniKons(K.seharusnya, '<span id="rekonSeharusnya"></span>', K.seharusnyaEkor)}
+        ${miniKons('Selisih', '<span id="rekonSelisih">—</span>', K.selisih)}
       </div>
       <div class="saring-baris">
-        <div class="kendali-tetap"><label>Saldo akhir menurut bank</label>
-          <input type="text" inputmode="numeric" class="uang kendali-tetap" id="rekonSaldoBank" placeholder="ketik dari mutasi"
+        <div class="kendali-tetap"><label>${K.saldo}</label>
+          <input type="text" inputmode="numeric" class="uang kendali-tetap" id="rekonSaldoBank" placeholder="${K.ketik}"
             value="${r ? esc(new Intl.NumberFormat(CONFIG.LOCALE).format(r.saldo_bank)) : ''}" ${boleh ? '' : 'disabled'}></div>
       </div>
       <span id="tabelRekon"></span>${(d.baris || []).length && bolehIzin('laporan_keuangan', 'lihat') ? PETUNJUK_KLIK_BARIS('Klik baris untuk membuka jurnalnya; kotak centang tetap untuk mencocokkan.') : ''}
       <div class="gulir-x"><table class="tabel">
-        <thead><tr><th>Cocok</th><th>Tanggal</th><th>Keterangan</th><th>Cabang</th>
-          <th class="kanan">Masuk</th><th class="kanan">Keluar</th></tr></thead>
+        <thead><tr><th>${K.cocok}</th><th>Tanggal</th><th>Keterangan</th><th>Cabang</th>
+          <th class="kanan">${K.masuk}</th><th class="kanan">${K.keluar}</th></tr></thead>
         <tbody>${(d.baris || []).map((b) => `<tr ${atributJurnal(String(b.kunci).replace(/:[^:]*$/, ''), d.kode_akun)}>
-          <td data-l="Cocok" data-tanpa-klik><input type="checkbox" data-cocok="${esc(b.kunci)}" ${cocok.has(b.kunci) ? 'checked' : ''} ${boleh ? '' : 'disabled'}
+          <td data-l="${K.cocok}" data-tanpa-klik><input type="checkbox" data-cocok="${esc(b.kunci)}" ${cocok.has(b.kunci) ? 'checked' : ''} ${boleh ? '' : 'disabled'}
             aria-label="Cocok ${esc(b.no_jurnal || '')}"></td>
           <td data-l="Tanggal">${esc(tglTampil(b.tanggal))}${b.lalu ? ' <span class="petunjuk">bulan lalu</span>' : ''}</td>
           <td data-l="Keterangan">${esc(b.keterangan || '')} <span class="petunjuk">${esc(b.no_jurnal || '')}</span></td>
           <td data-l="Cabang">${esc(b.cabang || '')}</td>
-          <td class="kanan" data-l="Masuk">${+b.debit ? rp(b.debit) : ''}</td>
-          <td class="kanan" data-l="Keluar">${+b.kredit ? rp(b.kredit) : ''}</td></tr>`).join('')
+          <td class="kanan" data-l="${K.masuk}">${+b.debit ? rp(b.debit) : ''}</td>
+          <td class="kanan" data-l="${K.keluar}">${+b.kredit ? rp(b.kredit) : ''}</td></tr>`).join('')
           || '<tr><td colspan="6">Tidak ada mutasi di bulan ini.</td></tr>'}</tbody></table></div>
       ${boleh ? `<div class="aksi">
         <button class="tombol" id="btnRekonSimpan">Simpan draft</button>
         <button class="tombol utama" id="btnRekonKunci" disabled>Kunci rekonsiliasi</button></div>
-      <p class="petunjuk">Centang baris yang SUDAH muncul di mutasi bank. Kunci aktif hanya bila selisihnya 0; baris yang
+      <p class="petunjuk">Centang baris yang ${K.cocokKata}. Kunci aktif hanya bila selisihnya 0; baris yang
          belum cocok terbawa ke bulan berikutnya.</p>` : ''}
       ${kunci && String(APP_STATE.user?.peran || '') === 'OWNER' ? `<div class="aksi">
         <button class="tombol" id="btnRekonBuka">Buka kunci</button></div>` : ''}`;
@@ -16916,29 +17246,30 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
   }
   async function simpanRekon(kunci) {
     const h = hitungRekonLayar();
-    if (!h.adaBank) { toast('Ketik dulu saldo akhir menurut mutasi bank.', 'galat'); return; }
-    if (kunci && !(await tanya('Kunci rekonsiliasi ' + akunRekon + ' ' + bulanTeks(rekonData.periode) + '?',
+    const K = kataRekon(), akun = rekonData.kode_akun;
+    if (!h.adaBank) { toast('Ketik dulu ' + K.saldo.toLowerCase() + '.', 'galat'); return; }
+    if (kunci && !(await tanya('Kunci rekonsiliasi ' + akun + ' ' + bulanTeks(rekonData.periode) + '?',
           `<p class="petunjuk">Selisih 0. Sesudah dikunci tidak bisa diubah; ${(rekonData.baris || []).length - h.set.size} baris
-             yang belum cocok terbawa ke bulan berikutnya. Dokumen baru bertanggal bulan ini yang menyentuh rekening ini
-             (kas, transfer, pelunasan, koreksi pembayaran) akan ditolak.</p>`, { ya: 'Kunci rekonsiliasi' }))) return;
+             yang belum cocok terbawa ke bulan berikutnya. Dokumen baru bertanggal bulan ini yang menyentuh akun ini
+             (${K.menyentuh}) akan ditolak.</p>`, { ya: 'Kunci rekonsiliasi' }))) return;
     try {
-      const r = await API.simpanRekonBank({ kode_akun: akunRekon, periode: rekonData.periode,
+      const r = await API.simpanRekonBank({ kode_akun: akun, periode: rekonData.periode,
         saldo_bank: angkaDari($('#rekonSaldoBank').value), cocok: [...h.set], kunci: !!kunci });
       toast(kunci ? 'Rekonsiliasi dikunci.' : 'Draft rekonsiliasi tersimpan (selisih ' + rpTeks(r.selisih) + ').');
-      await muatRekon();
+      await rekonAsal.muat();
     } catch (e) { toast(e.message, 'galat'); }
   }
   /* Buka kunci (bagian 457): Owner saja, dengan alasan — server memeriksa ulang. */
   async function bukaKunciRekon() {
-    const alasan = await tanya('Buka kunci rekonsiliasi ' + akunRekon + ' ' + bulanTeks(rekonData.periode) + '?',
+    const alasan = await tanya('Buka kunci rekonsiliasi ' + rekonData.kode_akun + ' ' + bulanTeks(rekonData.periode) + '?',
       `<p class="petunjuk">Status kembali draft; centang dan saldo bank tetap. Dokumen bertanggal bulan ini yang menyentuh
          rekening ini bisa masuk lagi sampai dikunci ulang. Alasannya tercatat.</p>`,
       { ya: 'Buka kunci', isian: 'alasan, mis. ada transfer yang tertinggal', minimal: 5 });
     if (alasan === null) return;
     try {
-      await API.bukaRekonBank({ kode_akun: akunRekon, periode: rekonData.periode, alasan });
+      await API.bukaRekonBank({ kode_akun: rekonData.kode_akun, periode: rekonData.periode, alasan });
       toast('Kunci rekonsiliasi dibuka.');
-      await muatRekon();
+      await rekonAsal.muat();
     } catch (e) { toast(e.message, 'galat'); }
   }
 
@@ -18530,6 +18861,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
                       gaji: '#isiGaji',
                       absen: '#isiAbsen',
                       kas: '#isiKas',
+                      kiriman: '#isiKiriman',
                       konsolidasi: '#isiKonsolidasi',
                       opname: '#isiOpname', returbeli: '#isiReturbeli', arsip: '#isiArsip' }[layar];
       if (wadah) {
@@ -18572,6 +18904,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       case 'gaji': return muatGaji();
       case 'absen': return muatAbsensi();
       case 'kas': return muatKas();
+      case 'kiriman': return muatKiriman();   // PAKET 18.1
       case 'konsolidasi': return muatKonsolidasi();
       case 'retur':     return muatRetur();
       case 'pembatalan': return muatPembatalan();
@@ -19827,6 +20160,12 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       if (d.cetakDokKas) return cetakDokKas(d.cetakDokKas);
       if (t.id === 'btnBkm') return bukaFormDokKas('BKM');
       if (t.id === 'btnSetorEcer') return bukaFormSetorEcer();
+      /* PAKET 18.1 (ADR-0682): layar Kiriman Internal. */
+      if (d.tabki) return pilihTabKi(d.tabki);
+      if (t.id === 'btnSetorEcerKi') return bukaFormSetorEcer(cabangKi !== '*' ? cabangKi : APP_STATE.cabang, muatHasilKi);
+      if (t.id === 'btnCetakRinciKi') return cetakKi();
+      if (t.id === 'btnKembaliKi') return bukaBarangKembali();
+      if (t.id === 'btnSimpanKembaliKi') return simpanBarangKembali();
       if (t.id === 'btnSimpanSetor') return simpanSetorEcer();
       if (t.id === 'btnBkk') return bukaFormDokKas('BKK');
       if (t.id === 'btnDokBaris') return tambahBarisDok();

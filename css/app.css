@@ -2689,6 +2689,10 @@ a.mini-tautan:focus-visible { outline: 2px solid var(--utama); outline-offset: 2
 .petak-mini.petak-uang {
   grid-template-columns: repeat(auto-fit, minmax(min(184px, 100%), 1fr));
 }
+/* Empat kotak angka (PAKET 18.1 Kiriman Internal): 4 sebaris, 2×2 di tablet tegak; HP tegak jadi daftar
+   (aturan HP .petak-mini). Jumlah kolom membagi habis jumlah kotaknya. */
+.petak-mini.petak-uang.petak-empat { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 900px) { .petak-mini.petak-uang.petak-empat { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 /* Petak kartu: tiga per baris, SAMA TINGGI (stretch); empat untuk baris
    peringkat; dua di tablet; satu di HP. Tidak ada kartu yang digabung —
@@ -4591,6 +4595,9 @@ tr.baris-pindai > td { animation: sorot-pindai 1.2s ease-out; }
   #rinciKi .ki-ulang { display: inline; }
   /* Semua baris HP menulis "nomor · tanggal" (sesi diskusi, pemeriksaan hasil Paket 17). */
   #rinciKi .ki-tgl::before { content: '· '; }
+  /* PAKET 18.1: baris rincian kini membuka notanya (ADR-0610); aturan umum baris-klik HP menyembunyikan
+     .meta-kecil — tanggal dokumen di sini tetap tampil (spesifikasi 17.2: tiap baris HP "nomor · tanggal"). */
+  #rinciKi .gulir-x > table:not(#_) > tbody > tr > td .ki-tgl { display: inline !important; }
   /* Baris Total rincian SEBARIS di HP (spesifikasi 17.2): label kiri, angka kanan — bukan kartu bertingkat. */
   #rinciKi .gulir-x > table > tfoot > tr { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
   #rinciKi .gulir-x > table > tfoot > tr > :is(th, td) { display: block; border-bottom: 0; padding: 8px 0; }

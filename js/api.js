@@ -145,6 +145,7 @@ const API = (() => {
     'shift_pulsa_aktif', 'daftar_shift_pulsa', 'riwayat_koreksi_shift_pulsa', 'foto_pulsa',
     'rincian_shift_pulsa', 'saldo_pulsa_cabang', 'ringkasan_konsolidasi', 'accurate_periode',
     'daftar_jurnal_manual', 'daftar_koreksi', 'buku_besar', 'daftar_akun_bergerak', 'rincian_jurnal', 'jurnal_dokumen', 'rincian_nota',
+    'laporan_kiriman_internal',   /* PAKET 18.1 (ADR-0682): layar Kiriman Internal — membaca saja */
     'status_periode',
     /* Pengajuan diskon ke Owner (bagian 288): kasir menanyakan keputusan tiap
        beberapa detik, Owner membaca antreannya — keduanya membaca saja. */
@@ -284,6 +285,7 @@ const API = (() => {
     /* tulisan yang servernya menjaga duplikat per uuid */
     'hitung_ulang_bulan',   /* Paket 5 butir 5.10 — menghitung ulang saldo_bulanan; mengulang = hasil sama */
     'simpan_kas', 'transfer_bank', 'dokumen_kas', 'jurnal_manual', 'daftar_jurnal_manual', 'daftar_koreksi', 'buku_besar', 'daftar_akun_bergerak', 'rincian_jurnal', 'jurnal_dokumen', 'rincian_nota',
+    'laporan_kiriman_internal',   /* PAKET 18.1 (ADR-0682): layar Kiriman Internal — membaca saja */
     'status_periode',
     'simpan_pembelian', 'kirim_transfer', 'buat_permintaan',
     /* ADR-0581: draft & pesan PO dijaga uuid-nya (pesan yang diulang dijawab nomor yang sama). */
@@ -758,6 +760,7 @@ let _pernahJawab = false;
     daftarKas:       (d) => panggil('daftar_kas', d),
 
     laporanPenjualan:(d) => panggil('laporan_penjualan', d, { timeout: 60000 }),
+    kirimanInternal: (d) => panggil('laporan_kiriman_internal', d, { timeout: 60000 }),   // PAKET 18.1
     /* Riwayat nota dibaca per rentang dan bisa ratusan baris; batas waktunya
        disamakan dengan laporan penjualan, bukan dengan panggilan kecil. */
     laporanNota:     (d) => panggil('laporan_nota', d, { timeout: 90000 }),

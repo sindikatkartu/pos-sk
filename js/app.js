@@ -276,7 +276,7 @@ async function konfirmasiJamShift(kini) {
    Stok berbendera backoffice, tetapi wilayahnya toko). */
 const WILAYAH = {
   toko:   ['kasir', 'riwayat', 'shift', 'pulsa', 'retur', 'pembatalan', 'stok', 'transfer', 'permintaan', 'opname'],
-  kantor: ['produk', 'pembelian', 'returbeli', 'kas', 'piutang', 'utang', 'gaji', 'absen', 'pelanggan', 'supplier', 'petugas',
+  kantor: ['produk', 'pembelian', 'returbeli', 'kas', 'kiriman', 'piutang', 'utang', 'gaji', 'absen', 'pelanggan', 'supplier', 'petugas',
            'laporan', 'keuangan', 'poin', 'coa', 'jurnal', 'aset', 'accurate', 'konsolidasi',
            'pengguna', 'peran', 'perangkat', 'cabang', 'sistem', 'audit', 'arsip',
            /* Produksi voucher/perdana (bagian 445, keputusan pemilik): dicatat dari
@@ -352,6 +352,9 @@ const MENU = [
      perangkat lunak akuntansi, jadi istilahnya sudah dikenal waktu
      direkonsiliasi dengan Accurate. Keputusan pemilik 21 Sep 2026. */
   { id: 'kas',        label: 'Kas & Bank', grup: 'Keuangan',   izin: ['kas', 'lihat'],               admin: true, backoffice: true },
+  /* PAKET 18.1 (ADR-0682): layar induk kiriman internal — saldo R/K Unit Ecer (buku besar 1-1910) dan rincian
+     per barang. Izinnya syarat apiBukuBesar; rincian & nilai modal hanya bagi lihat_harga_modal (server). */
+  { id: 'kiriman',    label: 'Kiriman Internal', grup: 'Keuangan', izin: ['laporan_keuangan', 'lihat'], admin: true, backoffice: true },
   // Retur: digambar admin.js, tapi BUKAN back office — kasir wajib bisa mengaksesnya.
   { id: 'retur',      label: 'Retur Jual', grup: 'Penjualan',  izin: ['retur', 'buat'],              admin: true },
   /* Pembatalan digantung pada `void.lihat`, bukan `.buat`: kasir melihat
@@ -661,12 +664,17 @@ function rapikanTabel(akar) {
     const judul = [...t.tHead.rows[0].cells].map(sel => sel.textContent.trim());
     for (const tb of t.tBodies) {
       for (const baris of tb.rows) {
-        [...baris.cells].forEach((sel, i) => {
-          /* Sel ber-colspan adalah baris keadaan kosong ("Belum ada data"); ia
-             tidak sejajar dengan kolom mana pun dan sudah punya aturannya
-             sendiri di CSS. */
-          if (sel.hasAttribute('data-l') || sel.hasAttribute('colspan')) return;
-          sel.dataset.l = judul[i] || '';
+        /* Posisi kolom dihitung dengan colspan: sel SESUDAH sel melintang (baris
+           "Saldo awal" Rekening koran) bernama kolom tempat ia berdiri, bukan
+           kolom ke-i — dulu angka saldo awal di HP berlabel "Sumber". */
+        let kol = 0;
+        [...baris.cells].forEach((sel) => {
+          const lebar = Number(sel.getAttribute('colspan')) || 1;
+          /* Sel ber-colspan adalah baris keadaan kosong ("Belum ada data") atau
+             judul baris; ia tidak sejajar dengan kolom mana pun dan sudah punya
+             aturannya sendiri di CSS. */
+          if (!sel.hasAttribute('data-l') && !sel.hasAttribute('colspan')) sel.dataset.l = judul[kol] || '';
+          kol += lebar;
         });
       }
     }
@@ -1785,7 +1793,7 @@ const ISTILAH_LAZIM = {
   grup: { Ringkasan: 'Overview', Penjualan: 'Sales', Persediaan: 'Inventory', Keuangan: 'Finance',
     Relasi: 'Contacts', Karyawan: 'Employees', Laporan: 'Reports', Akuntansi: 'Accounting',
     Konsolidasi: 'Consolidation', Sistem: 'System', Akun: 'Account' },
-  menu: { persetujuan: 'Approvals', riwayat: 'Shift Receipts', pulsa: 'Top-up', kas: 'Cash & Bank',
+  menu: { persetujuan: 'Approvals', riwayat: 'Shift Receipts', pulsa: 'Top-up', kas: 'Cash & Bank', kiriman: 'Internal Transfers',
     retur: 'Sales Return', pembatalan: 'Void Receipt', produk: 'Products', stok: 'Stock',
     transfer: 'Stock Transfer', permintaan: 'Stock Request', opname: 'Stock Count', produksi: 'Production',
     pembelian: 'Purchases', returbeli: 'Purchase Return', pelanggan: 'Customers', petugas: 'Staff',
@@ -1804,6 +1812,7 @@ const ISTILAH_LAZIM = {
       'Transfer bank': 'Bank Transfer', 'Rekening koran': 'Bank Statement', Rekonsiliasi: 'Reconciliation',
       'Mutasi kas': 'Cash Movements' },
     pembelian: { 'Daftar pembelian': 'Purchase List', Prapesan: 'Pre-Order' },
+    kiriman: { Kiriman: 'Shipments', 'Mutasi R/K': 'R/K Movements', 'Cocokkan Accurate': 'Accurate Reconciliation' },
     utang: { 'Belum lunas': 'Unpaid', 'Riwayat pembayaran': 'Payment History' },
     jurnal: { 'Jurnal penyesuaian': 'Adjusting Entries', 'Daftar koreksi': 'Corrections', 'Status periode': 'Period Status' },
     laporan: { Ringkasan: 'Summary', 'Riwayat transaksi': 'Transaction History', 'Per shift': 'By Shift',
@@ -7226,59 +7235,6 @@ const lapTabel = (judul, kolom, baris, kosong, attr, petunjuk, ekor = '') => `<d
     }).join('')}</tr>`).join('')}</tbody>
   </table></div>` : `<p class="petunjuk">${esc(kosong)}</p>`}${ekor}</div>`;
 
-/* ---------- PAKET 17.2 (ADR-0680): rincian per barang kiriman internal ----------
-   `internal.rinci` hanya dikirim server bagi lihat_harga_modal; tidak datang = bagian ini tidak digambar.
-   Nilai modal dan Total SELALU dari hpp_total (sumber jurnal 1-1910); modal satuan hanya tampilan,
-   dibulatkan ke rupiah — qty 0 → sel kosong, bukan NaN/∞. */
-const rinciKi = (d) => (d && d.internal && Array.isArray(d.internal.rinci) && d.internal.rinci.length ? d.internal.rinci : null);
-const modalSatuanKi = (x) => (Number(x.qty) > 0 ? Math.round((Number(x.hpp_total) || 0) / Number(x.qty)) : null);
-const jumlahRinciKi = (r) => r.reduce((a, x) => a + (Number(x.hpp_total) || 0), 0);
-/** Tabel rincian. `kertas` = dokumen A4 (table.isi, tanpa peran HP). Nomor dokumen + tanggal ditulis sekali
- *  di baris pertama tiap dokumen; di HP tiap barang jadi kartu ringkas yang menyebut dokumennya (.ki-ulang). */
-function tabelRinciKi(r, kertas) {
-  let lalu = '';
-  const badan = r.map((x) => {
-    const awal = x.no_dokumen !== lalu; lalu = x.no_dokumen;
-    const ms = modalSatuanKi(x);
-    const dok = kertas ? (awal ? `${esc(x.no_dokumen)}<br>${esc(tglTampil(x.tanggal))}` : '')
-      : awal ? `<strong style="white-space:nowrap">${esc(x.no_dokumen)}</strong><div class="meta-kecil ki-tgl">${esc(tglTampil(x.tanggal))}</div>`
-        : `<span class="ki-ulang"><strong style="white-space:nowrap">${esc(x.no_dokumen)}</strong> <span class="ki-tgl">${esc(tglTampil(x.tanggal))}</span></span>`;
-    const n = kertas ? 'n' : 'angka';
-    return `<tr><td data-l="Dokumen">${dok}</td>
-      <td data-l="Barang">${namaDulu(x.nama, x.nama_saat)}<div class="meta-kecil">${esc(x.sku)}</div></td>
-      <td class="${n}" data-l="Qty">${qtySatuan(x.qty, x.satuan)}</td>
-      <td class="${n}" data-l="Modal satuan">${ms === null ? '' : rp(ms)}</td>
-      <td class="${n}" data-l="Nilai modal">${rp(x.hpp_total)}</td></tr>`;
-  }).join('');
-  const n = kertas ? 'n' : 'angka';
-  return `${kertas ? '<table class="isi">' : '<table id="tabelRinciKi">'}
-    <thead><tr><th>Dokumen</th><th>Barang</th><th class="${n}">Qty</th><th class="${n}">Modal satuan</th><th class="${n}">Nilai modal</th></tr></thead>
-    <tbody>${badan}</tbody>
-    <tfoot><tr><th colspan="4">Total</th><th class="${n}" id="${kertas ? '' : 'rinciKiTotal'}">${rp(jumlahRinciKi(r))}</th></tr></tfoot></table>`;
-}
-/** Ekor kartu "Kiriman internal" di layar: judul, Cetak A4, petunjuk, tabel. */
-function htmlRinciKi(d) {
-  const r = rinciKi(d);
-  if (!r) return '';
-  return `<div id="rinciKi">
-    <div class="bar-alat" style="margin-top:14px"><h3>Rincian per barang</h3><div style="flex:1"></div>
-      <button type="button" class="tombol" id="btnCetakRinciKi">${ikonAksi('cetak')}<span>Cetak A4</span></button></div>
-    <p class="petunjuk">Untuk dicatat di pembukuan unit ecer. Modal satuan = nilai modal dibagi jumlah.</p>
-    <div class="gulir-x">${tabelRinciKi(r, false)}</div></div>`;
-}
-/** Lembar A4 "RINCIAN KIRIMAN INTERNAL" (juga dipakai Cetak A4 seluruh laporan). */
-function cetakRinciKiHtml(d) {
-  const r = rinciKi(d);
-  if (!r) return '';
-  return `<h3>Rincian kiriman internal</h3>${tabelRinciKi(r, true)}`;
-}
-function cetakRinciKi(d) {
-  const r = rinciKi(d);
-  if (!r) return;
-  Struk.cetakDokumen('RINCIAN KIRIMAN INTERNAL',
-    kopLaporan('Rincian Kiriman Internal') + tabelRinciKi(r, true) + kakiLaporan());
-}
-
 /* ---------- Definisi kolom: SATU tempat untuk layar dan cetak ---------- */
 
 const KOLOM_LAP = {
@@ -7652,13 +7608,14 @@ function gambarLapRingkas(w, d) {
       ${tabel('Per cabang', KOLOM_LAP.perCabang(d), d.per_cabang || [], 'Tidak ada data.', null, PETUNJUK_KLIK_BARIS('Klik angka Nota atau Omzet untuk membuka nota-notanya.'))}
       </div></div>
       ${d.internal && d.internal.jumlah ? tabel('Kiriman internal', KOLOM_LAP.internal(d), [d.internal], '', null,
-        '<p class="petunjuk" style="margin-top:-4px">Barang ke unit ecer — bukan penjualan, tidak termasuk omzet di atas.</p>', htmlRinciKi(d)) : ''}
+        '<p class="petunjuk" style="margin-top:-4px">Barang ke unit ecer — bukan penjualan, tidak termasuk omzet di atas.</p>',
+        /* PAKET 18.1 (ADR-0682, pemilik "2 A"): rincian & Cetak A4 PINDAH ke layar Kiriman Internal. */
+        bolehLayar('kiriman') ? '<p class="petunjuk" id="tautanKiriman" style="margin:8px 0 0"><a href="#/kiriman" data-layar="kiriman">Buka Kiriman Internal ›</a></p>' : '') : ''}
       ${tabel('Produk terlaris', KOLOM_LAP.produk(d), (d.produk_teratas || []).slice(0, 25), 'Belum ada penjualan.', b => atributKartuStok(b.sku, LAP.cabang), petunjukStok())}
       ${tabel('Retur', KOLOM_LAP.retur(), d.retur || [], 'Tidak ada retur di rentang ini.', b => atributBukaNota(b.cabang, b.uuid_penjualan, b.uuid), petunjukNota('Klik baris untuk membuka nota asalnya.'))}
       ${tabel('Nota void', KOLOM_LAP.batal(), d.batal || [], 'Tidak ada nota yang di-void.', b => atributBukaNota(b.cabang, b.uuid), petunjukNota())}
       ${tabel('Piutang yang lahir di periode ini', KOLOM_LAP.piutang(), pi.daftar || [], 'Tidak ada penjualan kredit di rentang ini.')}`;
 
-  $('#btnCetakRinciKi')?.addEventListener('click', () => cetakRinciKi(d));
   /* Grafik digambar SESUDAH innerHTML, bukan disisipkan sebagai teks: wadahnya
      baru ada setelah rangkanya terpasang. */
   const hari = d.per_hari || [];
@@ -8248,7 +8205,7 @@ const CETAK_LAP_BAGIAN = {
       tabelCetakLaporan('Per kasir', KOLOM_LAP.perKasir(), d.per_kasir || [], 'Tidak ada penjualan di rentang ini.') +
       tabelCetakLaporan('Per metode bayar', KOLOM_LAP.perMetode(), d.per_metode || [], 'Belum ada pembayaran.') +
       tabelCetakLaporan('Per cabang', KOLOM_LAP.perCabang(d), d.per_cabang || [], 'Tidak ada data.') +
-      (d.internal && d.internal.jumlah ? tabelCetakLaporan('Kiriman internal', KOLOM_LAP.internal(d), [d.internal], '') + cetakRinciKiHtml(d) : '') +
+      (d.internal && d.internal.jumlah ? tabelCetakLaporan('Kiriman internal', KOLOM_LAP.internal(d), [d.internal], '') : '') +
       tabelCetakLaporan('Produk terlaris', KOLOM_LAP.produk(d), (d.produk_teratas || []).slice(0, 50), 'Belum ada penjualan.') +
       tabelCetakLaporan('Retur', KOLOM_LAP.retur(), d.retur || [], 'Tidak ada retur di rentang ini.') +
       tabelCetakLaporan('Nota void', KOLOM_LAP.batal(), d.batal || [], 'Tidak ada nota yang di-void.') +
@@ -8304,23 +8261,27 @@ const isiCetakKerugian = (d) => kotakCetakLaporan(angkaKerugianLaporan(d)) +
  */
 /* Kop + kaki dokumen A4 laporan penjualan — satu pembuat, dipakai dokumen lengkap dan
    Rincian kiriman internal (Paket 17.2), supaya kertas yang terpisah tetap berkop usaha. */
-function kopLaporan(judul, kini) {
+/* `ctx` { dari, sampai, cabang } (PAKET 18.1): layar selain Laporan Penjualan menulis periode & cabangnya sendiri. */
+const ctxLaporan = (ctx) => ctx || { dari: LAP.dari, sampai: LAP.sampai, cabang: labelCabangLaporan() };
+function kopLaporan(judul, kini, ctx) {
   const s = APP_STATE.setting || {};
   const t = kini ? new Date(kini) : new Date();
+  const c = ctxLaporan(ctx);
   const info = (k, v) => `<tr><td class="k">${esc(k)}</td><td>${v}</td></tr>`;
   return `<h1>${esc(String(s.nama_usaha || 'SINDIKAT KARTU').toUpperCase())}</h1>` +
     (s.alamat_usaha ? `<p class="sub">${esc(s.alamat_usaha)}</p>` : '') +
     `<h2 class="judul-dok">${esc(judul)}</h2>
     <table class="info">
-      ${info('Periode', esc(tglTampil(LAP.dari)) + ' – ' + esc(tglTampil(LAP.sampai)))}
-      ${info('Cabang', esc(labelCabangLaporan()))}
+      ${info('Periode', esc(tglTampil(c.dari)) + ' – ' + esc(tglTampil(c.sampai)))}
+      ${info('Cabang', esc(c.cabang))}
       ${info('Dicetak', esc(tglTampil(tanggalLokal(t))) + ' ' + esc(String(t.getHours()).padStart(2, '0') + ':' + String(t.getMinutes()).padStart(2, '0')) +
               ' oleh ' + esc(APP_STATE.user?.nama || '—'))}
     </table>`;
 }
-function kakiLaporan() {
+function kakiLaporan(ctx) {
   const s = APP_STATE.setting || {};
-  return `<div class="kaki">${esc(String(s.nama_usaha || 'Sindikat Kartu'))} · v${esc(CONFIG.VERSI)} · ${esc(tglTampil(LAP.dari))} – ${esc(tglTampil(LAP.sampai))}</div>`;
+  const c = ctxLaporan(ctx);
+  return `<div class="kaki">${esc(String(s.nama_usaha || 'Sindikat Kartu'))} · v${esc(CONFIG.VERSI)} · ${esc(tglTampil(c.dari))} – ${esc(tglTampil(c.sampai))}</div>`;
 }
 function dokumenLaporan(bagian, kini) {
   const kop = kopLaporan('Laporan Penjualan', kini);
@@ -8858,7 +8819,8 @@ async function bukaRincianNota(cabang, uuid, retur) {
      tidak ditulis. */
   const lencanaKondisi = (k) => k === 'RUSAK' ? '<span class="lencana merah">Rusak</span>'
     : k === 'LAYAK_JUAL' ? '<span class="lencana abu">Layak jual</span>' : (k ? esc(kodeRapi(k)) : '');
-  const jenisRetur = (j) => j === 'TUKAR' ? 'Tukar barang' : j === 'TUNAI' ? 'Retur tunai' : kodeRapi(j);
+  const jenisRetur = (j) => j === 'TUKAR' ? 'Tukar barang' : j === 'TUNAI' ? 'Retur tunai'
+    : j === 'KEMBALI_KI' ? 'Kembali dari unit ecer' : kodeRapi(j);   /* PAKET 19.1 (ADR-0683) */
   const satuRetur = (r) => {
     const kembali = (r.item || []).filter(i => i.peran === 'RETUR'), ganti = (r.item || []).filter(i => i.peran !== 'RETUR');
     const qty = (i) => qtySatuan(i.qty, i.satuan);
