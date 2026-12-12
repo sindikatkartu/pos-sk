@@ -986,6 +986,11 @@ function segarkanUnduhHp(idHasil, idSlot, idBaris) {
     isi = `<button class="popover-item" role="menuitem" data-cetak-kerugian>${ikonAksi('cetak')}<span>Cetak A4</span></button>`;
     tombol = `<button type="button" class="tombol" id="btnCetakKerugian">${ikonAksi('cetak')}<span>Cetak A4</span></button>`;
   }
+  /* PAKET 20a (aturan 7): di HP dan tablet tegak (≤ 900) tombol sekunder kartu kerja (`sekunder-hp`, mis. Uji
+     kebenaran) masuk ⋮ ini. */
+  const kerja = slot.closest('.kartu-kerja');
+  const sekunder = kerja ? [...kerja.querySelectorAll('.saring-baris .sekunder-hp[id]')].filter((b) => !b.classList.contains('sembunyi')) : [];
+  if (sekunder.length) isi = sekunder.map((b) => `<button class="popover-item" role="menuitem" data-klik-id="${b.id}">${b.innerHTML}</button>`).join('') + isi;
   /* Digambar ulang hanya bila berubah: pengawasnya berbunyi di tiap perubahan hasil, dan butir Ekspor yang
      sedang terbuka tidak boleh tertutup sendiri karena hasilnya digambar ulang. */
   if (baris && baris.dataset.isi !== tombol) { baris.innerHTML = tombol; baris.dataset.isi = tombol; }
@@ -1024,7 +1029,7 @@ function segarkanUnduhHp(idHasil, idSlot, idBaris) {
  * Terbuka di tablet/PC: tombol "Ringkas" pindah ke bawah paragraf terakhir. Layar Bantuan bukan calon —
  * ia dibuka untuk dibaca (pemilik 9 Des 2026: "1 A").
  */
-const CALON_LIPAT = '.kartu > p.petunjuk, .kartu > div.petunjuk, .bar-alat > p.petunjuk';
+const CALON_LIPAT = '.kartu > p.petunjuk, .kartu > div.petunjuk, .bar-alat > p.petunjuk, .catatan-lipat > p.petunjuk';
 let _pengamatLipat = null;
 function periksaLipat(p) {
   if (!p.isConnected) { _pengamatLipat.unobserve(p); return; }
@@ -1055,6 +1060,7 @@ function lipatPetunjuk(akar) {
   const calon = akar.matches(CALON_LIPAT) ? [akar] : akar.querySelectorAll(CALON_LIPAT);
   calon.forEach((p) => {
     if (p.classList.contains('petunjuk-lipat') || p.classList.contains('petunjuk-ekor')
+        || p.classList.contains('petunjuk-tentang')
         || p.closest('.modal, td, th, .popover-akun, .layar.kasir, #layarBantuan')) return;
     const sblm = _petunjukSebelum(p);
     const kepala = sblm && (sblm.classList.contains('petunjuk-lipat') ? sblm : sblm._kepala);
@@ -1283,6 +1289,14 @@ function pasangPengawasTabel() {
   pasangLipatDash();
   /* "Selengkapnya" (Paket 5 butir 5.3): membuka petunjuk di atasnya. HP: tombolnya hilang (tidak berubah).
      Tablet & PC (PAKET 12.6): tombolnya jadi "Ringkas", diketuk lagi = kembali satu baris. */
+  document.addEventListener('click', (e) => {
+    /* "Muat ulang" Jejak audit memakai rupa tautan yang sama, tetapi bukan pembuka "Tentang" (peninjau-rilis). */
+    const t = e.target.closest('.tautan-tentang:not([data-audit-muat-ulang])');
+    const k = t && t.closest('.kartu-kerja');
+    if (k) t.setAttribute('aria-expanded', String(k.classList.toggle('tentang-buka')));
+    const ganti = e.target.closest('[data-klik-id]');
+    if (ganti && !document.body.classList.contains('tunggu')) { const asli = document.getElementById(ganti.dataset.klikId); if (asli) asli.click(); }
+  });
   document.addEventListener('click', (e) => {
     const b = e.target.closest('.selengkapnya');
     if (!b) return;
@@ -7082,7 +7096,7 @@ function gambarLapProduk(w, d) {
   w.innerHTML = `
     ${(d.gagal || []).length ? `<div class="pesan peringatan">Sebagian data gagal dibaca — angka di bawah TIDAK lengkap: ${esc(d.gagal.join(' · '))}</div>` : ''}
     <div id="lapProdukKotak"></div>
-    <div class="kartu tanpa-cetak"><div class="saring-baris">
+    <div class="kartu kartu-kerja"><div class="saring-baris tanpa-cetak">
       <div class="kendali-tetap"><label for="lapProdukKategori">Kategori</label>
         <select id="lapProdukKategori" class="kendali-tetap"><option value="">Semua kategori</option>${kategori.map((k) =>
           `<option value="${esc(k)}"${k === s.kategori ? ' selected' : ''}>${esc(k)}</option>`).join('')}</select></div>
@@ -7090,11 +7104,11 @@ function gambarLapProduk(w, d) {
         <select id="lapProdukRincian" class="kendali-tetap">
           <option value="cabang"${s.rincian === 'cabang' ? ' selected' : ''}>Per cabang</option>
           <option value="gabung"${s.rincian === 'gabung' ? ' selected' : ''}>Gabungan</option></select></div>` : ''}
-      <div class="kendali-penuh" style="flex:1 1 100%;max-width:none"><label for="lapProdukCari">Cari produk</label>
-        <input type="text" class="input-cari" id="lapProdukCari" placeholder="Nama atau SKU…" value="${esc(s.cari)}" autocomplete="off"></div>
+      <div class="kendali-penuh"><label for="lapProdukCari">Cari produk</label>
+        <input type="text" class="input-cari" id="lapProdukCari" placeholder="Cari produk" title="Nama atau SKU" value="${esc(s.cari)}" autocomplete="off"></div>
     </div>
-    <p class="petunjuk" style="margin:0">Omzet barang = harga jual sebelum diskon nota dan sebelum retur, sama dengan Produk terlaris di Ringkasan. Kategori dan produk diurut dari qty terbanyak.</p></div>
-    <div id="lapProdukHasil"></div>`;
+    <p class="petunjuk petunjuk-tentang">Omzet barang = harga jual sebelum diskon nota dan sebelum retur, sama dengan Produk terlaris di Ringkasan. Kategori dan produk diurut dari qty terbanyak.</p>
+    <div id="lapProdukHasil" class="hasil-kerja"></div></div>`;
   gambarHasilLapProduk(d);
 }
 /** Kotak angka + akordeon; digambar ulang sendiri supaya kotak Cari tidak kehilangan fokus. */
@@ -7102,10 +7116,10 @@ function gambarHasilLapProduk(d) {
   const w = $('#lapProdukHasil');
   if (!w) return;
   const g = kelompokProdukLaporan(d), kol = KOLOM_LAP.produkPer(d, cabangKolomProduk(d));
-  $('#lapProdukKotak').innerHTML = petakAngka(angkaProdukLaporan(d, g), 'petak-4');
+  $('#lapProdukKotak').innerHTML = petakAngka(angkaProdukLaporan(d, g), 'petak-4 petak-rapat');
   const buka = !!String(LAP.produkSaring.cari || '').trim();
   const sel = (k, x) => `<td class="${k.angka ? 'angka' : ''}" data-l="${esc(k.judul)}">${k.render(x)}</td>`;
-  w.innerHTML = g.kat.length ? `<div class="kartu laporan-uang" data-bagian="Per produk"><h3>Per produk</h3>${petunjukStok()}
+  w.innerHTML = g.kat.length ? `<div class="kartu laporan-uang isi-kerja" data-bagian="Per produk"><h3 class="judul-tab">Per produk</h3>${barisKet([petunjukStok() ? 'klik baris untuk membuka kartu stoknya' : ''], '', 'Cara omzet barang dihitung')}
     ${g.kat.map((k, i) => `<details class="nota-pelanggan"${buka || i === 0 ? ' open' : ''}>
       <summary><span><strong>${esc(k.nama)}</strong> <small class="ket-pelanggan">${k.produk.length} produk · ${g.total.omzet ? Math.round(k.omzet / g.total.omzet * 1000) / 10 : 0}% omzet</small></span>
         <span>${qtyTeks(k.qty)} pcs · ${rp(k.omzet)}</span></summary>
@@ -7176,6 +7190,9 @@ async function gambarTabLaporan(tab) {
   const w = $('#hasilLaporan');
   /* Kunjungan (bagian 557) tidak memakai periode, cabang, Cetak, dan ⋮: bar alatnya disembunyikan di tab itu. */
   $('#layarLaporan .bar-alat')?.closest('.kartu')?.classList.toggle('sembunyi', tab === 'kunjungan');
+  const rentang = $('#lapRentang');
+  if (rentang) rentang.textContent = tab === 'kunjungan' || !LAP.dari || !LAP.sampai ? ''
+    : LAP.dari === LAP.sampai ? tglTampil(LAP.dari) : tglTampil(LAP.dari) + ' – ' + tglTampil(LAP.sampai);
   if (tab !== 'kunjungan' && (!LAP.dari || !LAP.sampai)) return gambarPetunjukLaporan('Pilih periode di atas untuk menampilkan laporan.');
   const gambar = { ringkas: gambarLapRingkas, nota: gambarLapNota, shift: gambarLapShift,
                    petugas: gambarLapPetugas, void: gambarLapVoid,
@@ -7571,18 +7588,16 @@ function angkaPetugasLaporan(d) {
 function gambarLapRingkas(w, d) {
   const tabel = lapTabel;
   const pi = d.piutang || { total: 0, sisa: 0, daftar: [] };
+  const rentang = $('#lapRentang');
+  if (rentang) rentang.textContent = tglTampil(d.dari) + ' – ' + tglTampil(d.sampai) + ' · dibanding '
+    + tglTampil(d.rentang_lalu.dari) + ' – ' + tglTampil(d.rentang_lalu.sampai);
   w.innerHTML = `
-      <div class="kartu">
-        <h3>${esc(tglTampil(d.dari))} – ${esc(tglTampil(d.sampai))}</h3>
-        <p class="petunjuk" style="margin-top:-4px">Dibanding ${
-          esc(tglTampil(d.rentang_lalu.dari))} – ${esc(tglTampil(d.rentang_lalu.sampai))}</p>
-      </div>
-
-      ${petakAngka(angkaRingkasLaporan(d), 'petak-uang')}
+      ${petakAngka(angkaRingkasLaporan(d), 'petak-uang petak-rapat')}
 
       ${d.ringkas.laba_kotor !== undefined ? `
-      <div class="kartu">
-        <p class="pesan info"><strong>Laba kotor di sini memakai harga modal saat barang
+      <div class="catatan-lipat">
+        <p class="petunjuk">Laba kotor memakai harga modal saat barang dijual, belum dikurangi beban.</p>
+        <p class="petunjuk"><strong>Laba kotor di sini memakai harga modal saat barang
            DIJUAL, bukan yang akhirnya dibayar.</strong> Barang yang terjual ketika stok
            sistem masih minus dicatat dengan modal perkiraan — harga beli terakhir — dan
            harga sebenarnya baru diketahui saat pembeliannya diinput. Selisihnya dibukukan
@@ -8121,7 +8136,9 @@ function gambarLapKerugian(w, d) {
   }
   const dm = d.diam || [];
   const dipotong = dm.length > KR_BATAS_DIAM;
+  /* Penjelasan layar Keuangan kini di balik "Tentang …" (PAKET 20a): tab ini juga membawa tautannya. */
   w.innerHTML = `
+    ${barisKet([], 'laporan keuangan')}
     ${catatanMasalahKerugian(d)}
     ${petakAngka(angkaKerugianLaporan(d), 'petak-4')}
     ${lapTabel('Susut stok opname · akun 5-1200 Selisih Persediaan', KOLOM_LAP.opnameRugi(),
@@ -8506,10 +8523,10 @@ async function tampilkanJurnalManual() {
         ? `<button type="button" class="tombol kecil ikon-saja" title="Balikkan jurnal ini" aria-label="Balikkan jurnal ini" data-balik-jurnal="${esc(j.uuid)}" data-no="${esc(j.no_jurnal)}">${ikonAksi('retur')}</button>` : ''}</td>
     </tr>`;
 
-    w.innerHTML = tombolUnduh('jurnal', par) + `<div class="kartu laporan-uang">
-      <div class="bar-alat"><h3>Jurnal penyesuaian ${esc(par.periode)}</h3><div style="flex:1"></div><span class="ekspor-baris">${Admin.tombolEkspor('jurnal', par)}</span>
+    w.innerHTML = tombolUnduh('jurnal', par) + `<div class="kartu laporan-uang isi-kerja">
+      <div class="bar-alat"><h3 class="judul-tab">Jurnal penyesuaian ${esc(par.periode)}</h3><div style="flex:1"></div><span class="ekspor-baris sekunder-hp">${Admin.tombolEkspor('jurnal', par)}</span>
         ${bolehUbah ? `<button type="button" class="tombol utama" id="btnJurnalBaru">${ikonAksi('tambah')}<span>Jurnal baru</span></button>` : ''}</div>
-      ${daftar.length && bolehIzin('laporan_keuangan', 'lihat') ? PETUNJUK_KLIK_BARIS('Klik baris untuk membuka rincian jurnalnya.') : ''}
+      ${barisKet([esc(teksBulan(par.periode)), daftar.length && bolehIzin('laporan_keuangan', 'lihat') ? 'klik baris untuk membuka rincian jurnalnya' : ''], 'jurnal penyesuaian')}
       ${daftar.length ? `<div class="gulir-x"><table>
         <thead><tr><th>Tanggal</th><th>Keterangan</th><th class="kanan">Nominal</th><th></th></tr></thead>
         <tbody>${daftar.map(baris).join('')}</tbody></table></div>`
@@ -8578,9 +8595,10 @@ async function tampilkanStatusPeriode() {
           ? `<td data-l="Dikunci pada">${esc(tglTampil(p.tanggal_kunci) + (/^\d{2}:\d{2}/.test(jamTampil(p.tanggal_kunci)) ? ' ' + jamTampil(p.tanggal_kunci).slice(0, 5) : ''))}</td><td data-l="Oleh">${esc(p.oleh)}</td>`
           : '<td></td><td></td>'}</tr>`;
     };
-    w.innerHTML = `<div class="kartu">
-      <div class="bar-alat"><h3>Status periode</h3></div>
-      <p class="petunjuk">Bulan yang sudah Tutup buku tidak menerima transaksi baru. ${kunci} bulan dikunci · ${daftar.length - kunci} bulan terbuka.</p>
+    w.innerHTML = `<div class="kartu isi-kerja">
+      <div class="bar-alat"><h3 class="judul-tab">Status periode</h3></div>
+      ${barisKet([`${kunci} bulan dikunci`, `${daftar.length - kunci} bulan terbuka`], 'status periode')}
+      <p class="petunjuk petunjuk-tentang">Bulan yang sudah Tutup buku tidak menerima transaksi baru.</p>
       <div class="gulir-x"><table>
         <thead><tr><th>Periode</th><th>Status</th><th>Dikunci pada</th><th>Oleh</th></tr></thead>
         <tbody>${daftar.map(baris).join('')}</tbody></table></div>
@@ -8610,13 +8628,12 @@ async function tampilkanKoreksi() {
           `${esc(b.kode_akun)} ${esc(b.nama_akun)}: ${b.debit ? 'D ' + rpTeks(b.debit) : 'K ' + rpTeks(b.kredit)}`).join(' · ')}</span></td>
       <td class="kanan" data-l="Nilai">${rp(j.nilai)}</td>
     </tr>`;
-    w.innerHTML = `<div class="kartu laporan-uang">
-      <div class="bar-alat"><h3>Daftar koreksi ${esc(d.periode)}</h3></div>
-      <p class="petunjuk">Semua koreksi atas buku di bulan ini: jurnal koreksi, pembalik, jurnal susulan,
+    w.innerHTML = `<div class="kartu laporan-uang isi-kerja">
+      <div class="bar-alat"><h3 class="judul-tab">Daftar koreksi ${esc(d.periode)}</h3></div>
+      ${barisKet([esc(teksBulan(d.periode)), daftar.length ? `${daftar.length} jurnal — ${ringkas}` : '', daftar.length ? 'klik baris untuk membuka rincian jurnalnya' : ''], 'daftar koreksi')}
+      <p class="petunjuk petunjuk-tentang">Semua koreksi atas buku di bulan ini: jurnal koreksi, pembalik, jurnal susulan,
          dan koreksi oleh Claude. Dibaca sebelum Tutup buku. Nilai dihitung tanpa baris antar cabang.</p>
-      ${daftar.length ? `<p class="petunjuk">${daftar.length} jurnal — ${ringkas}</p>
-        ${PETUNJUK_KLIK_BARIS('Klik baris untuk membuka rincian jurnalnya.')}
-        <div class="gulir-x"><table>
+      ${daftar.length ? `<div class="gulir-x"><table>
         <thead><tr><th>Tanggal</th><th>Jenis</th><th>Keterangan</th><th class="kanan">Nilai</th></tr></thead>
         <tbody>${daftar.map(baris).join('')}</tbody></table></div>`
         : '<p class="petunjuk">Tidak ada koreksi di periode ini.</p>'}
@@ -8956,14 +8973,14 @@ async function tampilkanBukuBesar() {
        diminta pada pembukaan berikutnya. */
     if (segar && h.kode !== diminta) tulisSimpanLap('buku_besar', { ...par, kode_akun: h.kode }, h);
 
-    const pilih = `<div class="kartu">
+    const pilih = `<div class="kartu isi-kerja">
       <div class="saring-baris">
         <div class="kendali-penuh"><label>Akun</label>
-          <select id="bbAkun" title="Akun">
+          <select id="bbAkun" title="Akun" aria-label="Akun">
             ${akun.map(a => `<option value="${esc(a.kode)}" ${a.kode === _bbAkun ? 'selected' : ''}>${esc(a.kode)} — ${esc(a.nama)}${a.diam ? ' (tidak bergerak)' : ''}</option>`).join('')}
           </select></div>
       </div>
-      <p class="petunjuk">Riwayat satu akun: saldo awal bulan, setiap catatan yang menambah atau
+      <p class="petunjuk petunjuk-tentang">Riwayat satu akun: saldo awal bulan, setiap catatan yang menambah atau
          mengurangi, dan saldo sesudahnya. Hanya akun yang bergerak di periode ini yang
          ditawarkan. Nomor jurnal menunjukkan asal catatannya.</p>
     </div>`;
@@ -8987,10 +9004,10 @@ async function tampilkanBukuBesar() {
     </tr>`;
 
     w.innerHTML = pilih + tombolUnduh('buku_besar', { ...par, kode_akun: _bbAkun }) + `
-      <div class="kartu laporan-uang">
-        <div class="bar-alat"><h3>${esc(d.akun.kode)} ${esc(d.akun.nama)} — ${esc(d.periode)} · ${esc(namaCabangBuku(d.cabang))}</h3>
+      <div class="kartu laporan-uang isi-kerja">
+        <div class="bar-alat"><h3 class="judul-tab">${esc(d.akun.kode)} ${esc(d.akun.nama)} — ${esc(d.periode)} · ${esc(namaCabangBuku(d.cabang))}</h3>
           </div>
-        ${d.baris.length ? PETUNJUK_KLIK_BARIS('Klik baris untuk membuka jurnalnya: semua akun yang ikut tercatat, dan dokumen asalnya.') : ''}
+        ${barisKet([esc(teksBulan(d.periode)), esc(namaCabangBuku(d.cabang)), d.baris.length ? 'klik baris untuk membuka jurnalnya' : ''], 'buku besar')}
         <div class="gulir-x"><table>
           <thead><tr><th>Tanggal</th><th>Sumber</th><th>Keterangan</th>
             <th class="kanan">Debit</th><th class="kanan">Kredit</th><th class="kanan">Saldo</th></tr></thead>
@@ -9103,7 +9120,7 @@ async function tampilkanLabaRugi() {
         `class="baris-klik" tabindex="0" title="Buka Laba Rugi ${esc(x.cabang)}" data-lr-cabang="${esc(x.cabang)}"`)).join('')}
       ${brsCab('Semua cabang', { penjualan_bersih: d.penjualan_bersih, laba_kotor: d.laba_kotor, beban_operasional: d.beban_operasional, lain_lain: (Number(d.pendapatan_lain) || 0) - (Number(d.beban_lain) || 0), laba_bersih: d.laba_bersih, margin_bersih_persen: d.margin_bersih_persen }, 'tebal pisah')}</tbody>
       </table></div>${PETUNJUK_KLIK_BARIS('Klik baris cabang untuk membuka Laba Rugi cabang itu.')}<p class="ket-lr-cabang">Beban kantor hanya masuk baris ${TEKS_KANTOR} bila dicatat dengan Ditanggung oleh: ${TEKS_KANTOR}; selebihnya ikut toko pencatatnya.</p>${'<p class="ket-lr-cabang" data-ket-hpp hidden></p>'}</div>` : '';
-    w.innerHTML = tombolUnduh('laba_rugi', par) + ringkasCab + `<div class="kartu laporan-uang laporan-sempit"><div class="bar-alat"><h3>Laba Rugi — ${esc(d.periode)} · ${esc(namaCabangBuku(d.cabang))}</h3></div>${d.rincian_beban.length && bolehIzin('laporan_keuangan', 'lihat') ? PETUNJUK_KLIK_BARIS('Klik baris beban untuk membuka Buku besar akunnya.') : ''}<div class="gulir-x"><table>
+    w.innerHTML = tombolUnduh('laba_rugi', par) + ringkasCab + `<div class="kartu laporan-uang laporan-sempit isi-kerja"><div class="bar-alat"><h3 class="judul-tab">Laba Rugi — ${esc(d.periode)} · ${esc(namaCabangBuku(d.cabang))}</h3></div>${barisKet([esc(teksBulan(d.periode)), esc(namaCabangBuku(d.cabang)), d.rincian_beban.length && bolehIzin('laporan_keuangan', 'lihat') ? 'klik baris beban untuk membuka Buku besar akunnya' : ''], 'laporan keuangan')}<div class="gulir-x"><table>
       ${brs('Penjualan Bruto', d.penjualan_bruto, '', daftarAkun('Penjualan Bruto', d.rincian_pendapatan, d.penjualan_bruto))}
       ${brs('(−) Diskon Penjualan', -d.diskon_penjualan, '', !d.akun_diskon ? '' : ketJan
         ? daftarAkun('Diskon Penjualan', [{ kode: d.akun_diskon, nama: 'Diskon Penjualan', jumlah: d.diskon_penjualan }], d.diskon_penjualan) : bb(d.akun_diskon))}
@@ -9154,7 +9171,7 @@ async function tampilkanNeraca() {
       <div class="pesan ${d.seimbang ? 'sukses' : 'galat'}">
         ${d.seimbang ? '✓ Neraca seimbang' : '✗ Neraca TIDAK seimbang — selisih ' + rp(d.selisih)}
       </div>
-      ${bolehIzin('laporan_keuangan', 'lihat') ? '<p class="petunjuk">Klik baris akun untuk membuka Buku besarnya.</p>' : ''}
+      ${barisKet([esc(teksBulan(d.periode || par.periode)), esc(namaCabangBuku(d.cabang || par.cabang)), bolehIzin('laporan_keuangan', 'lihat') ? 'klik baris akun untuk membuka Buku besarnya' : ''], 'laporan keuangan')}
       <div class="petak laporan-sempit">${tabel('ASET', d.aset, d.total_aset)}
       <div class="kolom-neraca">${tabel('LIABILITAS', d.liabilitas, d.total_liabilitas)}${tabel('EKUITAS', d.ekuitas, d.total_ekuitas)}</div></div>`;
   };
@@ -9187,8 +9204,8 @@ async function tampilkanNeracaSaldo() {
         ${d.seimbang ? '✓ Neraca saldo seimbang — saldo akhir sisi debit sama dengan sisi kredit'
                      : '✗ Neraca saldo TIDAK seimbang — selisih ' + rp(d.selisih)}
       </div>
-      <div class="kartu laporan-uang"><div class="bar-alat"><h3>Neraca saldo — ${esc(d.periode)} · ${esc(namaCabangBuku(d.cabang))}</h3></div>
-      ${d.akun.length ? PETUNJUK_KLIK_BARIS('Klik baris akun untuk membuka Buku besarnya.') : ''}
+      <div class="kartu laporan-uang isi-kerja"><div class="bar-alat"><h3 class="judul-tab">Neraca saldo — ${esc(d.periode)} · ${esc(namaCabangBuku(d.cabang))}</h3></div>
+      ${barisKet([esc(teksBulan(d.periode)), esc(namaCabangBuku(d.cabang)), d.akun.length ? 'klik baris akun untuk membuka Buku besarnya' : ''], 'laporan keuangan')}
       <div class="gulir-x"><table>
         <thead><tr><th>Kode</th><th>Akun</th><th class="kanan">Saldo awal</th>
           <th class="kanan">Debit</th><th class="kanan">Kredit</th><th class="kanan">Saldo akhir</th></tr></thead>

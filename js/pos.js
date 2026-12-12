@@ -740,7 +740,7 @@ const Rangka = (() => {
          tampilan asli margin itu bertumpuk dengan elemen di luar wadah, dan
          tanpa itu seluruh layar di bawahnya bergeser selebar margin. */
       const tepi = (i === 0 && x.mt ? `margin-top:${x.mt}px;` : '') + (i === b.length - 1 && x.mb ? `margin-bottom:${x.mb}px;` : '') +
-        (x.kw ? `margin-left:${x.kl / 10}%;width:${x.kw / 10}%;` : '');
+        (x.kw ? `margin-left:${x.kl / 10}%;margin-right:auto;width:${x.kw / 10}%;flex:0 0 ${x.kw / 10}%;max-width:${x.kw / 10}%;` : '');
       return `<div style="height:${i === b.length - 1 ? x.h : Math.max(0, x.langkah)}px;${tepi}">${dalam}</div>`;
     }).join('');
     return isi;
@@ -850,21 +850,40 @@ const Rangka = (() => {
    *  dan jarak dari puncaknya ke puncak blok berikutnya (atau ke dasar wadah),
    *  ditambah siluet isinya (bagian 405). */
   function ukur(w) {
-    const g = getComputedStyle(w), rw = w.getBoundingClientRect();
+    /* Wadah kartu kerja (Paket 20, ADR-0686) ber-display: contents — tanpa kotak sendiri. Ukurannya
+       dibaca dari kotak terdekat (.kartu-kerja), bloknya = keturunan berkotak yang ber-order isi (≥ 9);
+       saringan, bar, dan keterangan (order < 9) bukan isi wadah dan hilang saat rangka terpasang. */
+    const lebur = isiLebur(w), kotak = lebur ? kotakWadah(w) : w;
+    const g = getComputedStyle(kotak), rw = kotak.getBoundingClientRect();
     const ang = { n: MAKS_KEPING };
-    const batasY = rw.top + Math.max(900, window.innerHeight * 1.5);
-    const dasar = rw.bottom - (parseFloat(g.paddingBottom) || 0) - (parseFloat(g.borderBottomWidth) || 0);
-    const el = [...w.children].filter((e) => e.offsetParent !== null).slice(0, 30);
+    const el = (lebur ? blokLebur(w) : [...w.children].filter((e) => e.offsetParent !== null)).slice(0, 30);
     const r = el.map((e) => e.getBoundingClientRect());
+    const batasY = (lebur && r.length ? r[0].top : rw.top) + Math.max(900, window.innerHeight * 1.5);
+    const dasar = rw.bottom - (parseFloat(g.paddingBottom) || 0) - (parseFloat(g.borderBottomWidth) || 0);
+    /* Antarbaris flex kartu kerja: rangka digambar sebagai butir flex juga, jadi celahnya ditambahkan lagi. */
+    const celah = lebur ? (parseFloat(g.rowGap) || 0) : 0;
+    /* Ruang di atas blok pertama yang ikut hilang bersama keterangan isi wadah (order < 9): jarak dari dasar
+       butir kartu kerja yang TETAP ada (di luar wadah) ke blok pertama — dipasang sebagai margin atasnya. */
+    let lead = 0;
+    if (lebur && r.length) {
+      let dasarLuar = -Infinity;
+      const jalan = (p) => { for (const e of p.children) {
+        if (e === w) continue;
+        if (getComputedStyle(e).display === 'contents') jalan(e);
+        else if (e.offsetParent !== null) { const b = e.getBoundingClientRect().bottom; if (b <= r[0].top + 1) dasarLuar = Math.max(dasarLuar, b); }
+      } };
+      jalan(kotak);
+      if (dasarLuar > -Infinity) lead = Math.max(0, Math.round(r[0].top - celah - dasarLuar));
+    }
     /* Blok yang LEBIH SEMPIT dari wadahnya (kartu Laba Rugi, ADR-0606) diingat kiri & lebarnya (permil isi
        wadah). Tanpa ini ia digambar selebar wadah, dan keping di dalamnya ikut melar. */
     const kiri0 = rw.left + (parseFloat(g.paddingLeft) || 0) + (parseFloat(g.borderLeftWidth) || 0);
-    const isiW = Math.max(1, w.clientWidth - (parseFloat(g.paddingLeft) || 0) - (parseFloat(g.paddingRight) || 0));
+    const isiW = Math.max(1, kotak.clientWidth - (parseFloat(g.paddingLeft) || 0) - (parseFloat(g.paddingRight) || 0));
     const b = el.map((e, i) => {
       const h = Math.min(6000, Math.round(r[i].height));
-      const langkah = Math.round((i + 1 < el.length ? r[i + 1].top : dasar) - r[i].top);
+      const langkah = Math.round((i + 1 < el.length ? r[i + 1].top - celah : dasar) - r[i].top);
       const gs = getComputedStyle(e);
-      const mt = i === 0 ? Math.round(parseFloat(gs.marginTop) || 0) : 0;
+      const mt = i === 0 ? (lebur ? lead : Math.round(parseFloat(gs.marginTop) || 0)) : 0;
       const mb = i === el.length - 1 ? Math.round(parseFloat(gs.marginBottom) || 0) : 0;
       const s = siluet(e, r[i], ang, batasY);
       if (e.matches('.petak-mini, .petak')) {
@@ -872,7 +891,8 @@ const Rangka = (() => {
       }
       const o = { j: e.classList.contains('kartu') ? 'K' : 'L', h, langkah, mt, mb, s };
       const kw = Math.round(r[i].width / isiW * 1000);
-      if (kw < 985) { o.kw = kw; o.kl = Math.max(0, Math.round((r[i].left - kiri0) / isiW * 1000)); }
+      /* Lebur: tabel menjorok ke tepi kartu kerja (margin negatif) — kirinya boleh sedikit minus. */
+      if (kw < 985) { o.kw = kw; o.kl = Math.max(lebur ? -50 : 0, Math.round((r[i].left - kiri0) / isiW * 1000)); }
       return o;
     });
     return { b };
@@ -888,6 +908,21 @@ const Rangka = (() => {
    * begitu bentuk pertama tersimpan — yang ditambah orang sesudahnya bukan
    * bentuk laporannya; `tanpaLayar` = kunci tanpa id layar aktif.
    */
+  /** Wadah tanpa kotak sendiri (display: contents, kartu kerja Paket 20). */
+  function isiLebur(w) { return getComputedStyle(w).display === 'contents'; }
+  function kotakWadah(w) { let e = w; while (e && getComputedStyle(e).display === 'contents') e = e.parentElement; return e || w; }
+  /** Blok isi wadah lebur: keturunan berkotak (menembus display: contents) yang ber-order ≥ 9, urut letak. */
+  function blokLebur(w) {
+    const out = [];
+    const jalan = (p) => { for (const e of p.children) {
+      if (getComputedStyle(e).display === 'contents') jalan(e);
+      else if (e.offsetParent !== null && (parseInt(getComputedStyle(e).order, 10) || 0) >= 9) out.push(e);
+    } };
+    jalan(w);
+    return out.map((e) => [e, e.getBoundingClientRect()]).sort((a, b) => a[1].top - b[1].top || a[1].left - b[1].left).map((x) => x[0]);
+  }
+  /** Wadah tampak: kotaknya sendiri, atau (lebur) ada blok isinya yang tampak. */
+  function tampakWadah(w) { return w.offsetParent !== null || (isiLebur(w) && blokLebur(w).length > 0); }
   function pasang(w, umum, nama, opsi) {
     if (!w) return;
     const o = opsi || {};
@@ -903,7 +938,7 @@ const Rangka = (() => {
       if (Date.now() > selesai) { obs.disconnect(); w._rekamRangka = null; return; }
       t = setTimeout(() => {
         if (w.querySelector('.rangka, [aria-busy="true"]')) return;
-        if (!w.isConnected || w.offsetParent === null || kunci(nama || w.id || '', o.tanpaLayar, w) !== k) return;
+        if (!w.isConnected || !tampakWadah(w) || kunci(nama || w.id || '', o.tanpaLayar, w) !== k) return;
         if (w.querySelector(':scope > .pesan.galat')) return;
         const b = ukur(w);
         if (!b.b.length) return;
@@ -924,7 +959,7 @@ const Rangka = (() => {
     const o = opsi || {};
     const k = kunci(nama, o.tanpaLayar, w);
     setTimeout(() => {
-      if (!w.isConnected || w.offsetParent === null || kunci(nama, o.tanpaLayar, w) !== k) return;
+      if (!w.isConnected || !tampakWadah(w) || kunci(nama, o.tanpaLayar, w) !== k) return;
       if (w.querySelector('.rangka, [aria-busy="true"]') || w.querySelector(':scope > .pesan.galat')) return;
       const b = ukur(w);
       if (b.b.length) tulis(k, b);
@@ -1643,6 +1678,23 @@ function bulanPeriode(jenis, kini) {
    untuk memberi tahu baris mana yang bisa diklik. */
 const PETUNJUK_KLIK_BARIS = (teks) => '<p class="petunjuk-klik">' + teks + '</p>';
 
+/**
+ * PAKET 20a (ADR-0686), aturan 3: SATU baris keterangan di atas tabel — bagian-bagiannya dipisah " · ", dan
+ * `tentang` menambah tautan "Tentang …" yang membuka penjelasan panjang (`.petunjuk-tentang`) di kartu kerja yang
+ * sama. Bagian berupa HTML yang sudah aman (pemanggil meng-esc isian pengguna).
+ */
+function barisKet(bagian, tentang, label) {
+  const isi = (bagian || []).filter(Boolean);
+  if (isi.length && /^[a-z]/.test(isi[0])) isi[0] = isi[0][0].toUpperCase() + isi[0].slice(1);
+  if (tentang || label) isi.push('<button type="button" class="tautan-tentang" aria-expanded="false">' + (label || 'Tentang ' + tentang) + '</button>');
+  return isi.length ? '<p class="baris-ket">' + isi.join(' · ') + '</p>' : '';
+}
+/** "2026-12" (atau "2026-12-01" dari Sheets) → "Desember 2026" — keterangan periode bulanan di baris keterangan. */
+function teksBulan(p) {
+  const s = String(p || '');
+  return /^\d{4}-\d{2}/.test(s) ? (KAL_BULAN[Number(s.slice(5, 7)) - 1] || '') + ' ' + s.slice(0, 4) : s;
+}
+
 /** Atribut baris yang membuka Buku besar `kode`; '' bila tidak berhak membacanya. */
 function atributBukaAkun(kode, periode, cabang) {
   if (!kode || typeof bolehIzin !== 'function' || !bolehIzin('laporan_keuangan', 'lihat')) return '';
@@ -1746,7 +1798,8 @@ const atributGulir = (judul, sel) => atributSumber('', 'Ke ' + judul, 'gulir', {
 const keBagian = (judul, awalan) => atributGulir(judul, '[data-bagian' + (awalan ? '^' : '') + '="' + judul + '"]');
 /** Bagian penyusun angka di layar yang sama: digulir ke sana dan disorot sebentar (dipakai app.js & admin.js). */
 function gulirKeSumber(sel) {
-  const el = document.querySelector('.layar.aktif ' + sel) || document.querySelector(sel);
+  let el = document.querySelector('.layar.aktif ' + sel) || document.querySelector(sel);
+  while (el && el.parentElement && getComputedStyle(el).display === 'contents') el = el.parentElement;   /* PAKET 20a: kartu kerja */
   if (!el) return;
   el.scrollIntoView({ behavior: 'smooth', block: 'start' });
   el.classList.remove('sorot-sumber');

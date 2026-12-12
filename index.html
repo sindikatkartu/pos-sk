@@ -492,7 +492,7 @@
            periode, tanggal, atau cabang langsung memuat, seperti dropdown
            periode di Dashboard. Enam tombol rentang cepat yang dulu memakan dua
            baris jadi satu dropdown. -->
-      <div class="kartu">
+      <div class="kartu kartu-bar-rapat">
         <div class="bar-alat bar-alat-menu tanpa-cetak">
           <div class="saringan">
             <!-- Dropdown periode + kolom kustom digambar komponen Periode (pos.js,
@@ -502,6 +502,8 @@
             <!-- Penyaring cabang, TERSEMBUNYI untuk akun yang cuma berhak atas
                  satu cabang. Diisi pasangPilihCabangLaporan() di app.js. -->
             <span id="grupLapCabang" class="sembunyi"><select id="lapCabang" class="kendali-tetap" title="Cabang"></select></span>
+            <!-- PAKET 20a aturan 4: rentang tanggal yang sedang ditampilkan (diisi gambarTabLaporan). -->
+            <span class="rentang-teks" id="lapRentang"></span>
           </div>
           <div class="aksi">
             <button class="tombol" id="btnCetakLaporan" title="Cetak laporan lengkap (A4)">
@@ -551,10 +553,12 @@
              kanan baris tab; diisi segarkanUnduhHp (app.js) dari kartu yang sedang tampil. -->
         <div class="unduh-hp tanpa-cetak" id="keuUnduhHp" data-basi-ikut="#hasilKeuangan"></div>
       <div class="tab-badan">
-      <div class="kartu">
+      <!-- PAKET 20a (ADR-0686): SATU kartu kerja — Akun (Buku besar), Periode, Cabang, Ekspor, satu baris keterangan,
+           dan laporannya. Wadah hasil ada DI DALAM kartu; kartu isi dibuka oleh CSS (.kartu-kerja). -->
+      <div class="kartu kartu-kerja">
         <div class="saring-baris">
           <span class="wadah-periode" id="wadahPeriodeKeu"></span>
-          <div class="kendali-tetap"><label>Cabang</label><select id="keuCabang"></select></div>
+          <div class="kendali-tetap"><label>Cabang</label><select id="keuCabang" aria-label="Cabang"></select></div>
           <!-- PAKET 11.3 (ADR-0649), > 620 px: jam hitungan + "Hitung ulang" (tautan) dan Ekspor/Cetak A4 tab yang
                terbuka, rata kanan di baris ini. Ekspor diisi segarkanUnduh (app.js) dari penanda di hasil laporan. -->
           <div class="segar-keu tanpa-cetak" id="keuSegar">
@@ -562,7 +566,7 @@
             <span class="segar-keu-ekspor" id="keuEkspor" data-basi-ikut="#hasilKeuangan"></span>
           </div>
         </div>
-        <p class="petunjuk">Buku besar, laba rugi, neraca, dan kerugian persediaan. Angkanya berasal dari nota, pembelian, dan kas yang sudah dicatat — bukan diketik di sini. Pilih bulan dan cabang; laporan yang sedang dibuka langsung dihitung ulang. Jurnal penyesuaian dan tutup buku ada di grup Akuntansi.</p>
+        <p class="petunjuk petunjuk-tentang">Buku besar, laba rugi, neraca, dan kerugian persediaan. Angkanya berasal dari nota, pembelian, dan kas yang sudah dicatat — bukan diketik di sini. Pilih bulan dan cabang; laporan yang sedang dibuka langsung dihitung ulang. Jurnal penyesuaian dan tutup buku ada di grup Akuntansi.</p>
         <!-- TAB, bukan tombol. Diminta pemilik 21 Sep 2026: "tidak bisa
              meniru cara seperti menu laporan penjualan menggunakan tab?"
 
@@ -579,14 +583,14 @@
              Bagian 306: keduanya ikut tab Jurnal pindah ke menu Jurnal & Tutup
              Buku (grup Akuntansi). Layar ini kini murni LAPORAN — dibaca, tidak
              mencatat dan tidak mengunci apa pun. -->
-      </div>
       <!-- Paket 5 butir 5.10: jam hitungan bulan berjalan + Hitung ulang, baris sendiri di atas isi laporan.
            Sejak PAKET 11.3 (ADR-0649) HANYA di HP (≤ 620 px); lebih lebar memakai #keuSegar di baris saringan. -->
       <div class="baris-dihitung tanpa-cetak" id="keuDihitung" hidden>
         <span id="keuDihitungJam"></span>
         <button type="button" class="tombol" id="btnHitungUlang" aria-label="Hitung ulang" title="Hitung ulang"></button>
       </div>
-      <div id="hasilKeuangan"></div>
+      <div id="hasilKeuangan" class="hasil-kerja"></div>
+      </div>
       </div></div>
     </section>
 
@@ -605,22 +609,25 @@
           <button data-tab-jrn="periode">Status periode</button>
         </div>
       <div class="tab-badan">
-      <div class="kartu">
+      <!-- PAKET 20a (ADR-0686): SATU kartu kerja — saringan, tombol, satu baris keterangan, dan daftar tiap tab.
+           Wadah hasil ada DI DALAM kartu; kartu hasil yang digambar ulang dibuka oleh CSS (.kartu-kerja). -->
+      <div class="kartu kartu-kerja">
         <div class="saring-baris">
           <span class="wadah-periode" id="wadahPeriodeJrn"></span>
-          <div class="kendali-tetap"><label>Cabang</label><select id="jrnCabang"></select></div>
+          <div class="kendali-tetap"><label>Cabang</label><select id="jrnCabang" aria-label="Cabang"></select></div>
           <div class="aksi">
-          <button class="tombol" id="btnUji"><svg class="ikon-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg><span>Uji kebenaran</span></button>
+          <button class="tombol sekunder-hp" id="btnUji"><svg class="ikon-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg><span>Uji kebenaran</span></button>
           <button class="tombol bahaya sembunyi" id="btnTutupBuku">Tutup buku</button>
           <span class="unduh-hp" id="jrnUnduhHp" data-basi-ikut="#hasilJurnal"></span>
           </div>
         </div>
-        <p class="petunjuk">Jurnal penyesuaian untuk membetulkan catatan yang bukan uang tunai, lalu penutupan periode. Sebelum Tutup buku: baca Daftar koreksi bulan itu, lalu jalankan Uji kebenaran — periode yang dikunci tidak menerima transaksi baru.</p>
+        <p class="petunjuk petunjuk-tentang">Jurnal penyesuaian untuk membetulkan catatan yang bukan uang tunai, lalu penutupan periode. Sebelum Tutup buku: baca Daftar koreksi bulan itu, lalu jalankan Uji kebenaran — periode yang dikunci tidak menerima transaksi baru.</p>
+        <!-- Hasil Uji kebenaran: di atas daftar jurnal (bagian 306), di dalam kartu kerja — bukan di atas saringannya. -->
+        <div id="hasilUji" class="hasil-kerja"></div>
+        <div id="hasilJurnal" class="hasil-kerja"></div>
+        <div id="hasilKoreksi" class="hasil-kerja sembunyi"></div>
+        <div id="hasilPeriode" class="hasil-kerja sembunyi"></div>
       </div>
-      <div id="hasilUji"></div>
-      <div id="hasilJurnal"></div>
-      <div id="hasilKoreksi" class="sembunyi"></div>
-      <div id="hasilPeriode" class="sembunyi"></div>
       </div></div>
     </section>
 

@@ -3410,6 +3410,9 @@ table.matriks-kons .kosong { color: var(--teks-redup); opacity: .4; }
    .layar atau anak langsungnya (batang gulir pindah ke tengah, bagian 47).
    Tabel banyak kolom (Buku besar, Jurnal, Kerugian) tetap penuh. */
 .kartu.laporan-sempit { max-width: 720px; }
+/* Kartu kerja (Paket 20, ADR-0686): kartu Laba Rugi jadi isi-kerja (display: contents), jadi batas di
+   kartunya tidak berlaku lagi — tabelnya sendiri yang dibatasi. */
+.kartu-kerja .kartu.laporan-sempit.isi-kerja > .gulir-x { max-width: 720px; margin-right: auto; }   /* kartu kerja rata kanan (flex-end) */
 /* TABEL PENDEK RINGKASAN LAPORAN PENJUALAN (pemilik 15 Okt 2026, bagian 407:
    "jarak kolom terlalu lebar sehingga tidak nyaman untuk dibaca"). Per hari,
    Per kasir, Per metode bayar, Per cabang hanya 3–5 kolom; direntang 1094 px
@@ -3765,7 +3768,9 @@ table.matriks-kons tr.subtotal td.akun { background: var(--panel-2); }
 .bar-alat .tombol .ikon-svg, .aksi .tombol .ikon-svg { width: 16px; height: 16px; color: currentColor; }
 /* Kotak cari berikon kaca pembesar. Ikonnya latar CSS supaya id dan penangan
    input-nya tidak berubah — tidak ada elemen baru yang harus dilewati Tab. */
-.input-cari {
+/* input.input-cari (0,1,1): menyamai input[type=text] di aturan dasar yang memakai background singkat, dan menang
+   karena ditulis sesudahnya — dengan .input-cari saja ikon hilang di kotak cari di luar .bar-alat (PAKET 20a). */
+.input-cari, input.input-cari {
   padding-left: 32px !important;
   background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2373726c' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='m21 21-4.34-4.34'/><circle cx='11' cy='11' r='8'/></svg>");
   background-repeat: no-repeat; background-position: 10px center; background-size: 16px 16px;
@@ -4011,6 +4016,8 @@ html[data-tema="gelap"] .tirai.laci > .modal .tab-jendela > .tab-modal button:no
   :where(.layar:not(.kasir)) :is(.petak > .statistik, .petak-mini > .mini):is(.baris-klik, a.mini-tautan, [data-buka-sumber], [data-asal-angka]):not(#_)::after {
     content: '›'; grid-column: 3; grid-row: 1; color: var(--teks-redup); font-size: 1.1em; line-height: 1; }
   :where(.layar:not(.kasir)) .petak-mini > :is(.mini.baris-klik, a.mini-tautan) > .mini-kepala:not(#_)::after { content: none; }
+  /* Panah samping label (aturan PC) dimatikan juga di kotak .statistik yang bisa diklik — dulu tampil "› ›" (Paket 20a). */
+  :where(.layar:not(.kasir)) .petak > .statistik:is(.baris-klik, [data-buka-sumber], [data-asal-angka]) > .label:not(#_)::after { content: none; }
   /* Wadah ber-data-kotak-gulir (Paket 2 butir 2.6): panahnya di ujung kanan baris juga. */
   :where(.layar:not(.kasir)) [data-kotak-gulir] > :is(.statistik, .mini):not(#_) { grid-template-columns: minmax(0, 1fr) auto 10px; }
   :where(.layar:not(.kasir)) [data-kotak-gulir] > :is(.statistik, .mini):not(#_)::after { content: '›'; grid-column: 3; grid-row: 1; color: var(--teks-redup); font-size: 1.1em; line-height: 1; }
@@ -5911,4 +5918,143 @@ input[type=time] { height: 36px; }
    mengembalikan lebar yang sudah teruji, untuk SEMUA label. Dari 401 px ikonnya tampil. */
 @media (max-width: 400px) {
   #modalTanya .aksi-modal .tombol .ikon-svg { display: none; }
+}
+
+/* ==================== PAKET 20a (ADR-0686): SATU KARTU KERJA ====================
+   Saringan, tombol, SATU baris keterangan, dan tabel berada di satu kartu (PAKET.md Paket 20, aturan 1–4, 7).
+   Kartu saringan diberi `kartu-kerja` dan wadah hasilnya (`hasil-kerja`) diletakkan DI DALAMNYA. Kartu ISI
+   (`isi-kerja`, ditandai penggambarnya) dibuka (display: contents), sehingga bar, keterangan, dan tabelnya menjadi
+   butir kartu kerja. Kendali tidak dipindah oleh kode: penangan dan pengawas yang terpasang di #hasil… tetap
+   bekerja, dan kendali saringan tidak ikut terhapus saat hasilnya digambar ulang.
+   Urutan butir: 1 saringan · 2 pengisi · 3 tombol hasil (Ekspor) · 4 tombol saringan (Uji kebenaran) ·
+   5 tombol utama · 6 ⋮ (HP) · 7 baris keterangan · 8 penjelasan "Tentang …" · 9 isi (tabel, pesan, kotak angka). */
+.kartu.kartu-kerja { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; }
+.kartu-kerja::before { content: ''; order: 2; flex: 1 1 0; min-width: 0; }
+.kartu-kerja > *, .kartu-kerja > .hasil-kerja > .isi-kerja > * { flex: 1 1 100%; min-width: 0; order: 9; margin-top: 0; margin-bottom: 0; }
+.kartu-kerja > .saring-baris, .kartu-kerja > .saring-baris > .aksi, .kartu-kerja > .saring-baris > .wadah-periode,
+.kartu-kerja > .hasil-kerja, .kartu-kerja > .hasil-kerja > .isi-kerja,
+.kartu-kerja > .hasil-kerja > .isi-kerja > .bar-alat,
+.kartu-kerja > .bar-alat { display: contents; }
+.kartu-kerja > .hasil-kerja.sembunyi, .kartu-kerja > .hasil-kerja > .kartu.sembunyi,
+.kartu-kerja > .hasil-kerja > .kartu[hidden] { display: none !important; }
+.kartu-kerja > .saring-baris > *, .kartu-kerja > .saring-baris > .wadah-periode > * { order: 1; flex: 0 0 auto; margin: 0; }
+.kartu-kerja > .saring-baris > .aksi > * { order: 4; flex: 0 0 auto; margin: 0; }
+.kartu-kerja > .hasil-kerja > .isi-kerja > .bar-alat > * { order: 3; flex: 0 0 auto; margin: 0; }
+/* Bar yang langsung di kartu kerja (Retur, Jejak audit): kendali di kiri, tombol di kanan, ⋮ paling kanan. */
+.kartu-kerja > .bar-alat > * { order: 1; flex: 0 0 auto; margin: 0; }
+.kartu-kerja > .bar-alat > :is(.tombol, .ekspor-baris) { order: 4; }
+.kartu-kerja > .bar-alat > .tombol.utama { order: 5; }
+.kartu-kerja > .bar-alat > .menu-lain, .kartu-kerja > .hasil-kerja > .isi-kerja > .bar-alat > .menu-lain { order: 6; }
+.kartu-kerja > .bar-alat > div:empty, .kartu-kerja > .bar-alat > .pengisi-bar { display: none; }
+/* Judul di bar kartu kerja (Utang ke supplier — total …) mengisi sisa barisnya, supaya ⋮ tetap di ujung kanan
+   baris yang sama — juga di HP, tempat judul panjang dulu mendorong ⋮ ke baris sendiri. */
+.kartu-kerja > .bar-alat > h3:not(.judul-tab) { flex: 1 1 0; min-width: 0; }
+.kartu-kerja > .hasil-kerja > .isi-kerja > .bar-alat > .tombol.utama { order: 5; }
+.kartu-kerja > .saring-baris > .aksi > .unduh-hp { order: 6; }
+/* Butir yang digambar langsung di wadah hasil (pesan seimbang, petak laporan) = isi, lebar penuh. */
+.kartu-kerja > .hasil-kerja > * { flex: 1 1 100%; min-width: 0; order: 9; margin-top: 0; margin-bottom: 0; }
+/* Saringan milik TAB (Akun di Buku besar) berdiri paling depan, lebih lebar dari kendali 160. */
+.kartu-kerja > .hasil-kerja > .isi-kerja > .saring-baris { display: contents; }
+.kartu-kerja > .hasil-kerja > .isi-kerja > .saring-baris > * { order: 0; flex: 0 0 auto; margin: 0; }
+/* Basis 240: Akun + Periode + Cabang + jam + Ekspor tetap SEBARIS di laptop kecil (1280); tablet tegak (621–900)
+   Akun mengambil baris sendiri supaya jam tetap sebaris Cabang, tidak turun sendirian. */
+.kartu-kerja > .hasil-kerja > .isi-kerja > .saring-baris > .kendali-penuh { flex: 1 1 240px; max-width: 420px; }
+@media (min-width: 621px) and (max-width: 900px) { .kartu-kerja > .hasil-kerja > .isi-kerja > .saring-baris > .kendali-penuh { flex: 1 1 100%; max-width: none; } }
+/* HP: kotak rentang Kustom selebar baris (ADR-0637), juga di kartu kerja yang menaruh saringannya sebagai butir flex. */
+@media (max-width: 620px) { .kartu-kerja .saring-baris > .rentang-kustom { flex: 1 1 100%; } }
+.kartu-kerja .kendali-penuh:has(> select) > label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+/* Laporan Keuangan: jam hitungan + Ekspor di kanan bar; baris "dihitung" HP di tempat baris keterangan. */
+.kartu-kerja > .saring-baris > .segar-keu { order: 3; }
+.kartu-kerja > .saring-baris > .kendali-penuh { flex: 1 1 320px; max-width: 420px; }
+.kartu-kerja .kendali-penuh:has(> .input-cari) > label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+/* Aturan 4: rentang tanggal tidak punya kartu sendiri — ditulis kecil di samping dropdown Periode; disembunyikan
+   bila kotak rentang Kustom sedang tampil (ia sudah menulisnya). HP: baris sendiri di bawah kendalinya. */
+.rentang-teks { font-size: var(--fs-13); color: var(--teks-redup); white-space: nowrap; align-self: center; }
+.rentang-teks:empty, .saringan:has(.rentang-kustom:not([hidden])) > .rentang-teks { display: none; }
+/* Bar laporan yang berdiri sendiri di atas bagian-bagian laporan: rapat. */
+.kartu.kartu-bar-rapat { padding-bottom: 16px; }
+.kartu-bar-rapat > .bar-alat { margin-bottom: 0; }
+/* Aturan 6: kotak peringatan permanen = satu kalimat + "Selengkapnya" (pelipat petunjuk yang sudah ada). */
+.catatan-lipat { margin: 0 0 var(--irama); }
+.catatan-lipat > p.petunjuk { margin: 0; }
+/* HP: tombol Selengkapnya (40 px) bermargin bawah negatif untuk petunjuk biasa; di catatan yang berdiri di antara blok
+   margin itu menyatu dengan margin catatannya dan jaraknya ke blok berikut jadi 8, bukan irama HP 10 (uji-ruang). */
+@media (max-width: 620px) { .catatan-lipat > .selengkapnya { margin-bottom: 0; } }
+/* Aturan 5: kotak angka rapat (±84 px), > 620 px; HP tetap bentuk daftarnya. Empat kolom ≥ 901 px, dua di tablet —
+   "Rp 9.999.999.999" pada 18 px butuh ±140 px isi, empat kolom tablet hanya memberi ±142. */
+@media (min-width: 621px) {
+  .petak.petak-rapat { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 16px; }   /* 16 = irama antarblok (uji-ruang) */
+  .petak-rapat > .kartu.statistik { padding: 10px 12px; min-height: 0; }
+  .petak-rapat .statistik .label { font-size: var(--fs-12); line-height: 16px; }
+  .petak-rapat .statistik .nilai { font-size: 17px; line-height: 24px; }   /* skala huruf: 17, bukan 18 (uji-rupa) */
+  .petak-rapat .statistik .mini-ekor { font-size: 11px; line-height: 14px; margin-top: 2px; }
+}
+@media (min-width: 621px) and (max-width: 900px) { .petak.petak-rapat { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* Tangga umur (lima kotak, bilangan prima): rapat = 5 kolom ≥ 901 px, 3 kolom di tablet (keputusan sesi diskusi
+   Paket 20); HP tetap bentuk daftarnya. 5 kolom di 1366 px memberi ±178 px isi per kotak. */
+/* Kotak saldo Kas & Bank: 4 kolom juga di tablet (mock Paket 20 putaran 3); HP tetap daftar. */
+@media (min-width: 621px) { .petak-mini.petak-uang.petak-empat.petak-rapat { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (min-width: 901px) { .petak.petak-tangga.petak-rapat { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+@media (min-width: 621px) and (max-width: 900px) { .petak.petak-tangga.petak-rapat { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.kartu-kerja > .baris-dihitung { order: 7; }
+/* Kartu lain di wadah hasil (bagian laporan, kerangka memuat, pesan galat) tetap utuh sebagai blok lebar penuh,
+   tanpa bingkai kartu kedua. */
+.kartu-kerja > .hasil-kerja > .kartu:not(.isi-kerja) { flex: 1 1 100%; min-width: 0; order: 9; margin: 0; padding: 0; background: none; border: 0; box-shadow: none; }
+/* Kartu itu tanpa bantalan: margin bawah negatif tabelnya (menempel ke tepi kartu biasa) menimpa blok di bawahnya. */
+.kartu-kerja > .hasil-kerja > .kartu:not(.isi-kerja) > .gulir-x:last-child { margin-bottom: 0; }
+/* Aturan 2: judul yang mengulang nama tab (`judul-tab`, ditandai penggambarnya) dibuang; keterangannya pindah ke
+   baris keterangan. Judul bagian (Aset, Kewajiban, Ringkasan per cabang) tidak ditandai dan tetap. */
+.kartu-kerja h3.judul-tab,
+.kartu-kerja > .hasil-kerja > .isi-kerja > .bar-alat > div:empty { display: none; }
+/* Aturan 2 A: label di atas pilihan yang sudah menyebut dirinya ("Semua cabang", "Bulan ini") dibuang dari
+   pandangan; nama aksesibelnya tetap (aria-label / title di kendalinya). */
+.kartu-kerja .kendali-tetap:has(> select) > label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+/* Aturan 3: satu baris keterangan + "Tentang …"; penjelasan panjangnya tersimpan di kartu dan dibuka di bawahnya. */
+.baris-ket { font-size: var(--fs-13); line-height: 20px; color: var(--teks-redup); margin: 0 0 10px; }
+.kartu-kerja > .baris-ket, .kartu-kerja > .hasil-kerja > .baris-ket, .kartu-kerja > .hasil-kerja > .isi-kerja > .baris-ket { order: 7; margin: 0; }
+/* Sasaran sentuh 40 px tanpa menggeser baris: <button> selalu berlaku inline-block, jadi bantalan 10 px atas-bawah
+   diimbangi margin -10 px — kotak tekannya 40 px, sumbangannya ke tinggi baris tetap 20 px (uji-rupa). */
+.tautan-tentang { display: inline; min-height: 0; height: auto; padding: 10px 0; margin: -10px 0; border: 0; background: none; box-shadow: none;
+  font: inherit; font-weight: 600; color: var(--utama); cursor: pointer; vertical-align: baseline; }
+.tautan-tentang:hover { text-decoration: underline; }
+/* Kartu tanpa saringan (`ket-sebaris`, mis. Jejak audit): baris keterangan naik ke baris bar, di kiri tombolnya. */
+.kartu-kerja.ket-sebaris::before { display: none; }
+.kartu-kerja.ket-sebaris > .baris-ket { order: 1; flex: 1 1 200px; }
+/* Bar saringan yang berdiri di atas isi tab (Kas & Bank): "Tentang …" di ujung kanan barisnya. */
+.kartu-kerja > .baris-ket.ket-kanan { order: 4; flex: 0 0 auto; }
+.kartu-kerja > .saring-baris > span:not(.wadah-periode):has(> .kendali-tetap) { display: contents; }
+.kartu-kerja > .saring-baris > span > .kendali-tetap { order: 1; flex: 0 0 auto; margin: 0; }
+.baris-ket .audit-muat-ulang { min-height: 0; }
+/* Petunjuk terlipat yang menjadi butir kartu kerja: "Selengkapnya" tetap di ujung kanan barisnya, bukan baris sendiri. */
+.kartu-kerja > .hasil-kerja > .isi-kerja > p.petunjuk-lipat, .kartu-kerja > p.petunjuk-lipat { flex: 1 1 0; }
+.kartu-kerja > .hasil-kerja > .isi-kerja > .selengkapnya, .kartu-kerja > .selengkapnya { flex: 0 0 auto; }
+.kartu-kerja > .petunjuk-tentang, .kartu-kerja > .hasil-kerja > .isi-kerja > .petunjuk-tentang { display: none; order: 8; }
+.kartu-kerja.tentang-buka > .petunjuk-tentang, .kartu-kerja.tentang-buka > .hasil-kerja > .isi-kerja > .petunjuk-tentang { display: block; }
+/* Tablet tegak (621–900): dua kendali 160 + tiga tombol tidak muat sebaris — "+ Jurnal baru" jatuh sendirian ke baris
+   kedua. Tombol sekunder masuk ⋮ seperti HP (preseden Laporan Keuangan, Ekspor jadi ⋮ di 621–800). Ambang diukur
+   uji-keu-baris. */
+@media (min-width: 621px) and (max-width: 900px) {
+  .kartu-kerja .sekunder-hp { display: none !important; }
+  .kartu-kerja .unduh-hp:not(:empty) { display: block; }
+}
+@media (max-width: 620px) {
+  /* Aturan 7: HP — kendali utama sebaris dua (setengah layar, standar 160), lalu tombol utama + ⋮.
+     Tombol sekunder (Uji kebenaran, Ekspor) masuk menu ⋮ (`sekunder-hp`). */
+  .kartu-kerja::before { display: none; }
+  .kartu-kerja > .saring-baris > .kendali-tetap, .kartu-kerja > .saring-baris > .wadah-periode > .kendali-tetap,
+  .kartu-kerja > .saring-baris > span > .kendali-tetap,
+  .kartu-kerja > .saring-baris > .wadah-periode > select { flex: 1 1 calc(50% - 5px); width: auto; max-width: none; }
+  .kartu-kerja .sekunder-hp { display: none !important; }
+  .kartu-kerja > .hasil-kerja > .isi-kerja > .bar-alat > .tombol.utama { flex: 1 1 0; }
+  .kartu-kerja > .bar-alat > :is(select, .kendali-tetap, .tombol.utama),
+  .kartu-kerja > .hasil-kerja > .isi-kerja > .bar-alat > select.kendali-tetap { flex: 1 1 calc(50% - 5px); width: auto; max-width: none; }
+  /* ⋮ tanpa tombol utama di sebelahnya: duduk di ujung kanan baris keterangan, tidak memakan baris sendiri (8: sesudah
+     keterangan, sebelum penjelasan "Tentang" yang lebar penuh).
+     60 %: keterangan tidak pernah naik ke samping kendali setengah lebar. */
+  .kartu-kerja:not(:has(> .hasil-kerja:not(.sembunyi) > .isi-kerja:not([hidden]) > .bar-alat > .tombol.utama)) > .saring-baris > .aksi > .unduh-hp,
+  .kartu-kerja:not(:has(> .hasil-kerja:not(.sembunyi) > .isi-kerja:not([hidden]) > .bar-alat > .tombol.utama)) > .hasil-kerja > .isi-kerja > .bar-alat > .menu-lain { order: 8; }
+  .kartu-kerja:not(:has(> .hasil-kerja:not(.sembunyi) > .isi-kerja:not([hidden]) > .bar-alat > .tombol.utama)):has(.menu-lain:not(.menu-baris)) > .hasil-kerja > .isi-kerja > .baris-ket { flex: 1 1 60%; }
+  .kartu-kerja > .hasil-kerja > .isi-kerja > .saring-baris > .kendali-penuh,
+  .kartu-kerja > .saring-baris > .kendali-penuh { flex: 1 1 100%; max-width: none; }
+  .rentang-teks { flex-basis: 100%; white-space: normal; }
 }
