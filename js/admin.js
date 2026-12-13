@@ -3762,7 +3762,7 @@ const Admin = (() => {
              Pengecualian kedua dari "ikon + teks" (bagian 226): namanya di
              title/aria-label, gambarnya tag yang tidak dipakai arti lain. */
           { judul: '', kelas: 'sel-menu', render: r => `<span class="sel-tombol-baris">${
-              tombolIkon('tombol-label', 'Label stiker — atur jumlah lembar', IKON.label, `data-label-produk="${esc(r.sku)}"`)
+              tombolIkon('tombol-label', 'Label stiker — atur jumlah lembar', IKON.label, `data-label-produk="${esc(r.sku)}" data-tetap-pc`)
                 .replace('</button>', angkaStiker(r.sku) + '</button>')}${
               menuTindakan({ id: 'menuPr' + idAman(r.sku), idTombol: 'btnPr' + idAman(r.sku), kunci: 'baris-produk', baris: true,
                 isi: butirBaris('', 'Ubah', IKON.ubah, `data-edit-produk="${esc(r.sku)}"`, 'Ubah produk') })}</span>` }
@@ -8504,16 +8504,18 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     `<svg class="ikon-svg" viewBox="0 0 24 24" aria-hidden="true">${jalur}</svg><span>${esc(label)}</span></button>`;
 
   /**
-   * Aksi satu baris (bagian 274, 502): SATU aksi = tombolBaris, LEBIH DARI
-   * SATU = menu ⋮ berisi butirBaris. Atributnya sama di kedua bentuk, jadi
-   * penangan kliknya tidak berubah. aksi: [{gaya, label, ikon, atribut, judul}]
-   * — yang kosong (syaratnya tidak terpenuhi) dilewati. tanda: 'perlu' | 'bahaya'.
+   * Aksi satu baris: SEMUA aksi — juga yang sendirian — masuk menu ⋮ berisi butirBaris (PAKET 21.11 butir 1,
+   * menggantikan "satu aksi = tombolBaris" bagian 274, 502). Atributnya sama, jadi penangan kliknya tidak
+   * berubah. aksi: [{gaya, label, ikon, atribut, judul}] — yang kosong (syaratnya tidak terpenuhi) dilewati.
+   * tanda: 'perlu' (titik kuning — tetap ada walau aksinya tinggal satu, temuan peninjau rilis v1.427.0; kuning
+   * menang). Selain itu MERAH ditentukan isinya, sama dengan satuTombolBaris: merah bila ada butir bahaya
+   * (Batal/Hapus), polos bila tidak — argumen 'bahaya'/'' tidak lagi menentukan.
    */
   const aksiBaris = (id, kunci, aksi, tanda) => {
     const ada = aksi.filter(Boolean);
     if (!ada.length) return '';
-    if (ada.length === 1) return tombolBaris(ada[0].gaya, ada[0].label, ada[0].ikon, ada[0].atribut, ada[0].judul);
-    return menuTindakan({ id: 'menu' + id, idTombol: 'btn' + id, kunci, baris: true, tanda,
+    const t = tanda === 'perlu' ? 'perlu' : (ada.some((a) => a.gaya === 'bahaya') ? 'bahaya' : '');
+    return menuTindakan({ id: 'menu' + id, idTombol: 'btn' + id, kunci, baris: true, tanda: t,
       isi: ada.map((a) => butirBaris(a.gaya === 'bahaya' ? 'bahaya' : '', a.label, a.ikon, a.atribut, a.judul)).join('') });
   };
   /** Antrean persetujuan (Paket 5 R6, pemilik 3 Des 2026 "Tetap terlihat"): PC tetap ⋮ (bagian 274), HP dua tombol
@@ -8680,7 +8682,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
               const id = esc(r.id_user);
               /* Akun berkuasa hanya diubah Owner (bagian 375, 381). */
               if (!pengaturPeran() && peranBerkuasa(r.peran)) return '';
-              if (!bolehIzin('user', 'ubah')) return tombolIkon('', 'Ubah', IKON.ubah, `data-edit-user="${id}"`);
+              if (!bolehIzin('user', 'ubah')) return tombolIkon('', 'Ubah', IKON.ubah, `data-edit-user="${id}" data-tetap-terlihat`);   /* PAKET 21.11: tetap terlihat */
               return menuTindakan({ id: 'menuBarisUser' + idAman(r.id_user), idTombol: 'btnBarisUser' + idAman(r.id_user),
                 kunci: 'baris-user', baris: true,
                 isi: butirBaris('', 'Ubah', IKON.ubah, `data-edit-user="${id}"`) +
@@ -8713,7 +8715,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
             { judul: '', render: r => r.kode_peran === 'OWNER'
                 ? '<span class="lencana">terkunci</span>'
                 : bolehIzin('setting', 'ubah')
-                  ? tombolIkon('', 'Atur hak akses', IKON.atur_akses, `data-edit-peran="${esc(r.kode_peran)}"`)
+                  ? tombolIkon('', 'Atur hak akses', IKON.atur_akses, `data-edit-peran="${esc(r.kode_peran)}" data-tetap-terlihat`)   /* PAKET 21.11 */
                   : '<span class="lencana">hanya pemegang Pengaturan</span>' }
           ], cachePeran, { dataAttr: r => atributInduk('user', 'peran', r.kode_peran, r.nama) })}
         </div>`;
@@ -12804,8 +12806,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
             /* Cetak LANGSUNG di baris (bagian 262) — dulu hanya di dalam jendela
                rinciannya, dan pemilik tidak menemukannya. Pembuat tombol yang
                sama dengan Batal, supaya setinggi. */
-            /* Baris yang juga bisa dibatalkan memakai menu ⋮ (bagian 274, 502);
-               yang hanya bisa dicetak tetap memajang tombol Cetak-nya. */
+            /* Aksi baris selalu di menu ⋮, juga Cetak yang sendirian (PAKET 21.11). */
             { judul: '', render: r => `<div class="aksi-baris">${aksiBaris('Tf' + idAman(r.uuid), 'baris-transfer', [
                 { gaya: '', label: 'Cetak', ikon: IKON.cetak, atribut: `data-cetak-transfer="${esc(r.uuid)}"`,
                   judul: 'Cetak bukti transfer dengan kolom tanda tangan' },
@@ -13218,9 +13219,15 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
             { judul: 'Diajukan', render: r => `${esc(r.nama_peminta)}
               <div class="meta-kecil">${esc(waktuTampil(r.waktu_minta))}</div>` },
             { judul: 'Alasan', kunci: 'alasan' },
-            { judul: '', render: r => _takPecah(
-              `<button class="tombol kecil sukses" data-setujui-void="${esc(r.uuid)}">Setujui</button>
-               <button class="tombol kecil bahaya" data-tolak-void="${esc(r.uuid)}">Tolak</button>`) }
+            /* PAKET 21.11: bentuk R6 seperti Persetujuan & COA — PC di ⋮ (titik kuning: menunggu), HP Setujui/Tolak
+               tetap terlihat di bawah baris (pemilik "Tetap terlihat"). */
+            { judul: '', kelas: 'sel-menu', render: r => aksiR6(
+              menuTindakan({ id: 'menuAntreVoid' + idAman(r.uuid), idTombol: 'btnAntreVoid' + idAman(r.uuid), kunci: 'baris-void',
+                baris: true, tanda: 'perlu',
+                isi: butirBaris('sukses', 'Setujui', IKON.setujui, `data-setujui-void="${esc(r.uuid)}"`) +
+                     butirBaris('bahaya', 'Tolak', IKON.batal, `data-tolak-void="${esc(r.uuid)}"`) }),
+              tombolBaris('sukses', 'Setujui', IKON.setujui, `data-setujui-void="${esc(r.uuid)}"`) +
+              tombolBaris('bahaya', 'Tolak', IKON.batal, `data-tolak-void="${esc(r.uuid)}"`)) }
           ], antre, { kosong: 'Tidak ada yang menunggu keputusan Anda', dataAttr: r => atributBukaNota(r.cabang, r.uuid_penjualan) })}
         </div>` : ''}
 
@@ -13285,8 +13292,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
        data peran, jadi peran baru ikut tanpa kode. */
     const teksPengesah = (j) => (pengesah[j] || []).length ? `<div class="meta-kecil">disahkan: ${esc(pengesah[j].join(', '))}</div>` : '';
     w.innerHTML = `<div class="kartu laporan-uang">
-      <div class="bar-alat"><h3>Menunggu keputusan Anda</h3>
-        ${_butirPs.length ? `<span class="lencana kuning">${_butirPs.length} menunggu</span>` : ''}</div>
+      <div class="bar-alat"><h3>Menunggu keputusan Anda${_butirPs.length ? ` <span class="lencana kuning">${_butirPs.length} menunggu</span>` : ''}</h3></div>
       <p class="petunjuk">Semua yang menunggu keputusan Anda di satu tempat — diskon, void, perangkat, akun baru,
         koreksi kas &amp; pulsa, izin &amp; koreksi absen, dan pembelian. Yang paling lama menunggu di atas. Daftar ini menyegarkan diri selama layarnya terbuka.</p>
       ${_butirPs.length ? PETUNJUK_KLIK_BARIS('Klik baris untuk membuka yang diminta disetujui.') : ''}
@@ -13429,7 +13435,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
             { judul: 'Kemajuan', render: r => `${_totalProses(r)} / ${_totalMinta(r)} pcs
               <div class="meta-kecil">${r.item.length} baris${r.transfer.length ? ' &middot; ' + r.transfer.length + ' transfer' : ''}</div>` },
             { judul: 'Status', render: r => `<span class="lencana ${LENCANA_PERMINTAAN[r.status] || ''}">${esc(kodeRapi(r.status))}</span>` },
-            /* Satu aksi = tombol ikon + teks; Detail + Batal = menu ⋮ (bagian 274, 502). */
+            /* Aksi baris selalu di menu ⋮ (PAKET 21.11); titik merah bila memuat Batal. */
             { judul: '', render: r => aksiBaris('Pm' + idAman(r.uuid), 'baris-permintaan', [
                 { gaya: '', label: 'Detail', ikon: IKON.tampil, atribut: `data-detail-permintaan="${esc(r.uuid)}"` },
                 /* Ubah (ADR-0584): penanda dari server — pihak peminta, sebelum gudang memproses. */
@@ -16902,7 +16908,8 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
      tab Kiriman membaca rincian yang sama dengan jurnal Dr 1-1910. Gagal dimuat → muatTersimpan menulis
      sebabnya, tidak ada angka 0. Pindah tab tidak memanggil server lagi (simpanan laporan yang sama). */
   const PERIODE_KI = { id: 'kiPeriodePilih', dari: 'kiPeriode', bulanan: true, nilai: 'bulan', label: 'Periode' };
-  const TAB_KI = [['kiriman', 'Kiriman'], ['mutasi', 'Mutasi R/K'], ['cocok', 'Cocokkan Accurate']];
+  /* PAKET 21.1 (pemilik 12 Des 2026): nama tab istilah lazim; id tab tidak berubah. */
+  const TAB_KI = [['kiriman', 'Pengiriman'], ['mutasi', 'Mutasi Saldo'], ['cocok', 'Rekonsiliasi']];
   let tabKi = 'kiriman', cabangKi = '*', kiData = null, kiKunci = '';
   /* Sumber jurnal di akun 1-1910: nota INTERNAL = kiriman, VOID = void kiriman, KAS di sisi kredit = setoran,
      RETUR = barang kembali dari unit ecer (PAKET 19.1, ADR-0683). */
@@ -17171,7 +17178,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
   const kataRekon = () => rekonAsal.akun === AKUN_RK_ECER
     ? { saldo: 'Saldo di Accurate', ketik: 'saldo R/K Grosir', cara: 'Centang mutasi yang sudah dicatat di Accurate unit ecer, lalu ketik saldo akun R/K Grosir dari Accurate.', seharusnya: 'Saldo Accurate seharusnya', selisih: 'saldo Accurate − seharusnya',
         belum: 'Belum dicatat di Accurate', belumEkor: 'menambah / mengurangi', seharusnyaEkor: 'POS − menambah + mengurangi', cocok: 'Sudah', masuk: 'Menambah', keluar: 'Mengurangi',
-        cocokKata: 'SUDAH dicatat di Accurate unit ecer (akun R/K Grosir)', judul: 'Cocokkan Accurate', bukuKata: 'R/K di POS',
+        cocokKata: 'SUDAH dicatat di Accurate unit ecer (akun R/K Grosir)', judul: 'Rekonsiliasi', bukuKata: 'R/K di POS',
         menyentuh: 'kiriman internal, barang kembali, dan setoran unit ecer' }
     : { saldo: 'Saldo akhir menurut bank', ketik: 'ketik dari mutasi', seharusnya: 'Saldo bank seharusnya', selisih: 'saldo bank − seharusnya',
         belum: 'Belum cocok', belumEkor: 'masuk / keluar di buku, belum di bank', seharusnyaEkor: 'buku − masuk + keluar belum cocok', cocok: 'Cocok', masuk: 'Masuk', keluar: 'Keluar', cara: '',
@@ -17229,7 +17236,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       ${K.cara && boleh ? `<p class="petunjuk" id="rekonCara">${K.cara}</p>` : ''}
       ${/* Paket 2 butir 2.6 tahap 2: keempat angka rekonsiliasi berasal dari daftar baris di bawahnya (yang
             dicentang dan yang belum) — angka hidup, berubah tiap centang, jadi kotaknya menggulir ke daftar itu. */''}
-      <div class="petak-mini petak-uang petak-empat" data-kotak-gulir="#tabelRekon">
+      <div class="petak-mini petak-uang petak-empat ekor-dua" data-kotak-gulir="#tabelRekon">
         ${miniKons(K.bukuKata, rp(d.saldo_buku), 'akhir bulan, semua cabang')}
         ${miniKons(K.belum, '<span id="rekonMasukBelum"></span> / <span id="rekonKeluarBelum"></span>', K.belumEkor)}
         ${miniKons(K.seharusnya, '<span id="rekonSeharusnya"></span>', K.seharusnyaEkor)}
@@ -18017,9 +18024,9 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       { judul: 'Masuk', angka: true, render: (r) => esc(r.masuk || '—') },
       { judul: 'Pulang', angka: true, render: (r) => esc(r.pulang || '—') },
       { judul: 'Keterangan', render: (r) => ketAbsen(r, hariIni, tungguBaris[r.id]) },
-      /* Lebih dari satu aksi = menu ⋮ (bagian 274); titiknya merah karena
-         memuat Batalkan. Baris izin/sakit tidak punya foto maupun jam. */
-      { judul: 'Aksi', render: (r) => {
+      /* Aksi baris di menu ⋮ (PAKET 21.11); titiknya merah bila memuat Batalkan/Hapus.
+         Baris izin/sakit tidak punya foto maupun jam. */
+      { judul: '', render: (r) => {   /* tanpa kepala "Aksi": isinya tinggal ⋮ (PAKET 21.11) */
           const bisa = bolehUbah && !r.batal;
           return aksiBaris('Abs' + idAman(r.id), 'baris-absen', [
             r.masuk ? { label: 'Foto', ikon: IKON.tampil, atribut: `data-foto-absensi="${esc(r.id)}"`, judul: 'Lihat foto absen' } : null,
@@ -18036,7 +18043,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       { judul: 'Kepada', render: (h) => orangPetugas(h.ke, esc(h.nama_ke)) },
       { judul: 'Sisa hutang', angka: true, render: (h) => h.menit
           ? `<strong>${esc(lamaAbsen(h.menit))}</strong>` : '<span class="lencana hijau">impas</span>' },
-      { judul: 'Aksi', render: (h) => tombolBaris('', 'Rincian', IKON.riwayat,
+      { judul: '', render: (h) => tombolBaris('', 'Rincian', IKON.riwayat,
           `data-rinci-hutang-jam="${esc(h.dari + '|' + h.ke)}"`, 'Rincian hutang jam') }
     ];
     $('#hasilAbsen').innerHTML = `
@@ -18502,7 +18509,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       { judul: 'Diterima', angka: true, render: (s) => `<strong>${rp(s.diterima)}</strong>` },
       { judul: 'Status', render: (s) => s.status === 'DIBAYAR'
           ? lencanaDash('Dibayar', 'hijau') : lencanaDash('Draft', '') },
-      { judul: 'Aksi', render: (s) => `<div style="display:flex;gap:6px;white-space:nowrap">${
+      { judul: '', render: (s) => `<div style="display:flex;gap:6px;white-space:nowrap">${
           s.status === 'DIBAYAR'
             ? tombolBaris('', 'Cetak', IKON.cetak, `data-cetak-slip="${esc(s.id_slip)}"`, 'Cetak slip gaji')
             /* Bagian 418: Bayar (tindakan utama slip DRAF) tetap sekali ketuk; Ubah ke ⋯. */
@@ -18762,7 +18769,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       { judul: 'Diberikan', angka: true, render: (r) => rp(r.beri) },
       { judul: 'Sudah dipotong', angka: true, render: (r) => rp(r.potong) },
       { judul: 'Sisa', angka: true, render: (r) => `<strong>${rp(r.sisa)}</strong>` },
-      { judul: 'Aksi', render: (r) => tombolBaris('', 'Riwayat', IKON.riwayat, `data-riwayat-kasbon="${esc(r.kode)}"`, 'Riwayat kasbon') }
+      { judul: '', render: (r) => tombolBaris('', 'Riwayat', IKON.riwayat, `data-riwayat-kasbon="${esc(r.kode)}"`, 'Riwayat kasbon') }
     ];
     $('#hasilKasbon').innerHTML = `<div class="kartu laporan-uang">
       <div class="bar-alat"><h3>Sisa kasbon per petugas</h3>
@@ -21284,7 +21291,8 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
        yang tidak ada di tablet dan HP. Penutup klik-luar di atas berjalan di fase capture, jadi
        ketukan pada angka lain menutup kotak lama lebih dulu lalu membuka yang baru. */
     const bukaAsalDari = (e) => {
-      const el = e.target.closest('[data-asal-angka]');
+      /* tujuanKlik (pos.js): ketukan di lipatan kolom tidak membuka asal angka sel induknya (PAKET 21.11a). */
+      const el = tujuanKlik(e.target, '[data-asal-angka]');
       if (!el || document.body.classList.contains('tunggu')) return;
       if (e.target.closest('.menu-lain, button, a[href], input, select, textarea, [data-tanpa-klik]')) return;
       if (e.type === 'keydown') { if (e.key !== 'Enter' && e.key !== ' ') return; e.preventDefault(); }

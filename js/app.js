@@ -354,7 +354,7 @@ const MENU = [
   { id: 'kas',        label: 'Kas & Bank', grup: 'Keuangan',   izin: ['kas', 'lihat'],               admin: true, backoffice: true },
   /* PAKET 18.1 (ADR-0682): layar induk kiriman internal — saldo R/K Unit Ecer (buku besar 1-1910) dan rincian
      per barang. Izinnya syarat apiBukuBesar; rincian & nilai modal hanya bagi lihat_harga_modal (server). */
-  { id: 'kiriman',    label: 'Kiriman Internal', grup: 'Keuangan', izin: ['laporan_keuangan', 'lihat'], admin: true, backoffice: true },
+  { id: 'kiriman',    label: 'Antar Unit', grup: 'Keuangan', izin: ['laporan_keuangan', 'lihat'], admin: true, backoffice: true },
   // Retur: digambar admin.js, tapi BUKAN back office — kasir wajib bisa mengaksesnya.
   { id: 'retur',      label: 'Retur Jual', grup: 'Penjualan',  izin: ['retur', 'buat'],              admin: true },
   /* Pembatalan digantung pada `void.lihat`, bukan `.buat`: kasir melihat
@@ -694,7 +694,164 @@ function rapikanTabel(akar) {
       }
     }
     beriPeranHp(t, judul);
+    utuhkanKode(t, judul);
+    pasangLipatKolom(t, judul);
   }
+}
+
+/* KODE DOKUMEN TIDAK PATAH (PAKET 21.11 butir 4, pemilik 13 Des 2026): "BL-" / "SK02/2612/0001" dulu patah di
+   tanda hubung. Kode (huruf besar 2–5, angka opsional, tanda hubung, lalu ≥ 4 huruf besar/angka/"-"/"/") dibungkus
+   .kode-utuh (nowrap) di seluruh sel tabel yang BISA DILIPAT (LIPAT_KOLOM: No dokumen, No PO, "PRD-261022-101500"
+   di sel Tanggal, 21.11a) — tabelnya melipat kolom sampai muat, jadi kode yang utuh tidak membuatnya bergulir.
+   TIDAK di tabel lain: diukur 13 Des 2026, kode yang tidak boleh patah melebarkan enam tabel yang tadinya muat
+   (Riwayat transaksi bahkan di PC 1366, karena No nota) — tabel yang tidak bisa melipat lalu bergulir ke samping,
+   cacat yang lebih besar daripada kode yang patah. Tabel-tabel itu ("di luar butir ini", 21.11a) menunggu paket
+   berikutnya, bersama pelipatannya. */
+const POLA_KODE = /\b[A-Z]{2,5}\d{0,2}-[A-Z0-9][A-Z0-9/-]{3,}\b/g, ADA_KODE = new RegExp(POLA_KODE.source);
+function utuhkanKode(t, judul) {
+  if (!kolomLipatTabel(judul)) return;
+  for (const tb of t.tBodies) {
+    const jalan = document.createTreeWalker(tb, NodeFilter.SHOW_TEXT, { acceptNode: (n) =>
+      (!ADA_KODE.test(n.nodeValue) || n.parentElement.closest('.kode-utuh, button, select, textarea, script'))
+        ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT });
+    const daftar = [];
+    for (let n = jalan.nextNode(); n; n = jalan.nextNode()) daftar.push(n);
+    for (const n of daftar) {
+      const teks = n.nodeValue, pecah = document.createDocumentFragment();
+      let akhir = 0;
+      for (const m of teks.matchAll(POLA_KODE)) {
+        if (m.index > akhir) pecah.append(teks.slice(akhir, m.index));
+        const s = document.createElement('span');
+        s.className = 'kode-utuh'; s.textContent = m[0];
+        pecah.append(s);
+        akhir = m.index + m[0].length;
+      }
+      if (akhir < teks.length) pecah.append(teks.slice(akhir));
+      n.replaceWith(pecah);
+    }
+  }
+}
+
+/**
+ * LIPAT KOLOM (PAKET 21.11 butir 3, 21.11a — pemilik 13 Des 2026: "Pas, lanjut 8 tabel", "1 pas"). Tabel yang
+ * sesudah tombolnya masuk ⋮ MASIH lebih lebar dari kartunya (layar ≥ 621 px; HP memakai bentuk daftar) melipat
+ * kolom pendamping ke bawah kolom induknya — SATU PER SATU menurut urutan di bawah, hanya sampai muat. Diukur
+ * dari lebar wadah tabel (= kartunya), bukan lebar layar: sidebar terbuka atau terlipat mengubahnya tanpa layar
+ * berubah ukuran; di kartu lebar kolomnya tetap.
+ * Kunci "~" = semua kolom yang disebut ada (seperti PERAN_HP). Isi = "Anak>Induk" berurutan.
+ * Tampilannya (aturan sesi diskusi): kolom angka membawa nama kolomnya ("Topup 250.000"); nama/kode tanpa nama
+ * kolom; pil dan tautan dipindah sebagai elemennya (disalin dari selnya, bentuk & warnanya tetap); 12 px redup,
+ * paling banyak 2 baris, teks penuh di tooltip. Baris kaki ikut: sel yang melintang di atas kolom yang dilipat
+ * (mis. "Total 2 shift") dikurangi colspan-nya.
+ * Salinan lipatan hanya ADA selama kolomnya terlipat — di kartu lebar sel induk tidak membawa teks tambahan.
+ */
+const LIPAT_KOLOM = [
+  ['~Tanggal|No dokumen|Supplier|Cabang|Total|Status', 'Supplier>No dokumen'],
+  ['~Tanggal|Cabang|Shift|Modal awal|Topup|Modal|Penjualan|Margin|Saldo akhir|Selisih kas|Reward|Status',
+    'Cabang>Tanggal; Shift>Tanggal; Topup>Modal awal; Reward>Margin; Selisih kas>Saldo akhir; Modal>Penjualan'],
+  ['~Tanggal|Barang jadi|Jadi|Gagal|Aplikasi|Modal/unit|Nilai|Oleh', 'Oleh>Tanggal; Aplikasi>Barang jadi'],
+  ['~Tanggal|No PO|Supplier|Cabang|Barang|Estimasi|Status', 'Supplier>No PO; Cabang>Tanggal'],
+  ['~Kode|Nama|Telepon|Level harga|Limit kredit|Termin|Piutang', 'Kode>Nama; Termin>Limit kredit'],
+  ['~Tanggal|Petugas|Cabang|Shift|Masuk|Pulang|Keterangan', 'Cabang>Petugas; Shift>Tanggal'],
+  ['~Aset|Cabang|Harga|Residu|Umur|Per bulan|Akumulasi|Nilai buku|Keadaan',
+    'Cabang>Aset; Residu>Harga; Umur>Per bulan; Akumulasi>Nilai buku'],
+  ['~Petugas|Gaji pokok|Tunjangan|Bonus + komisi|Potongan kasbon|Diterima|Status',
+    'Status>Petugas; Tunjangan>Gaji pokok; Bonus + komisi>Gaji pokok; Potongan kasbon>Diterima'],
+  ['~Nota|Barang|Qty|Harga jual|Seharusnya|Selisih|Tanda', 'Qty>Barang; Seharusnya>Harga jual; Tanda>Nota'],
+  /* Utang › Belum lunas: mock 21.11 menyatakan muat dengan ⋮ saja, tetapi baris "belum diperiksa" memasang pil 122 px
+     di kolom aksinya dan tabelnya 727/708 px di 768. Aturan 21.11 butir 3 (masih lebih lebar sesudah ⋮ → kolom
+     pendamping dilipat) dengan pola yang disetujui untuk Prapesan, Absensi, dan Aset: Cabang ke bawah kolom utamanya. */
+  ['~Cabang|Supplier|Jatuh tempo|Telat|Sisa', 'Cabang>Supplier'],
+];
+function kolomLipatTabel(judul) {
+  for (const [k, isi] of LIPAT_KOLOM) {
+    if (!k.slice(1).split('|').every((h) => judul.includes(h))) continue;
+    const lipat = isi.split(';').map((x) => x.split('>').map((s) => s.trim()))
+      .map(([anak, induk]) => ({ anak: judul.indexOf(anak), induk: judul.indexOf(induk), nama: anak }))
+      .filter((x) => x.anak >= 0 && x.induk >= 0);
+    return lipat.length ? lipat : null;
+  }
+  return null;
+}
+/* Sel per KOLOM, dengan colspan: [{ sel, awal, lebar }] — lebar asli disimpan sekali (data-lk-span). */
+/* Lipatan membawa TUJUAN sel aslinya (ADR-0610: angka membuka sumbernya sendiri — temuan peninjau rilis v1.427.0):
+   atribut tujuan sel anak disalin ke .lk-isi, dan tujuanKlik() melompati sel INDUK yang memuat lipatan, supaya
+   ketukan "Reward" yang dilipat di bawah Margin tidak membuka asal angka Margin. Daftarnya = pemilih pencari tujuan
+   klik di bawah (klikBarisSumber) dan admin.js (bukaAsalDari); tujuanKlik tinggal di pos.js (dipakai keduanya). */
+const LK_TUJUAN = ['data-asal-angka', 'data-buka-sumber', 'data-buka-isi', 'data-lap-saring', 'data-nota', 'data-jurnal',
+  'data-bb-akun', 'data-lapshift', 'data-lr-cabang', 'aria-haspopup'];
+function selPerKolom(baris) {
+  let kol = 0;
+  return [...baris.cells].map((sel) => {
+    if (!sel.dataset.lkSpan) sel.dataset.lkSpan = String(sel.colSpan || 1);
+    const lebar = Number(sel.dataset.lkSpan), x = { sel, awal: kol, lebar };
+    kol += lebar;
+    return x;
+  });
+}
+function terapkanLipatKolom(t, tingkat) {
+  const lipat = t._lipat, aktif = lipat.slice(0, tingkat), anakAktif = new Set(aktif.map((x) => x.anak));
+  t.querySelectorAll(':scope > * > tr > * > .lk-isi').forEach((d) => d.remove());
+  for (const baris of t.rows) {
+    const kol = selPerKolom(baris);
+    for (const k of kol) {
+      if (k.lebar === 1) k.sel.classList.toggle('lk-sembunyi', anakAktif.has(k.awal));
+      else {
+        const kurang = [...anakAktif].filter((a) => a >= k.awal && a < k.awal + k.lebar).length;
+        k.sel.colSpan = Math.max(1, k.lebar - kurang);
+      }
+    }
+    if (baris.parentElement === t.tHead) continue;
+    for (const x of aktif) {
+      const anak = kol.find((k) => k.lebar === 1 && k.awal === x.anak), induk = kol.find((k) => k.lebar === 1 && k.awal === x.induk);
+      if (!anak || !induk || (!anak.sel.textContent.trim() && !anak.sel.querySelector('.lencana, a, img'))) continue;
+      const d = document.createElement('div');
+      d.className = 'lk-isi' + (x.kanan ? ' lk-kanan' : '');
+      d.title = (x.angka ? x.nama + ' ' : '') + anak.sel.textContent.replace(/\s+/g, ' ').trim();
+      for (const n of LK_TUJUAN) if (anak.sel.hasAttribute(n)) d.setAttribute(n, anak.sel.getAttribute(n));
+      if (anak.sel.classList.contains('baris-klik')) d.classList.add('baris-klik');
+      if (x.angka) d.insertAdjacentHTML('beforeend', '<span class="lk-nama">' + esc(x.nama) + '</span> ');
+      anak.sel.childNodes.forEach((n) => d.append(n.cloneNode(true)));
+      induk.sel.append(d);
+    }
+  }
+  t.dataset.lkTingkat = String(tingkat);
+}
+function hitungLipatKolom(t) {
+  const w = t.parentElement;
+  if (!t._lipat || !t.isConnected || !w || !w.clientWidth) return;
+  if (t.dataset.lkLebar === String(w.clientWidth)) return;
+  t.dataset.lkLebar = String(w.clientWidth);
+  terapkanLipatKolom(t, 0);
+  if (window.matchMedia('(max-width: 620px)').matches) return;
+  let tingkat = 0;
+  while (tingkat < t._lipat.length && w.scrollWidth > w.clientWidth) terapkanLipatKolom(t, ++tingkat);
+}
+/* Dipasang di bingkai berikutnya (requestAnimationFrame), seperti pantauBarSempit: mengubah tabel di dalam
+   panggilan pengamat yang sama melahirkan galat "ResizeObserver loop". */
+const _pengamatLipatKolom = typeof ResizeObserver === 'function'
+  ? new ResizeObserver((es) => requestAnimationFrame(() => es.forEach((e) => {
+    const t = e.target.querySelector(':scope > table');
+    if (t) hitungLipatKolom(t);
+  }))) : null;
+function pasangLipatKolom(t, judul) {
+  if (!_pengamatLipatKolom || !t.parentElement || !t.parentElement.classList.contains('gulir-x')) return;
+  const lipat = kolomLipatTabel(judul);
+  if (!lipat) return;
+  const baris = [...t.tBodies].flatMap((tb) => [...tb.rows]).slice(0, 5);
+  /* Kolom angka = kolom RATA KANAN (aturan sesi diskusi): ia membawa nama kolomnya; lipatan di bawah kolom induk
+     yang rata kanan ikut rata kanan, juga di baris kaki yang sel induknya kosong. */
+  const kanan = (i) => /^(right|end)$/.test(getComputedStyle(t.tHead.rows[0].cells[i]).textAlign);
+  lipat.forEach((x) => {
+    x.kanan = kanan(x.induk);
+    x.angka = kanan(x.anak) || t.tHead.rows[0].cells[x.anak].classList.contains('angka') || baris.some((r) => {
+      const c = selPerKolom(r).find((k) => k.lebar === 1 && k.awal === x.anak);
+      return c && (c.sel.classList.contains('angka') || !!c.sel.querySelector('.rp, .angka-uang') || HP_ANGKA.test(c.sel.textContent.trim()));
+    });
+  });
+  t._lipat = lipat;
+  t.dataset.lkTabel = '';
+  _pengamatLipatKolom.observe(t.parentElement);
 }
 
 /**
@@ -946,7 +1103,7 @@ function beriPeranHp(t, judul) {
       const j = r.querySelector(':scope > td[data-hp="judul"]'), n = r.cells[0] ? r.cells[0].textContent.trim() : '';
       if (j && n) j.dataset.no = n;
     }
-    satuTombolHp(r);
+    satuTombolBaris(r);
     const aksi = r.querySelector(':scope > td[data-hp="aksi"]');
     if (aksi) ukurAksiHp(aksi);
     /* Baris yang SUDAH membuka dokumen tetap membuka dokumennya — rinciannya ada di sana. */
@@ -986,8 +1143,8 @@ function segarkanUnduhHp(idHasil, idSlot, idBaris) {
     isi = `<button class="popover-item" role="menuitem" data-cetak-kerugian>${ikonAksi('cetak')}<span>Cetak A4</span></button>`;
     tombol = `<button type="button" class="tombol" id="btnCetakKerugian">${ikonAksi('cetak')}<span>Cetak A4</span></button>`;
   }
-  /* PAKET 20a (aturan 7): di HP dan tablet tegak (≤ 900) tombol sekunder kartu kerja (`sekunder-hp`, mis. Uji
-     kebenaran) masuk ⋮ ini. */
+  /* PAKET 20a (aturan 7), PAKET 21.12: di HP dan di kartu kerja yang lebih sempit dari 908 px (`bar-sempit`,
+     pantauBarSempit) tombol sekunder kartu kerja (`sekunder-hp`, mis. Uji kebenaran) masuk ⋮ ini. */
   const kerja = slot.closest('.kartu-kerja');
   const sekunder = kerja ? [...kerja.querySelectorAll('.saring-baris .sekunder-hp[id]')].filter((b) => !b.classList.contains('sembunyi')) : [];
   if (sekunder.length) isi = sekunder.map((b) => `<button class="popover-item" role="menuitem" data-klik-id="${b.id}">${b.innerHTML}</button>`).join('') + isi;
@@ -1208,40 +1365,59 @@ function ukurAksiHp(sel) {
   _pengamatAksi.observe(sel);
 }
 
-/* SATU TOMBOL PER BARIS DI HP (Paket 5 butir 5.1): baris yang punya ⋮ memindahkan tombol lainnya
-   (Label stiker Produk — ADR-0418 hanya untuk PC/tablet) ke DALAM ⋮. Tombol aslinya tetap di
-   tempat (disembunyikan CSS di HP) dan butir menunya meneruskan ketukan kepadanya, jadi
-   penangannya tidak perlu tahu ia dipanggil dari mana. Tablet/PC tidak berubah. */
-function satuTombolHp(r) {
+/* SATU TOMBOL PER BARIS (Paket 5 butir 5.1 di HP; PAKET 21.11 di SEMUA lebar — pemilik 13 Des 2026,
+   "dimasukkan ke titik 3 semua aja"): tombol di sel aksi baris masuk ⋮, juga bila tombolnya hanya satu;
+   baris yang belum punya ⋮ dibuatkan satu. Tombol aslinya tetap di tempat (disembunyikan CSS) dan butir
+   menunya meneruskan ketukan kepadanya, jadi penangannya tidak perlu tahu ia dipanggil dari mana — dan
+   tabel yang menggambar tombolnya sendiri ikut tanpa disunting satu per satu. Yang TETAP TERLIHAT (pemilik):
+   tombol ikon Pengguna/Peran (`data-tetap-terlihat`), Setujui/Tolak antrean persetujuan di HP (.r6-hp), dan
+   Label stiker Produk di PC/tablet (`data-tetap-pc`);
+   layar Kasir tidak memakai tabel bergulir, jadi tidak tersentuh. Titik ⋮ jadi merah bila yang masuk
+   termasuk tombol bahaya (Hapus/Batal), seperti aturan warna menuTindakan. */
+function satuTombolBaris(r) {
   const sel = r.querySelector(':scope > td[data-hp="aksi"]');
-  /* aksi-menu: belum punya ⋮ — dibuatkan satu yang hanya tampil di HP, isinya diteruskan ke tombol aslinya. */
-  if (sel && sel.hasAttribute('data-hp-menu') && !sel.querySelector('.menu-lain') && sel.querySelector('button.tombol, a.tombol')
-      && typeof Admin !== 'undefined' && Admin.menuTindakan) {   /* const Admin tidak menempel di window */
-    const k = 'hpm' + Math.random().toString(36).slice(2, 9);
-    sel.insertAdjacentHTML('beforeend', Admin.menuTindakan({ id: 'menu' + k, idTombol: 'btn' + k, kunci: 'baris-hp', baris: true, isi: ' ' })
-      .replace('class="menu-lain menu-baris"', 'class="menu-lain menu-baris menu-hp-saja"'));
-    const m = sel.querySelector('.menu-hp-saja .popover-menu');
+  if (!sel || typeof Admin === 'undefined' || !Admin.menuTindakan) return;   /* const Admin tidak menempel di window */
+  const tombol = [...sel.querySelectorAll('button.tombol, a.tombol')]
+    .filter((b) => !b.closest('.menu-lain, .r6-hp') && !b.hasAttribute('data-tetap-terlihat'));
+  if (!tombol.length) return;
+  if (!sel.querySelector('.menu-lain') && tombol.some((b) => !b.hasAttribute('data-tetap-pc'))) {
+    const k = 'tbm' + Math.random().toString(36).slice(2, 9);
+    sel.insertAdjacentHTML('beforeend', Admin.menuTindakan({ id: 'menu' + k, idTombol: 'btn' + k, kunci: 'baris-satu', baris: true, isi: ' ' }));
+    const m = sel.querySelector('.menu-lain .popover-menu');
     if (m) m.innerHTML = '';
   }
-  const menu = sel && sel.querySelector('.menu-lain .popover-menu');
-  if (!menu || menu.querySelector('[data-hp-teruskan]')) return;
-  [...sel.querySelectorAll('button.tombol, a.tombol')].filter((b) => !b.closest('.menu-lain')).forEach((b, k) => {
-    b.dataset.hpAsal = String(k);
-    b.classList.add('hp-dalam-menu');
-    const nama = b.getAttribute('aria-label') || b.title || b.textContent.trim();
+  const menu = sel.querySelector('.menu-lain .popover-menu');
+  if (!menu || menu.querySelector('[data-teruskan]')) return;
+  /* data-tetap-pc (Label stiker Produk): di PC/tablet tetap tombol ikon yang memajang jumlah lembarnya
+     (ADR-0418, 0423) — memasukkannya ke ⋮ menyembunyikan angka itu; di HP ia masuk ⋮ seperti Paket 5. */
+  menu.insertAdjacentHTML('afterbegin', tombol.map((b, k) => {
+    const pc = b.hasAttribute('data-tetap-pc');
+    b.dataset.asalTombol = String(k);
+    b.classList.add(pc ? 'dalam-menu-hp' : 'dalam-menu');
+    /* Nama butir = label tombolnya (span tombolBaris: 'Foto', 'Batalkan'), sama dengan butir aksiBaris di baris
+       sebelahnya — bukan title-nya ('Lihat foto absen'). Tombol ikon-saja (tanpa span) memakai aria-label. */
+    const lbl = b.querySelector(':scope > span');
+    const nama = (lbl && lbl.textContent.trim()) || b.getAttribute('aria-label') || b.title || b.textContent.trim();
     const ikon = b.querySelector('svg');
-    menu.insertAdjacentHTML('afterbegin', `<button type="button" class="popover-item hanya-hp" role="menuitem" data-hp-teruskan="${k}">${
-      ikon ? ikon.outerHTML : ''}<span>${esc(nama)}</span></button>`);
-  });
+    return `<button type="button" class="popover-item${b.classList.contains('bahaya') ? ' bahaya' : ''}${pc ? ' hanya-hp' : ''}" role="menuitem" data-teruskan="${k}">${
+      ikon ? ikon.outerHTML : ''}<span>${esc(nama)}</span></button>`;
+  }).join(''));
+  const pemicu = sel.querySelector('.menu-lain > [aria-controls]');
+  if (pemicu && tombol.some((b) => b.classList.contains('bahaya')) && !/tanda-/.test(pemicu.className)) {
+    const kata = 'Tindakan lain — termasuk Hapus atau Batal';
+    pemicu.classList.add('tanda-bahaya');
+    pemicu.setAttribute('aria-label', kata);
+    pemicu.title = kata;
+  }
 }
 
 /* Ketuk baris ringkas di HP: kolom sisa dibuka/ditutup di tempat (Paket 5 butir 5.1). Tombol,
    tautan, isian, dan menu ⋮ di dalam baris tetap menjalankan dirinya sendiri. */
 function pasangBukaBarisHp() {
   document.addEventListener('click', (e) => {
-    const terus = e.target.closest('[data-hp-teruskan]');
+    const terus = e.target.closest('[data-teruskan]');
     if (terus) {
-      const asal = terus.closest('tr') && terus.closest('tr').querySelector(`[data-hp-asal="${terus.dataset.hpTeruskan}"]`);
+      const asal = terus.closest('tr') && terus.closest('tr').querySelector(`[data-asal-tombol="${terus.dataset.teruskan}"]`);
       if (asal) setTimeout(() => asal.click(), 0);
       return;
     }
@@ -1253,12 +1429,27 @@ function pasangBukaBarisHp() {
   });
 }
 
+/** PAKET 21.12: kartu kerja yang lebih sempit dari AMBANG_BAR_SEMPIT (atau `data-ambang-sempit`-nya) memindahkan tombol sekundernya ke ⋮ (CSS
+ *  `.kartu-kerja.bar-sempit`). Diukur dari LEBAR KARTU — sidebar terbuka atau terlipat mengubahnya tanpa layar
+ *  berubah ukuran. Kelasnya dipasang di bingkai BERIKUTNYA (requestAnimationFrame): memasangnya di dalam panggilan
+ *  pengamat mengubah tinggi kartu yang sama dan peramban melaporkan "ResizeObserver loop" sebagai galat. */
+const AMBANG_BAR_SEMPIT = 908;
+const _pengamatBarSempit = typeof ResizeObserver === 'function'
+  ? new ResizeObserver((es) => requestAnimationFrame(() => es.forEach((e) => {
+    const k = e.target;
+    if (k.offsetParent === null) return;   // layar tersembunyi: ukurannya 0, diukur lagi saat tampil
+    k.classList.toggle('bar-sempit', k.getBoundingClientRect().width < (Number(k.dataset.ambangSempit) || AMBANG_BAR_SEMPIT));
+  }))) : null;
+
 function pasangPengawasUnduhHp() {
   [['#hasilKeuangan', '#keuUnduhHp', '#keuEkspor'], ['#hasilJurnal', '#jrnUnduhHp']].forEach(([h, s, b]) => {
     const el = $(h);
     if (!el) return;
     new MutationObserver(() => segarkanUnduhHp(h, s, b))
       .observe(el, { childList: true, attributes: true, attributeFilter: ['class'] });
+    /* Slot Jurnal ada DI DALAM kartu kerjanya; slot Laporan Keuangan di baris tab, kartunya membungkus hasil. */
+    const kerja = ($(s) && $(s).closest('.kartu-kerja')) || el.closest('.kartu-kerja');
+    if (kerja && _pengamatBarSempit) _pengamatBarSempit.observe(kerja);
   });
 }
 
@@ -1807,7 +1998,7 @@ const ISTILAH_LAZIM = {
   grup: { Ringkasan: 'Overview', Penjualan: 'Sales', Persediaan: 'Inventory', Keuangan: 'Finance',
     Relasi: 'Contacts', Karyawan: 'Employees', Laporan: 'Reports', Akuntansi: 'Accounting',
     Konsolidasi: 'Consolidation', Sistem: 'System', Akun: 'Account' },
-  menu: { persetujuan: 'Approvals', riwayat: 'Shift Receipts', pulsa: 'Top-up', kas: 'Cash & Bank', kiriman: 'Internal Transfers',
+  menu: { persetujuan: 'Approvals', riwayat: 'Shift Receipts', pulsa: 'Top-up', kas: 'Cash & Bank', kiriman: 'Inter-Unit',
     retur: 'Sales Return', pembatalan: 'Void Receipt', produk: 'Products', stok: 'Stock',
     transfer: 'Stock Transfer', permintaan: 'Stock Request', opname: 'Stock Count', produksi: 'Production',
     pembelian: 'Purchases', returbeli: 'Purchase Return', pelanggan: 'Customers', petugas: 'Staff',
@@ -1826,7 +2017,7 @@ const ISTILAH_LAZIM = {
       'Transfer bank': 'Bank Transfer', 'Rekening koran': 'Bank Statement', Rekonsiliasi: 'Reconciliation',
       'Mutasi kas': 'Cash Movements' },
     pembelian: { 'Daftar pembelian': 'Purchase List', Prapesan: 'Pre-Order' },
-    kiriman: { Kiriman: 'Shipments', 'Mutasi R/K': 'R/K Movements', 'Cocokkan Accurate': 'Accurate Reconciliation' },
+    kiriman: { Pengiriman: 'Shipments', 'Mutasi Saldo': 'Balance Movements', Rekonsiliasi: 'Reconciliation' },
     utang: { 'Belum lunas': 'Unpaid', 'Riwayat pembayaran': 'Payment History' },
     jurnal: { 'Jurnal penyesuaian': 'Adjusting Entries', 'Daftar koreksi': 'Corrections', 'Status periode': 'Period Status' },
     laporan: { Ringkasan: 'Summary', 'Riwayat transaksi': 'Transaction History', 'Per shift': 'By Shift',
@@ -7624,8 +7815,8 @@ function gambarLapRingkas(w, d) {
       </div></div>
       ${d.internal && d.internal.jumlah ? tabel('Kiriman internal', KOLOM_LAP.internal(d), [d.internal], '', null,
         '<p class="petunjuk" style="margin-top:-4px">Barang ke unit ecer — bukan penjualan, tidak termasuk omzet di atas.</p>',
-        /* PAKET 18.1 (ADR-0682, pemilik "2 A"): rincian & Cetak A4 PINDAH ke layar Kiriman Internal. */
-        bolehLayar('kiriman') ? '<p class="petunjuk" id="tautanKiriman" style="margin:8px 0 0"><a href="#/kiriman" data-layar="kiriman">Buka Kiriman Internal ›</a></p>' : '') : ''}
+        /* PAKET 18.1 (ADR-0682, pemilik "2 A"): rincian & Cetak A4 PINDAH ke layar Antar Unit (dulu Kiriman Internal, PAKET 21.1). */
+        bolehLayar('kiriman') ? '<p class="petunjuk" id="tautanKiriman" style="margin:8px 0 0"><a href="#/kiriman" data-layar="kiriman">Buka Antar Unit ›</a></p>' : '') : ''}
       ${tabel('Produk terlaris', KOLOM_LAP.produk(d), (d.produk_teratas || []).slice(0, 25), 'Belum ada penjualan.', b => atributKartuStok(b.sku, LAP.cabang), petunjukStok())}
       ${tabel('Retur', KOLOM_LAP.retur(), d.retur || [], 'Tidak ada retur di rentang ini.', b => atributBukaNota(b.cabang, b.uuid_penjualan, b.uuid), petunjukNota('Klik baris untuk membuka nota asalnya.'))}
       ${tabel('Nota void', KOLOM_LAP.batal(), d.batal || [], 'Tidak ada nota yang di-void.', b => atributBukaNota(b.cabang, b.uuid), petunjukNota())}
@@ -11177,7 +11368,7 @@ function pasangEvent() {
     }
     /* Baris, SEL, atau KOTAK (Paket 2 butir 2.6 blok 1): yang terdekat ke titik klik menang, jadi
        sel yang membawa tujuannya sendiri mengalahkan tujuan barisnya. */
-    const tr = e.target.closest('[data-bb-akun], [data-jurnal], [data-lr-cabang], [data-nota], [data-lap-saring], [data-buka-sumber], [data-lapshift]');
+    const tr = tujuanKlik(e.target, '[data-bb-akun], [data-jurnal], [data-lr-cabang], [data-nota], [data-lap-saring], [data-buka-sumber], [data-lapshift]');
     if (!tr) return;
     /* Angka tersimpan (data-basi): penjaga pos.js hanya mendengar click — Enter dari
        keyboard ditolak di sini dengan kalimat yang sama (peninjau-rilis bagian 538). */

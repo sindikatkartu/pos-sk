@@ -1726,6 +1726,15 @@ function atributSumber(izin, judul, jenis, isi) {
   if (izin && (typeof bolehIzin !== 'function' || !bolehIzin(izin, 'lihat'))) return '';
   return 'class="baris-klik" tabindex="0" title="' + esc(judul) + '" data-buka-sumber="' + esc(jenis) + '" data-buka-isi="' + esc(JSON.stringify(isi)) + '"';
 }
+/** Pencari tujuan klik yang menghormati lipatan kolom (PAKET 21.11a, temuan peninjau rilis v1.427.0): ketukan di
+    dalam .lk-isi tidak boleh membuka tujuan SEL INDUK yang memuat lipatannya — sel induk dilompati, pencarian lanjut
+    ke barisnya. Lipatan sendiri membawa atribut tujuan sel aslinya (LK_TUJUAN, app.js). Dipakai app.js
+    (klikBarisSumber) dan admin.js (bukaAsalDari). */
+function tujuanKlik(target, pemilih) {
+  const el = target.closest(pemilih), lk = target.closest('.lk-isi');
+  if (!el || !lk || el === lk || !el.contains(lk) || !/^T[DH]$/.test(el.tagName)) return el;
+  return el.parentElement ? el.parentElement.closest(pemilih) : null;
+}
 /**
  * Atribut "asal angka" (Paket 2 butir 2.6 blok 2): angka yang tidak punya satu layar sumber dibuka
  * jadi kotak kecil menempel berisi komponennya. a = { judul, ket?, baris: [{ label, nilai, atribut? }],
