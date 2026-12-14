@@ -1263,8 +1263,10 @@
           <h3>Printer</h3>
           <p class="petunjuk">Printer struk yang dipakai perangkat ini dan cara mencetaknya. Pengaturan di sini hanya berlaku untuk perangkat ini.</p>
           <p style="color:var(--teks-redup);font-size:var(--fs-13)" id="infoPrinter">Belum terhubung</p>
-          <button class="tombol" id="btnHubungkanPrinter">Hubungkan printer Bluetooth</button>
-          <button class="tombol" id="btnUjiCetak" style="margin-top:8px">Uji cetak</button>
+          <div class="aksi">
+            <button class="tombol" id="btnHubungkanPrinter">Hubungkan printer Bluetooth</button>
+            <button class="tombol" id="btnUjiCetak">Uji cetak</button>
+          </div>
 
           <!-- Ekor struk. Setelan PER PERANGKAT, bukan setting global: satu toko
                bisa memakai dua printer berbeda di dua meja, dan yang satu punya
@@ -1441,8 +1443,10 @@
         <div class="kartu" data-tab-isi="data">
           <h3>Data &amp; sinkronisasi</h3>
           <p style="color:var(--teks-redup);font-size:var(--fs-13)" id="infoData"></p>
-          <button class="tombol" id="btnTarikMaster">Tarik ulang data master</button>
-          <button class="tombol" id="btnKirimSekarang" style="margin-top:8px">Kirim antrian sekarang</button>
+          <div class="aksi">
+            <button class="tombol" id="btnTarikMaster">Tarik ulang data master</button>
+            <button class="tombol" id="btnKirimSekarang">Kirim antrian sekarang</button>
+          </div>
           <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--garis-halus)">
             <label style="font-size:var(--fs-13);color:var(--teks-redup)">Perangkat ini</label>
             <p style="color:var(--teks-redup);font-size:var(--fs-13);margin:4px 0 0" id="infoPerangkat"></p>

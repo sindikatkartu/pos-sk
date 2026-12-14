@@ -694,22 +694,19 @@ function rapikanTabel(akar) {
       }
     }
     beriPeranHp(t, judul);
-    utuhkanKode(t, judul);
+    utuhkanKode(t);
     pasangLipatKolom(t, judul);
   }
 }
 
 /* KODE DOKUMEN TIDAK PATAH (PAKET 21.11 butir 4, pemilik 13 Des 2026): "BL-" / "SK02/2612/0001" dulu patah di
    tanda hubung. Kode (huruf besar 2–5, angka opsional, tanda hubung, lalu ≥ 4 huruf besar/angka/"-"/"/") dibungkus
-   .kode-utuh (nowrap) di seluruh sel tabel yang BISA DILIPAT (LIPAT_KOLOM: No dokumen, No PO, "PRD-261022-101500"
-   di sel Tanggal, 21.11a) — tabelnya melipat kolom sampai muat, jadi kode yang utuh tidak membuatnya bergulir.
-   TIDAK di tabel lain: diukur 13 Des 2026, kode yang tidak boleh patah melebarkan enam tabel yang tadinya muat
-   (Riwayat transaksi bahkan di PC 1366, karena No nota) — tabel yang tidak bisa melipat lalu bergulir ke samping,
-   cacat yang lebih besar daripada kode yang patah. Tabel-tabel itu ("di luar butir ini", 21.11a) menunggu paket
-   berikutnya, bersama pelipatannya. */
+   .kode-utuh (nowrap) di SELURUH tabel (PAKET 22.8 butir 5). v1.427.0 memasangnya hanya di tabel yang punya urutan
+   lipat, sebab kode utuh melebarkan tabel yang belum bisa melipat; Paket 22 memberi urutan lipat ke tabel-tabel itu
+   (Riwayat transaksi, Riwayat void, Saldo aplikasi per cabang, Nota berdiskon, Jejak audit, …), jadi gerbangnya
+   dibuang. Dijaga uji-lebar-tabel.mjs: tidak ada kode yang patah dan tidak ada tabel yang meluber. */
 const POLA_KODE = /\b[A-Z]{2,5}\d{0,2}-[A-Z0-9][A-Z0-9/-]{3,}\b/g, ADA_KODE = new RegExp(POLA_KODE.source);
-function utuhkanKode(t, judul) {
-  if (!kolomLipatTabel(judul)) return;
+function utuhkanKode(t) {
   for (const tb of t.tBodies) {
     const jalan = document.createTreeWalker(tb, NodeFilter.SHOW_TEXT, { acceptNode: (n) =>
       (!ADA_KODE.test(n.nodeValue) || n.parentElement.closest('.kode-utuh, button, select, textarea, script'))
@@ -747,12 +744,19 @@ function utuhkanKode(t, judul) {
  */
 const LIPAT_KOLOM = [
   ['~Tanggal|No dokumen|Supplier|Cabang|Total|Status', 'Supplier>No dokumen'],
+  /* Laporan Pulsa: elemen ketiga 'Status' = kolom teks yang ikut diawasi pemicu 200 px (PAKET 22.14) — catatan
+     shift di sana patah sampai 7,9 baris setelah tabelnya muat. */
   ['~Tanggal|Cabang|Shift|Modal awal|Topup|Modal|Penjualan|Margin|Saldo akhir|Selisih kas|Reward|Status',
-    'Cabang>Tanggal; Shift>Tanggal; Topup>Modal awal; Reward>Margin; Selisih kas>Saldo akhir; Modal>Penjualan'],
+    'Cabang>Tanggal; Shift>Tanggal; Topup>Modal awal; Reward>Margin; Selisih kas>Saldo akhir; Modal>Penjualan', 'Status'],
   ['~Tanggal|Barang jadi|Jadi|Gagal|Aplikasi|Modal/unit|Nilai|Oleh', 'Oleh>Tanggal; Aplikasi>Barang jadi'],
   ['~Tanggal|No PO|Supplier|Cabang|Barang|Estimasi|Status', 'Supplier>No PO; Cabang>Tanggal'],
   ['~Kode|Nama|Telepon|Level harga|Limit kredit|Termin|Piutang', 'Kode>Nama; Termin>Limit kredit'],
-  ['~Tanggal|Petugas|Cabang|Shift|Masuk|Pulang|Keterangan', 'Cabang>Petugas; Shift>Tanggal'],
+  /* PAKET 22.10: pil keterangan tidak lagi dipatah di luar HP — tabel yang jadi meluber melipat satu tingkat lagi. */
+  ['~Tanggal|Petugas|Cabang|Shift|Masuk|Pulang|Keterangan', 'Cabang>Petugas; Shift>Tanggal; Pulang>Masuk; Masuk>Tanggal'],
+  /* Jaring pengaman (sesi rilis, Paket 22; aktif HANYA bila tidak muat, seperti Mutasi kas 22.6): kode dokumen utuh
+     yang panjang ("SK-CB01-A3F/2608/00030") di Jejak audit, dan kolom Terburuk/Gagal di tabel kecepatan Tentang. */
+  ['~Waktu|User|Cabang|Aksi|Objek|Perubahan', 'Cabang>User'],
+  ['~Aksi|n|Tengah|Server|Jalan', 'Jalan>Server; Terburuk>Tengah; Gagal>n'],
   ['~Aset|Cabang|Harga|Residu|Umur|Per bulan|Akumulasi|Nilai buku|Keadaan',
     'Cabang>Aset; Residu>Harga; Umur>Per bulan; Akumulasi>Nilai buku'],
   ['~Petugas|Gaji pokok|Tunjangan|Bonus + komisi|Potongan kasbon|Diterima|Status',
@@ -762,14 +766,71 @@ const LIPAT_KOLOM = [
      di kolom aksinya dan tabelnya 727/708 px di 768. Aturan 21.11 butir 3 (masih lebih lebar sesudah ⋮ → kolom
      pendamping dilipat) dengan pola yang disetujui untuk Prapesan, Absensi, dan Aset: Cabang ke bawah kolom utamanya. */
   ['~Cabang|Supplier|Jatuh tempo|Telat|Sisa', 'Cabang>Supplier'],
+  /* ---- PAKET 22 (disetujui pemilik 13 Des 2026; mock dan ukurannya di PAKET.md 22.6, 22.11, 22.12, 22.14) ----
+     Urutan penting: kolomLipatTabel memakai entri PERTAMA yang cocok — entri ber-Cabang ditulis sebelum yang tanpa. */
+  // 22.6 — tabel yang lebih lebar dari kartunya
+  ['~No nota|Tanggal|Jam|Cabang|Kasir|Shift|Pelanggan|Item|Diskon|Total|Laba kotor|Bayar',
+    'Shift>No nota; Cabang>No nota; Jam>Tanggal; Bayar>Total; Item>Total; Diskon>Total'],
+  ['~Shift|Cabang|Petugas|Buka|Tutup|Nota|Penjualan|Kas awal|Kas sistem|Kas fisik|Selisih|Status',
+    'Shift>Petugas; Cabang>Petugas; Tutup>Buka; Kas awal>Kas sistem; Nota>Penjualan; Status>Selisih'],
+  ['~Tanggal|Jam|Nota|Petugas|Peran|Cakupan|Poin|Bagian|Omzet', 'Jam>Tanggal; Peran>Petugas; Bagian>Poin; Cakupan>Nota'],
+  ['~#|SKU|Nama|Cabang|Kategori|Qty|Nilai modal|Terakhir bergerak', 'SKU>Nama; Kategori>Nama; Cabang>Nama'],
+  ['~Petugas|Hadir|Izin|Sakit|Terlambat|Lama terlambat|Pulang awal|Tidak absen pulang', 'Lama terlambat>Terlambat; Izin>Hadir; Sakit>Hadir'],
+  ['~Tanggal|No dokumen|Supplier|Faktur asal|Klaim|Persediaan|Selisih|Penyelesaian', 'Faktur asal>No dokumen; Tanggal>No dokumen'],
+  /* Rekening koran — kepalanya SAMA PERSIS dengan Kiriman Internal › Mutasi R/K, jadi ikut cocok (dikehendaki, 22.8). */
+  ['~Tanggal|Sumber|Keterangan|Cabang|Debit|Kredit|Saldo', 'Cabang>Tanggal; Sumber>Keterangan'],
+  ['~Cabang|Shift|Tutup|Uang dihitung|Non-tunai|Selisih', 'Tutup>Shift; Cabang>Shift'],
+  ['~Tanggal|Cabang|Dari akun|Akun lawan|Nominal|Keterangan', 'Cabang>Tanggal; Dari akun>Akun lawan'],
+  ['~Produk|SKU|Cocok untuk|Kategori · merek|Keadaan|Stok|Min / nilai', 'SKU>Produk; Kategori · merek>Produk; Keadaan>Stok'],
+  // 22.11 — ⋮ terdorong keluar pandangan
+  ['~Kode|Nama perangkat|Pemilik|Cabang|Status|Sinkron terakhir', 'Kode>Nama perangkat; Cabang>Pemilik; Status>Nama perangkat'],
+  ['~ID|Nama|Username|Peran|Cabang|Login terakhir', 'ID>Nama; Username>Nama; Cabang>Peran; Login terakhir>Nama'],
+  // 22.12 butir 1 — Dokumen pembelian (panel)
+  ['~SKU|Nama|Qty|Satuan|Isi|Masuk stok|Harga beli|Subtotal|Modal masuk', 'SKU>Nama; Satuan>Qty; Isi>Masuk stok; Harga beli>Subtotal'],
+  // 22.14 — Stok, Produk (dengan dan tanpa kolom Modal), layar Shift (dengan dan tanpa Cabang)
+  ['~SKU|Nama|Status|Stok|Min|HPP rata2|Nilai', 'SKU>Nama; Min>Stok; Status>Nama; HPP rata2>Nilai'],
+  ['~SKU|Nama|Modal|Eceran|Grosir|Stok|Poin', 'SKU>Nama; Grosir>Eceran; Poin>Stok; Modal>Eceran'],
+  ['~SKU|Nama|Eceran|Grosir|Stok|Poin', 'SKU>Nama; Grosir>Eceran; Poin>Stok'],
+  ['~Cabang|Shift|Kasir|Buka|Tutup|Nota|Penjualan|Selisih kas', 'Shift>Kasir; Cabang>Kasir; Tutup>Buka'],
+  ['~Shift|Kasir|Buka|Tutup|Nota|Penjualan|Selisih kas', 'Shift>Kasir; Tutup>Buka'],
+  // 22.14 tingkat 1
+  ['~Dokumen|Tanggal|Cabang|SKU|Nama|Qty|Harga modal|Alasan', 'SKU>Nama; Tanggal>Dokumen; Cabang>Dokumen'],
+  ['~Dokumen|Nota asal|Barang|Kondisi|Nilai retur|Uang|Alasan', 'Nota asal>Dokumen; Uang>Nilai retur; Kondisi>Barang'],
+  ['~Tanggal|Jenis|Aplikasi|Masuk|Keluar|Keterangan', 'Jenis>Tanggal'],
+  ['~Nota|Nilai|Diajukan|Alasan|Status', 'Diajukan>Nota'],
+  ['~Nota|Nilai|Bayar|Diajukan → diputus|Nota sesudahnya|Alasan', 'Bayar>Nilai; Nota sesudahnya>Nota'],
+  ['~No nota|Tanggal|Jam|Cabang|Kasir|Shift|Nilai|Di-void oleh|Waktu void|Alasan',
+    'Shift>No nota; Cabang>No nota; Jam>Tanggal; Waktu void>Di-void oleh'],
+  ['~Cabang|Total|Shift terakhir ditutup|Keadaan', 'Shift terakhir ditutup>Cabang'],
+  ['~Tanggal|Nota|Kasir|Bruto|Diskon|%|Disetujui', 'Tanggal>Nota; %>Diskon'],
+  ['~No.|Tanggal|Dari|Ke|Nilai|Biaya|Keterangan', 'Tanggal>No.; Cabang>No.; Biaya>Nilai'],
+  // 22.14 tingkat 2
+  ['~Jenis|Permintaan|Cabang|Oleh|Nilai', 'Cabang>Permintaan; Oleh>Permintaan; Jenis>Permintaan'],
+  ['~Kode|Nama|Jenis|Cabang|Urutan', 'Kode>Nama; Cabang>Nama; Urutan>Jenis'],
+  ['~Tanggal|No dokumen|Rute|Item|Status', 'Tanggal>No dokumen; Item>Rute'],
+  ['~Tanggal|No dokumen|Rute|Peminta|Kemajuan|Status', 'Tanggal>No dokumen; Peminta>Rute; Kemajuan>Status'],
+  ['~Tanggal|No dokumen|Cakupan|Item|Selisih|Status', 'Tanggal>No dokumen; Item>Cakupan; Selisih>Nilai selisih'],
+  ['~Aplikasi|Isi saldo|Dipakai produksi|Redeem bonus|Cocokkan|Saldo sekarang', 'Redeem bonus>Dipakai produksi; Cocokkan>Saldo sekarang'],
+  ['~Kode|Nama|Peran utama|Kemampuan|Cabang|Telepon', 'Kode>Nama; Telepon>Nama; Cabang>Peran utama'],
+  ['~Kode|Nama|Peran|Klaim|Nota|Poin|Omzet', 'Kode>Nama; Klaim>Nota; Peran>Nama'],
+  ['~Kasir|Nota|Total diskon|Rata-rata|Tertinggi|Disetujui atasan', 'Rata-rata>Total diskon; Tertinggi>Total diskon; Disetujui atasan>Nota'],
+  ['~Pelanggan|Nota|Belanja|Retur|Bersih|Rata-rata/nota|Terakhir', 'Terakhir>Pelanggan; Rata-rata/nota>Bersih; Retur>Belanja'],
+  ['~Dokumen|Tanggal|Cabang|Item|Selisih|Kurang|Lebih|Bersih', 'Tanggal>Dokumen; Cabang>Dokumen; Kurang>Bersih; Lebih>Bersih'],
+  ['~Berkas|Jumlah sel|Kapasitas|Status|Sheet terbesar', 'Jumlah sel>Kapasitas'],
+  ['~Petugas|Poin|Nota|Klaim|Omzet|Rincian peran', 'Klaim>Nota; Rincian peran>Petugas; Laba>Omzet'],
+  /* Per produk: kolom per cabang beda per toko, jadi kuncinya pendek — ditulis TERAKHIR supaya entri yang lebih
+     khusus menang. */
+  ['~Produk|Qty|Omzet', 'Margin>Omzet; Laba>Omzet; Qty>Produk'],
 ];
 function kolomLipatTabel(judul) {
-  for (const [k, isi] of LIPAT_KOLOM) {
+  for (const [k, isi, awas] of LIPAT_KOLOM) {
     if (!k.slice(1).split('|').every((h) => judul.includes(h))) continue;
     const lipat = isi.split(';').map((x) => x.split('>').map((s) => s.trim()))
       .map(([anak, induk]) => ({ anak: judul.indexOf(anak), induk: judul.indexOf(induk), nama: anak }))
       .filter((x) => x.anak >= 0 && x.induk >= 0);
-    return lipat.length ? lipat : null;
+    if (!lipat.length) return null;
+    if (awas) lipat.awas = awas;   /* PAKET 22.14: kolom teks yang ikut diawasi pemicu 200 px */
+    return lipat;
   }
   return null;
 }
@@ -804,7 +865,8 @@ function terapkanLipatKolom(t, tingkat) {
     if (baris.parentElement === t.tHead) continue;
     for (const x of aktif) {
       const anak = kol.find((k) => k.lebar === 1 && k.awal === x.anak), induk = kol.find((k) => k.lebar === 1 && k.awal === x.induk);
-      if (!anak || !induk || (!anak.sel.textContent.trim() && !anak.sel.querySelector('.lencana, a, img'))) continue;
+      /* PAKET 22.6 (a): sel yang isinya hanya tanda kosong "—" tidak ikut dilipat ("Izin —", "—" di bawah Buka). */
+      if (!anak || !induk || (/^[\u2014\u2013-]?$/.test(anak.sel.textContent.trim()) && !anak.sel.querySelector('.lencana, a, img'))) continue;
       const d = document.createElement('div');
       d.className = 'lk-isi' + (x.kanan ? ' lk-kanan' : '');
       d.title = (x.angka ? x.nama + ' ' : '') + anak.sel.textContent.replace(/\s+/g, ' ').trim();
@@ -817,6 +879,28 @@ function terapkanLipatKolom(t, tingkat) {
   }
   t.dataset.lkTingkat = String(tingkat);
 }
+/* PAKET 22.14 (pemilik 13 Des 2026, keputusan 2): lipat juga menyala saat KOLOM TEKS UTAMA (peran HP "judul") —
+   dan kolom yang diawasi entrinya (elemen ketiga, mis. Status di Laporan Pulsa) — kebagian < min(200 px, lebar yang
+   DIBUTUHKAN isinya bila sebaris), bukan hanya saat tabel meluber. Kebutuhannya diukur dengan huruf SEL ITU
+   SENDIRI (salinan isi berlebar max-content di dalam selnya; diukur dengan huruf body, Riwayat transaksi melipat
+   semua kolomnya di 844–1180). Penghalusan min(…): kolom yang isinya pendek dan sudah utuh tidak memicu lipat.
+   Semua salinan dipasang dulu lalu dibaca sekaligus: satu layout, bukan satu per baris. */
+function butuhSebarisKolom(t, i) {
+  const ukur = [];
+  for (const r of [...t.tBodies].flatMap((tb) => [...tb.rows]).slice(0, 40)) {
+    const k = selPerKolom(r).find((x) => x.lebar === 1 && x.awal === i);
+    if (!k || !k.sel.childNodes.length) continue;
+    const d = document.createElement('div');
+    d.style.cssText = 'position:absolute;visibility:hidden;white-space:nowrap;width:max-content;pointer-events:none';
+    k.sel.childNodes.forEach((n) => { if (!(n.nodeType === 1 && n.classList.contains('lk-isi'))) d.append(n.cloneNode(true)); });
+    d.querySelectorAll('[id]').forEach((x) => x.removeAttribute('id'));
+    k.sel.append(d);
+    ukur.push(d);
+  }
+  const lebar = ukur.reduce((m, d) => Math.max(m, d.getBoundingClientRect().width), 0);
+  ukur.forEach((d) => d.remove());
+  return lebar;
+}
 function hitungLipatKolom(t) {
   const w = t.parentElement;
   if (!t._lipat || !t.isConnected || !w || !w.clientWidth) return;
@@ -824,8 +908,17 @@ function hitungLipatKolom(t) {
   t.dataset.lkLebar = String(w.clientWidth);
   terapkanLipatKolom(t, 0);
   if (window.matchMedia('(max-width: 620px)').matches) return;
+  const kepala = [...t.tHead.rows[0].cells];
+  const pantau = [kepala.findIndex((c) => c.dataset.hpPeran === 'judul'),
+    t._lipat.awas ? kepala.findIndex((c) => c.textContent.trim() === t._lipat.awas) : -1]
+    .filter((i, k, a) => i >= 0 && a.indexOf(i) === k)
+    .map((i) => {
+      const cs = getComputedStyle(kepala[i]);
+      return { i, butuh: Math.min(200, butuhSebarisKolom(t, i) + parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight)) };
+    });
+  const sempit = () => pantau.some((x) => { const l = kepala[x.i].getBoundingClientRect().width; return l > 0 && l < x.butuh - 0.5; });
   let tingkat = 0;
-  while (tingkat < t._lipat.length && w.scrollWidth > w.clientWidth) terapkanLipatKolom(t, ++tingkat);
+  while (tingkat < t._lipat.length && (w.scrollWidth > w.clientWidth || sempit())) terapkanLipatKolom(t, ++tingkat);
 }
 /* Dipasang di bingkai berikutnya (requestAnimationFrame), seperti pantauBarSempit: mengubah tabel di dalam
    panggilan pengamat yang sama melahirkan galat "ResizeObserver loop". */
@@ -840,13 +933,17 @@ function pasangLipatKolom(t, judul) {
   if (!lipat) return;
   const baris = [...t.tBodies].flatMap((tb) => [...tb.rows]).slice(0, 5);
   /* Kolom angka = kolom RATA KANAN (aturan sesi diskusi): ia membawa nama kolomnya; lipatan di bawah kolom induk
-     yang rata kanan ikut rata kanan, juga di baris kaki yang sel induknya kosong. */
+     yang rata kanan ikut rata kanan, juga di baris kaki yang sel induknya kosong.
+     Nominal di baris KETERANGAN (.meta-kecil) tidak menjadikan kolomnya kolom angka (PAKET 22, ADR-0608): "Nota
+     sesudahnya" di Void Nota = lencana + nomor nota + "Rp… · 16 mnt kemudian"; terbaca angka, lipatannya diberi
+     label dan ikut aturan satu-baris lipatan berlabel (app.css) — 270 px tak bisa patah, tabelnya meluber di 667. */
   const kanan = (i) => /^(right|end)$/.test(getComputedStyle(t.tHead.rows[0].cells[i]).textAlign);
   lipat.forEach((x) => {
     x.kanan = kanan(x.induk);
     x.angka = kanan(x.anak) || t.tHead.rows[0].cells[x.anak].classList.contains('angka') || baris.some((r) => {
       const c = selPerKolom(r).find((k) => k.lebar === 1 && k.awal === x.anak);
-      return c && (c.sel.classList.contains('angka') || !!c.sel.querySelector('.rp, .angka-uang') || HP_ANGKA.test(c.sel.textContent.trim()));
+      return c && (c.sel.classList.contains('angka') || [...c.sel.querySelectorAll('.rp, .angka-uang')].some((e) => !e.closest('.meta-kecil'))
+        || HP_ANGKA.test(c.sel.textContent.trim()));
     });
   });
   t._lipat = lipat;
@@ -1018,12 +1115,44 @@ function beriPeranHpDua(t) {
   baris.forEach((r) => { r.cells[0].dataset.hp = 'judul'; r.cells[1].dataset.hp = 'nilai'; });
 }
 
+/* PAKET 22.12 butir 2 (ADR-0688, "dimasukkan ke titik 3 semua aja"): tabel yang dibiarkan utuh di HP (`tetap`:
+   tabel isian R3, atau yang sudah ringkas R2) tetap memasukkan tombol barisnya ke ⋮ — dulu beriPeranHp keluar
+   sebelum sel aksinya diberi peran, jadi Hapus di Ubah prapesan tetap tombol dan terpotong di 768. Kolom berkepala
+   kosong/"Aksi" = aksi (R1). Layar Kasir dikecualikan (aturan tetap). */
+function aksiTabelTetap(t, judul, baris) {
+  if (t.closest('#layarKasir')) return;
+  const kol = judul.map((j, i) => (j === '' || j === 'Aksi' ? i : -1)).filter((i) => i >= 0);
+  if (!kol.length) return;
+  baris.forEach((r) => {
+    if (r.cells.length !== judul.length) return;
+    kol.forEach((i) => { r.cells[i].dataset.hp = 'aksi'; });
+    satuTombolBaris(r);
+  });
+}
+/* PAKET 22.8 butir 2: di daftar HP yang dijepit dua baris hanya NAMA-nya. Sel judul yang punya blok (div/p/br)
+   dibungkus: isi sebaris di depan blok pertama → <span class="hp-nama">. Dulu seluruh sel dijepit, jadi nama yang
+   patah dua baris mendorong keterangannya (SKU, alasan, baris akun) keluar. br pembatasnya TETAP di DOM dan hanya
+   disembunyikan di daftar HP (app.css): dibuang dari DOM, sel berbaris-baris di layar lebar menyatu
+   ("Oppo A18Tempered Glass" di Harga janggal — ditemukan saat memeriksa 22.9). */
+const BLOK_HP = /^(DIV|P|UL|OL|TABLE|SECTION|BR)$/;
+function bungkusNamaHp(td) {
+  if (td.querySelector(':scope > .hp-nama')) return;
+  const anak = [...td.childNodes];
+  const i = anak.findIndex((x) => x.nodeType === 1 && (BLOK_HP.test(x.tagName) || getComputedStyle(x).display === 'block'));
+  if (i <= 0 || !anak.slice(0, i).some((x) => x.textContent.trim())) return;
+  const s = document.createElement('span');
+  s.className = 'hp-nama';
+  if (td.dataset.no) s.dataset.no = td.dataset.no;
+  anak.slice(0, i).forEach((x) => s.appendChild(x));
+  td.insertBefore(s, td.firstChild);
+}
 function beriPeranHp(t, judul) {
-  if (t.dataset.hp === 'tetap' || !t.parentElement || !t.parentElement.classList.contains('gulir-x')) return;
+  if (!t.parentElement || !t.parentElement.classList.contains('gulir-x')) return;
   const th = [...t.tHead.rows[0].cells];
   const baris = [...t.tBodies].flatMap((tb) => [...tb.rows]).filter((r) => !r.querySelector(':scope > td[colspan]'));
+  if (t.dataset.hp === 'tetap') { aksiTabelTetap(t, judul, baris); return; }
   /* R3: tabel isian dibiarkan. */
-  if (baris.some((r) => r.querySelector('input:not([type=checkbox]), select, textarea'))) { t.dataset.hp = 'tetap'; return; }
+  if (baris.some((r) => r.querySelector('input:not([type=checkbox]), select, textarea'))) { t.dataset.hp = 'tetap'; aksiTabelTetap(t, judul, baris); return; }
   /* Kolom angka: dari kepala/kelas sel, atau dari ISI beberapa baris pertama — tabel tulisan
      tangan jarang memberi kelas `angka` pada sel uangnya (yang ada hanya rp()). */
   const contoh = baris.slice(0, 5);
@@ -1041,7 +1170,7 @@ function beriPeranHp(t, judul) {
      kolom sendiri. Atribut, bukan teks: isi sel judul tetap bersih untuk yang membacanya (urut, ukur, cari). */
   const adaNo = judul[0] === '#';
   const tulisan = t.dataset.hpPeran || peranHpTabel(judul) || (adaNo ? peranHpTabel(judul.slice(1)) : '');
-  if (tulisan === 'tetap') { t.dataset.hp = 'tetap'; return; }      /* R2 */
+  if (tulisan === 'tetap') { t.dataset.hp = 'tetap'; aksiTabelTetap(t, judul, baris); return; }      /* R2 */
   const dekl = {};
   String(tulisan).split(';').forEach((bag) => {
     const m = bag.split('=');
@@ -1098,11 +1227,26 @@ function beriPeranHp(t, judul) {
       /* Angka utama yang punya PASANGAN ("Debit|Kredit", "Masuk|Keluar") diberi nama kolomnya — dua-duanya positif,
          jadi tanpa nama arah uangnya hilang di HP (peninjau rilis; pemilik 3 Des 2026, "Nama kolom kecil di depan"). */
       if (p === 'nilai' && nilaiGanda && teks) sel.dataset.hpNama = '';
+      /* Sel ket/nilai di daftar HP disambung SEBARIS (br disembunyikan, app.css). Dua potong yang tidak berspasi di
+         batasnya menyatu: Qty dua barang "2<br>3" terbaca "Qty 23". Pemisah " · " disisipkan, tampil hanya di daftar HP
+         (ditemukan saat memeriksa PAKET 22.9 dengan nota dua barang). */
+      if (p === 'ket' || p === 'nilai') sel.querySelectorAll('br').forEach((br) => {
+        const a = br.previousSibling, b = br.nextSibling;
+        if (!a || !b || (a.nodeType === 1 && a.classList.contains('hp-sela'))) return;
+        const ta = a.textContent, tb = b.textContent;
+        if (!ta || !tb || /\s$/.test(ta) || /^\s/.test(tb)) return;
+        const s = document.createElement('span');
+        s.className = 'hp-sela';
+        s.textContent = ' · ';
+        br.before(s);
+      });
     });
     if (adaNo) {
       const j = r.querySelector(':scope > td[data-hp="judul"]'), n = r.cells[0] ? r.cells[0].textContent.trim() : '';
       if (j && n) j.dataset.no = n;
     }
+    const sj = r.querySelector(':scope > td[data-hp="judul"]');
+    if (sj) bungkusNamaHp(sj);
     satuTombolBaris(r);
     const aksi = r.querySelector(':scope > td[data-hp="aksi"]');
     if (aksi) ukurAksiHp(aksi);
@@ -1232,6 +1376,10 @@ function lipatPetunjuk(akar) {
       if (_pengamatLipat) periksaLipat(kepala);
       return;
     }
+    /* PAKET 22 (ADR-0608): petunjuk berkendali juga tidak dilipat SENDIRI — alasannya sama (kendalinya bisa tersembunyi
+       di baris yang terpotong), dan sejak tombol ikon sebaris berkotak 40 px (22.3, margin −10 px) kotaknya menjulur di
+       bawah baris: paragraf alamat Absensi yang utuh dua baris terbaca "terpotong" dan mendapat Selengkapnya kedua. */
+    if (berkendali) return;
     p.classList.add('petunjuk-lipat');
     if (!_pengamatLipat) _pengamatLipat = new ResizeObserver((es) => es.forEach((e) => periksaLipat(e.target)));
     _pengamatLipat.observe(p);
@@ -1920,7 +2068,7 @@ function tabelWaktu() {
   return `<h3 style="margin-top:22px">Waktu permintaan</h3>
     <p class="petunjuk">Sejak halaman ini terakhir dimuat. <strong>Server</strong> = lama Apps Script
     mengerjakannya; <strong>jalan</strong> = sisanya, yaitu perjalanan bolak-balik.</p>
-    <div class="gulir-x"><table><thead><tr>${kolom.map(k =>
+    <div class="gulir-x"><table class="tabel-kecepatan"><thead><tr>${kolom.map(k =>
       `<th class="${k.angka ? 'angka' : ''}">${esc(k.judul)}</th>`).join('')}</tr></thead>
       <tbody>${r.map(x => `<tr>${kolom.map(k =>
         `<td data-l="${esc(k.judul)}" class="${k.angka ? 'angka' : ''}">${k.isi(x)}</td>`).join('')
@@ -2052,6 +2200,61 @@ function pasangTooltipTab(idMenu) {
   if (!el || !idMenu) return;
   el.querySelectorAll('.tab-modal button').forEach((b) => { const t = istilahTab(idMenu, teksTab(b)); if (b.title !== t) b.title = t; });
 }
+/* PAKET 22.1 (pemilik 13 Des 2026: "kalo pakai mouse kerepotan"): baris tab yang tidak muat mendapat panah
+ * ‹ › di ujungnya — HANYA ke arah yang masih ada tab tersembunyi, dan hanya di perangkat ber-mouse (HP & tablet
+ * digeser jari). Satu penolong untuk SEMUA .tab-modal: dipasang di jalur tulisJudulLayar yang dilewati tiap
+ * layar dan tiap kali tabnya digambar ulang. Panahnya <span>, bukan <button>, supaya tidak tertangkap
+ * pemilih '.tab-modal button' (klik tab, judul layar, tooltip). Klik tab yang terpotong menggesernya sampai
+ * utuh; tab aktif yang diingat (_tabKartuTerakhir) digeser ke pandangan saat bilahnya pertama terlihat.
+ * Roda mouse tegak TIDAK menggeser tab (halaman bisa "tersangkut"). Dijaga uji-panah-tab.mjs. */
+const LEBAR_PANAH_TAB = 52;
+const mouseHalus = () => !!(window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches);
+function segarkanPanahTab(bar) {
+  const kiri = bar.querySelector(':scope > .tab-panah.kiri');
+  const kanan = bar.querySelector(':scope > .tab-panah.kanan');
+  if (!kiri || !kanan) return;
+  const maks = bar.scrollWidth - bar.clientWidth;
+  kiri.classList.toggle('tampil', bar.scrollLeft > 1);
+  kanan.classList.toggle('tampil', bar.scrollLeft < maks - 1);
+}
+function geserTabKePandangan(bar, b) {
+  const rb = bar.getBoundingClientRect(), r = b.getBoundingClientRect();
+  if (!rb.width || !r.width) return;
+  if (r.left < rb.left + LEBAR_PANAH_TAB) bar.scrollLeft -= rb.left + LEBAR_PANAH_TAB - r.left;
+  else if (r.right > rb.right - LEBAR_PANAH_TAB) bar.scrollLeft += r.right - (rb.right - LEBAR_PANAH_TAB);
+}
+function pasangPanahTab(akar) {
+  if (!akar || !mouseHalus()) return;
+  akar.querySelectorAll('.tab-modal').forEach((bar) => {
+    if (!bar.querySelector(':scope > .tab-panah')) {
+      const buat = (arah) => {
+        const s = document.createElement('span');
+        s.className = 'tab-panah ' + arah;
+        s.setAttribute('aria-hidden', 'true');
+        s.innerHTML = '<span>' + (arah === 'kiri' ? ikonAksi('tab_kiri') : ikonAksi('tab_kanan')) + '</span>';
+        s.addEventListener('click', (e) => {
+          e.stopPropagation();
+          bar.scrollBy({ left: (arah === 'kiri' ? -1 : 1) * bar.clientWidth * 0.8, behavior: 'smooth' });
+        });
+        return s;
+      };
+      bar.prepend(buat('kiri'));
+      bar.append(buat('kanan'));
+      if (!bar._panahTab) {
+        bar._panahTab = true;
+        bar.addEventListener('scroll', () => segarkanPanahTab(bar), { passive: true });
+        bar.addEventListener('click', (e) => {
+          const b = e.target && e.target.closest ? e.target.closest('button') : null;
+          if (b && b.parentElement === bar) geserTabKePandangan(bar, b);
+        });
+        if (typeof ResizeObserver === 'function') new ResizeObserver(() => segarkanPanahTab(bar)).observe(bar);
+        const aktif = bar.querySelector(':scope > button.aktif');
+        if (aktif) geserTabKePandangan(bar, aktif);
+      }
+    }
+    segarkanPanahTab(bar);
+  });
+}
 function tulisJudulLayar() {
   const h = $('#judulLayar');
   if (!h) return;
@@ -2060,7 +2263,7 @@ function tulisJudulLayar() {
   const tabEl = el ? Array.from(el.querySelectorAll('.tab-modal button.aktif')).find((b) => b.offsetParent !== null) : null;
   /* Lencana hitungan ada DI DALAM tombol tab: tanpa dibuang, judulnya "Gaji24" (bagian 551). */
   const tab = tabEl ? teksTab(tabEl) : '';
-  if (el) pasangTooltipTab(m.id);
+  if (el) { pasangTooltipTab(m.id); pasangPanahTab(el); }
   const kunci = m ? [m.grup || '', m.label, tab].join('|') : '';
   if (h.dataset.jejak === kunci && h.childNodes.length) return;
   h.dataset.jejak = kunci;
@@ -4223,8 +4426,8 @@ async function lihatStokCabangLain(sku, paksaSegar = false) {
     Admin.modal(`Stok — ${nama}`, `
       <p class="petunjuk">
         ${realtime
-          ? '<span class="lencana hijau">baru dihitung</span> Angka ini dihitung ulang langsung dari mutasi stok tiap cabang.'
-          : `<span class="lencana kuning">ringkasan</span> Diperbarui ${esc(waktuTampil(waktu))}.
+          ? '<span class="lencana hijau">baru dihitung</span>' + selaPil() + 'Angka ini dihitung ulang langsung dari mutasi stok tiap cabang.'
+          : `<span class="lencana kuning">ringkasan</span>${selaPil()}Diperbarui ${esc(waktuTampil(waktu))}.
              Tekan "Cek terkini" sebelum menjanjikan barang ke pelanggan.`}
       </p>
       <div class="gulir-x"><table>
@@ -4233,7 +4436,7 @@ async function lihatStokCabangLain(sku, paksaSegar = false) {
           const q = peta[c] ?? 0;
           const sini = c === APP_STATE.cabang;
           return `<tr>
-            <td>${esc(c)}${sini ? ' <span class="lencana">cabang ini</span>' : ''}</td>
+            <td>${esc(c)}${sini ? selaPil() + '<span class="lencana">cabang ini</span>' : ''}</td>
             <td class="angka" style="font-size:var(--fs-17);font-weight:700;${q > 0 ? '' : 'color:var(--teks-redup)'}">${q}</td>
             <td>${q > 0 ? '<span class="lencana hijau">tersedia</span>' : '<span class="lencana">kosong</span>'}</td>
           </tr>`;
@@ -4670,7 +4873,7 @@ const Tahanan = (() => {
       <div class="tahanan ${t.tanggal !== hariIni ? 'lewat' : ''}" data-id="${esc(t.id)}">
         <div class="tahanan-info">
           <div class="judul">${esc(judulTahanan(t))}</div>
-          <div class="rinci">${esc(t.jam)}${t.tanggal !== hariIni ? ' · <span class="lencana kuning">kemarin</span>' : ''}
+          <div class="rinci">${esc(t.jam)}${t.tanggal !== hariIni ? ' ·' + selaPil() + '<span class="lencana kuning">kemarin</span>' : ''}
             · ${t.jumlah_item} item · <strong>${rp(t.total)}</strong>
             ${t.pelanggan?.nama && t.label ? ' · ' + esc(t.pelanggan.nama) : ''}</div>
         </div>
@@ -6261,7 +6464,7 @@ async function muatDaftarShift() {
     /* Keduanya di LUAR wadah yang ditandai basi, jadi tandanya dibawa sendiri (bagian 546). */
     const lama = segar ? '' : '<p class="petunjuk sh-lama">Angka tersimpan, belum diperbarui.</p>';
     isiSamping(kolCabang && hariIni && d.boleh_semua ? lama + htmlPapanShift(rows, segar) : '',
-      lintas && rows.length ? lama + petakAngka(angkaShiftLayar(d), 'petak-4') : '');
+      lintas && rows.length ? lama + petakAngka(angkaShiftLayar(d), 'petak-4 petak-rapat') : '');
     if (!rows.length) {
       wadah.innerHTML = '<p style="color:var(--teks-redup)">Tidak ada shift pada rentang ini.</p>';
       return;
@@ -6274,7 +6477,7 @@ async function muatDaftarShift() {
         <td>${esc(r.id_shift)}</td>
         <td>${kasirTampil(r)}</td>
         <td>${esc(waktuTampil(r.buka).substring(0, 14))}</td>
-        <td>${r.tutup ? esc(waktuTampil(r.tutup).substring(0, 14)) + lencanaSetoran(r.setoran) : '<span class="lencana hijau">berjalan</span>'}</td>
+        <td>${r.tutup ? esc(waktuTampil(r.tutup).substring(0, 14)) + (r.setoran ? selaPil() : '') + lencanaSetoran(r.setoran) : '<span class="lencana hijau">berjalan</span>'}</td>
         <td class="angka">${r.tutup ? r.jumlah_nota : '—'}</td>
         <td class="angka">${r.tutup ? rp(r.total_penjualan) : '—'}</td>
         <td class="angka">${r.tutup
@@ -7212,7 +7415,7 @@ function gambarLapPelanggan(w, d) {
   const urut = LAP.urutPelanggan in URUT_PELANGGAN ? LAP.urutPelanggan : 'bersih';
   w.innerHTML = `
     ${(d.gagal || []).length ? `<div class="pesan peringatan">Sebagian cabang gagal dibaca — peringkat di bawah TIDAK lengkap: ${esc(d.gagal.join(' · '))}</div>` : ''}
-    ${petakAngka(angkaPelangganLaporan(d), 'petak-4')}
+    ${petakAngka(angkaPelangganLaporan(d), 'petak-4 petak-rapat')}
     <div class="kartu"><div class="saring-baris">
       <div class="kendali-tetap"><label for="lapUrutPelanggan">Urutkan</label>
         <select id="lapUrutPelanggan" class="kendali-tetap">${Object.keys(URUT_PELANGGAN).map(k =>
@@ -7343,12 +7546,15 @@ function isiDokumenPelanggan(pel, d, cetak) {
     return `<p class="sub">${kepala}</p>${kotakCetakLaporan(kotak)}${terpotong}` +
       nota.map(x => `<h3>${judulNota(x)} — ${rp(x.total)}</h3>${tabelItem(x)}`).join('') + daftarRetur;
   }
+  /* PAKET 22.12 butir 3: di LAYAR tabelnya dibungkus .gulir-x — beriPeranHp dan pasangLipatKolom hanya bekerja di
+     dalamnya. Dulu tabel Retur 436 px di pop-up HP 314 px: kolom Nominal hilang, Tutup di luar layar. Kertas tidak berubah. */
+  const gulir = (h) => h.replace(/<table\b/g, '<div class="gulir-x"><table').replace(/<\/table>/g, '</table></div>');
   return `<p class="petunjuk" style="margin:0 0 10px">${kepala}</p>
     ${petakAngka(kotak, 'petak-4')}${terpotong}
     ${nota.length ? nota.map((x, i) => `<details class="nota-pelanggan"${i === 0 ? ' open' : ''}>
-      <summary><span>${judulNota(x)}</span><strong>${rp(x.total)}</strong></summary>${tabelItem(x)}</details>`).join('')
+      <summary><span>${judulNota(x)}</span><strong>${rp(x.total)}</strong></summary>${gulir(tabelItem(x))}</details>`).join('')
       : '<p class="petunjuk">Tidak ada nota pada rentang ini.</p>'}
-    ${daftarRetur}`;
+    ${gulir(daftarRetur)}`;
 }
 
 /** Dokumen pelanggan: modal berisi semua nota + retur, tombol Cetak A4. */
@@ -7430,8 +7636,11 @@ const tiketLaporanBasi = (t) =>
 /* `attr(baris)` opsional (bagian 396): atribut <tr>, mis. baris yang bisa diklik. */
 /* Kolom pertama `Peringkat.kolom()` (ADR-0647) = daftar peringkat: nomornya diberi di sini, satu tempat. */
 const nomoriBilaPeringkat = (kolom, baris) => (kolom[0] && kolom[0].peringkat ? Peringkat.nomori(baris) : baris);
+/* PAKET 22.5 (aturan 2 + 8): judul yang sama dengan nama tabnya ditandai `judul-tab` — tidak tampil, tetap ada untuk
+   pembaca layar dan penanda bagian. */
+const LAP_JUDUL_TAB = ['Riwayat transaksi', 'Per shift', 'Per petugas', 'Per pelanggan'];
 const lapTabel = (judul, kolom, baris, kosong, attr, petunjuk, ekor = '') => `<div class="kartu" data-bagian="${esc(judul)}">
-  <h3>${esc(judul)}</h3>${baris.length && petunjuk ? petunjuk : ''}
+  <h3${LAP_JUDUL_TAB.includes(judul) ? ' class="judul-tab"' : ''}>${esc(judul)}</h3>${baris.length && petunjuk ? petunjuk : ''}
   ${nomoriBilaPeringkat(kolom, baris).length ? `<div class="gulir-x"><table>
     <thead><tr>${kolom.map(k => `<th class="${((k.angka ? 'angka ' : '') + (k.kelas || '')).trim()}">${esc(k.judul)}</th>`).join('')}</tr></thead>
     <tbody>${baris.map(b => `<tr${attr ? ' ' + attr(b) : ''}>${kolom.map(k => {
@@ -7638,7 +7847,7 @@ const KOLOM_LAP = {
        menampilkan `2026-08-24 20:10` — ISO mentah, satu-satunya bentuk
        tanggal yang berbeda dari seluruh aplikasi. */
     { judul: 'Buka', render: x => esc(waktuTampil(x.buka)) },
-    { judul: 'Tutup', render: x => x.tutup ? esc(waktuTampil(x.tutup)) + lencanaSetoran(x.setoran) : '—' },
+    { judul: 'Tutup', render: x => x.tutup ? esc(waktuTampil(x.tutup)) + (x.setoran ? selaPil() : '') + lencanaSetoran(x.setoran) : '—' },
     { judul: 'Nota', angka: true, render: x => x.jumlah_nota },
     { judul: 'Penjualan', angka: true, render: x => rp(x.total_penjualan) },
     { judul: 'Kas awal', angka: true, render: x => rp(x.kas_awal) },
@@ -7848,7 +8057,7 @@ function gambarLapRingkas(w, d) {
  */
 function gambarLapNota(w, d) {
   w.innerHTML = `
-    ${petakAngka(angkaNotaLaporan(d), 'petak-4')}
+    ${petakAngka(angkaNotaLaporan(d), 'petak-4 petak-rapat')}
     ${d.terpotong ? `<div class="pesan peringatan">Daftarnya dipotong pada
        ${d.batas} baris dari ${d.jumlah_cocok} nota yang cocok. Persempit
        rentang tanggalnya untuk melihat sisanya.</div>` : ''}
@@ -7915,7 +8124,7 @@ function gambarLapNotaTabel(d) {
 
 function gambarLapShift(w, d) {
   w.innerHTML = `
-    ${petakAngka(angkaShiftLaporan(d), 'petak-4')}
+    ${petakAngka(angkaShiftLaporan(d), 'petak-4 petak-rapat')}
     ${lapTabel('Per shift', KOLOM_LAP.shift(), d.shift || [], 'Tidak ada shift pada rentang ini.', b => atributSaringNota({ cabang: b.cabang, id_shift: b.id_shift, judul: b.id_shift }), PETUNJUK_KLIK_BARIS('Klik baris untuk membuka nota-nota shift itu.'))}`;
 }
 
@@ -7927,7 +8136,7 @@ const kalimatBobot = (bobot) => Object.keys(bobot || {}).length
 
 function gambarLapPetugas(w, d) {
   w.innerHTML = `
-    ${petakAngka(angkaPetugasLaporan(d), 'petak-4')}
+    ${petakAngka(angkaPetugasLaporan(d), 'petak-4 petak-rapat')}
     <div class="kartu" data-bagian="Bobot peran">
       <h3>Bobot peran</h3>
       <p class="petunjuk">${kalimatBobot(d.bobot)}</p>
@@ -7951,7 +8160,7 @@ function gambarLapPetugas(w, d) {
 function gambarLapVoid(w, d) {
   const rows = d.nota || [];
   w.innerHTML = `
-    ${petakAngka(angkaVoidLaporan(d), 'petak-4')}
+    ${petakAngka(angkaVoidLaporan(d), 'petak-4 petak-rapat')}
     ${lapTabel('Riwayat void', KOLOM_LAP.void(), rows, 'Tidak ada nota yang di-void pada rentang ini.', b => atributBukaNota(b.cabang, b.uuid), petunjukNota())}
     ${lapTabel('Barang pada nota yang di-void', KOLOM_LAP.voidItem(), barisItemVoid(rows),
                'Tidak ada rincian barang.', b => atributBukaNota(b.cabang, b.uuid_nota), petunjukNota())}`;
@@ -8331,7 +8540,7 @@ function gambarLapKerugian(w, d) {
   w.innerHTML = `
     ${barisKet([], 'laporan keuangan')}
     ${catatanMasalahKerugian(d)}
-    ${petakAngka(angkaKerugianLaporan(d), 'petak-4')}
+    ${petakAngka(angkaKerugianLaporan(d), 'petak-4 petak-rapat')}
     ${lapTabel('Susut stok opname · akun 5-1200 Selisih Persediaan', KOLOM_LAP.opnameRugi(),
                d.opname || [], 'Tidak ada stok opname yang diposting pada rentang ini.',
                b => b.uuid ? atributSumber('opname', 'Buka stok opname ' + b.no_dokumen, 'opname', { uuid: b.uuid, cabang: b.cabang }) : '',
@@ -8340,7 +8549,7 @@ function gambarLapKerugian(w, d) {
                d.rusak || [], 'Tidak ada barang rusak yang diretur pada rentang ini.',
                b => atributBukaNota(b.cabang, b.uuid_penjualan, b.uuid), petunjukNota('Klik baris untuk membuka nota asalnya.'))}
     ${catatanRisikoKerugian(d)}
-    ${petakAngka(angkaRisikoLaporan(d), 'petak-4')}
+    ${petakAngka(angkaRisikoLaporan(d), 'petak-4 petak-rapat')}
     ${d.bisa_diam
       ? lapTabel('Stok yang tidak terjual pada periode ini' +
                  (dipotong ? ' · ' + KR_BATAS_DIAM + ' teratas dari ' + dm.length : ''),
@@ -8706,7 +8915,7 @@ async function tampilkanJurnalManual() {
     const daftar = (d.jurnal || []);
     const baris = (j) => `<tr ${atributJurnal(j.uuid)}>
       <td data-l="Tanggal">${esc(tglTampil(j.tanggal))}<span class="petunjuk" style="display:block">${esc(j.no_jurnal)} · ${esc(j.cabang)}</span></td>
-      <td data-l="Keterangan">${j.pembalik ? '<span class="lencana">pembalik</span>' + ' ' : ''}${j.dibalik_oleh ? '<span class="lencana">sudah dibalik</span>' + ' ' : ''}${esc(j.keterangan)}
+      <td data-l="Keterangan">${j.pembalik ? '<span class="lencana">pembalik</span>' + selaPil() : ''}${j.dibalik_oleh ? '<span class="lencana">sudah dibalik</span>' + selaPil() : ''}${esc(j.keterangan)}
         <span class="petunjuk" style="display:block">${j.baris.map(b =>
           `${esc(b.kode_akun)} ${esc(b.nama_akun)}: ${b.debit ? 'D ' + rpTeks(b.debit) : 'K ' + rpTeks(b.kredit)}`).join(' · ')}</span></td>
       <td class="kanan" data-l="Nominal">${rp(j.total)}</td>
@@ -8981,15 +9190,14 @@ async function bukaRincianJurnal(uuid, akun) {
   if (!masih()) return;
   const lintas = new Set(d.baris.map(b => b.cabang)).size > 1;
   const baris = d.baris.map(b => `<tr${b.kode_akun === akun ? ' class="sorot-akun"' : ''}>
-      <td data-l="Akun">${esc(b.kode_akun)} ${esc(b.nama_akun)}${b.kode_akun === akun ? ' <span class="lencana kuning">akun ini</span>' : ''}
+      <td data-l="Akun">${esc(b.kode_akun)} ${esc(b.nama_akun)}${b.kode_akun === akun ? selaPil() + '<span class="lencana kuning">akun ini</span>' : ''}
         ${lintas || (b.keterangan && b.keterangan !== d.keterangan) ? `<span class="petunjuk" style="display:block;margin:0">${[lintas ? namaCabangBuku(b.cabang) : '', b.keterangan !== d.keterangan ? b.keterangan : ''].filter(Boolean).map(esc).join(' · ')}</span>` : ''}</td>
       <td class="kanan" data-l="Debit">${b.debit ? rp(b.debit) : ''}</td>
       <td class="kanan" data-l="Kredit">${b.kredit ? rp(b.kredit) : ''}</td></tr>`).join('');
   const jd = d.dokumen && DOKUMEN_SUMBER[d.dokumen.jenis];
   const bisaDok = !!jd && bolehIzin(jd[0], 'lihat');
   Admin.dokumen('Rincian jurnal', `
-    <p class="petunjuk" style="margin:0 0 10px">${esc(d.no_jurnal)} · ${esc(tglTampil(d.tanggal))} · ${esc(SUMBER_JURNAL[d.sumber] || d.sumber || '—')} · ${esc(namaCabangBuku(d.cabang))}
-      ${d.pembalik ? ' <span class="lencana abu">pembalik</span>' : ''}<br>${esc(d.keterangan)}</p>
+    <p class="petunjuk" style="margin:0 0 10px">${esc(d.no_jurnal)} · ${esc(tglTampil(d.tanggal))} · ${esc(SUMBER_JURNAL[d.sumber] || d.sumber || '—')} · ${esc(namaCabangBuku(d.cabang))}${d.pembalik ? selaPil() + '<span class="lencana abu">pembalik</span>' : ''}<br>${esc(d.keterangan)}</p>
     <div class="gulir-x"><table id="tabelRincianJurnal">
       <thead><tr><th>Akun</th><th class="kanan">Debit</th><th class="kanan">Kredit</th></tr></thead>
       <tbody>${baris}
@@ -9037,7 +9245,7 @@ async function bukaRincianNota(cabang, uuid, retur) {
     const arah = r.selisih > 0 ? 'dibayar pelanggan' : r.selisih < 0 ? 'dikembalikan ke pelanggan' : 'tanpa selisih';
     const cara = r.selisih && r.metode_selisih ? ' · ' + labelMetode(r.metode_selisih) : '';
     return `<p class="petunjuk retur-kepala" data-retur="${esc(r.uuid)}" style="margin:0 0 8px"><strong>${esc(r.no_dokumen)}</strong>${
-        r.uuid === retur ? ' <span class="lencana kuning">retur ini</span>' : ''}<br>${baris2}${r.alasan ? '<br>Alasan: ' + esc(r.alasan) : ''}</p>${
+        r.uuid === retur ? selaPil() + '<span class="lencana kuning">retur ini</span>' : ''}<br>${baris2}${r.alasan ? '<br>Alasan: ' + esc(r.alasan) : ''}</p>${
       kembali.length ? `<div class="gulir-x"><table class="tabel-retur-kembali"><thead><tr><th>Barang kembali</th><th class="kanan">Qty</th><th>Kondisi</th><th class="kanan">Nilai</th></tr></thead><tbody>${
         kembali.map(i => `<tr><td data-l="Barang kembali">${namaDulu(i.nama, i.nama_saat)}</td><td class="kanan" data-l="Qty">${qty(i)}</td>
           <td data-l="Kondisi">${lencanaKondisi(i.kondisi)}</td><td class="kanan" data-l="Nilai">${i.subtotal ? rp(i.subtotal) : ''}</td></tr>`).join('')}</tbody></table></div>` : ''}${

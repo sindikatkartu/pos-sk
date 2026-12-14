@@ -1561,10 +1561,20 @@ function lencanaSetoran(status, teksSaja) {
     if (status === 'BELUM') return '<span class="teks-setoran kuning">belum disetor</span>';
     return '';
   }
-  if (status === 'DITERIMA') return ' <span class="lencana hijau">diterima</span>';
-  if (status === 'BELUM') return ' <span class="lencana kuning">belum disetor</span>';
+  /* PAKET 22.17 butir 4: pil SAJA, tanpa spasi — pemanggil di aliran teks (sel tabel) menambah selaPil();
+     kartu shift HP (flex ber-gap 8) tidak, sebab di flex sela jadi butir sendiri dan gap terhitung dua kali. */
+  if (status === 'DITERIMA') return '<span class="lencana hijau">diterima</span>';
+  if (status === 'BELUM') return '<span class="lencana kuning">belum disetor</span>';
   return '';
 }
+
+/**
+ * PAKET 22.17 butir 4: jarak teks ↔ pil 8 px di ALIRAN TEKS. Spasinya tetap spasi (`.sela-pil`
+ * font-size 0 + word-spacing 8 px): sebaris 8 px; saat pil turun baris ia hilang di ujung baris
+ * seperti spasi biasa, jadi pil mulai rata kiri. textContent tetap satu spasi. JANGAN dipakai di
+ * wadah flex/grid — di sana ia butir sendiri dan gap terhitung dua kali.
+ */
+function selaPil() { return '<span class="sela-pil"> </span>'; }
 
 function lencanaStok(qty, stokMin, opsi) {
   const o = opsi || {};
@@ -1685,9 +1695,13 @@ const PETUNJUK_KLIK_BARIS = (teks) => '<p class="petunjuk-klik">' + teks + '</p>
  */
 function barisKet(bagian, tentang, label) {
   const isi = (bagian || []).filter(Boolean);
-  if (isi.length && /^[a-z]/.test(isi[0])) isi[0] = isi[0][0].toUpperCase() + isi[0].slice(1);
+  /* Pil (lencana) berdiri sebagai bagiannya sendiri: dipisah selaPil() (8 px, PAKET 22.17), bukan " · " yang
+     menempelkannya 2 px ke teks. Huruf besar untuk teks pertama sesudah pil pembuka. */
+  const pil = (x) => /^<span class="lencana[ "]/.test(x);
+  const awal = isi.findIndex((x) => !pil(x));
+  if (awal >= 0 && /^[a-z]/.test(isi[awal]) && isi.slice(0, awal).every(pil)) isi[awal] = isi[awal][0].toUpperCase() + isi[awal].slice(1);
   if (tentang || label) isi.push('<button type="button" class="tautan-tentang" aria-expanded="false">' + (label || 'Tentang ' + tentang) + '</button>');
-  return isi.length ? '<p class="baris-ket">' + isi.join(' · ') + '</p>' : '';
+  return isi.length ? '<p class="baris-ket">' + isi.map((x, i) => (i ? (pil(x) || pil(isi[i - 1]) ? selaPil() : ' · ') : '') + x).join('') + '</p>' : '';
 }
 /** "2026-12" (atau "2026-12-01" dari Sheets) → "Desember 2026" — keterangan periode bulanan di baris keterangan. */
 function teksBulan(p) {
@@ -2262,7 +2276,12 @@ var IKON_SUMBER = {
   terang    : 'sun',
   gelap     : 'moon',
   /* --- Layar Keuangan --- */
-  neraca    : 'scale'
+  neraca    : 'scale',
+  /* PAKET 22.3: salin alamat absen (Absensi) — ikon polos, bukan tombol berteks. */
+  salin     : 'copy',
+  /* PAKET 22.1: panah baris tab yang tidak muat (perangkat ber-mouse). */
+  tab_kiri  : 'chevron-left',
+  tab_kanan : 'chevron-right'
 };
 
 var IKON = {
@@ -2429,7 +2448,10 @@ var IKON = {
   terang    : '<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>',
   gelap     : '<path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/>',
   /* --- Layar Keuangan --- */
-  neraca    : '<path d="M12 3v18"/><path d="m19 8 3 8a5 5 0 0 1-6 0zV7"/><path d="M3 7h1a17 17 0 0 0 8-2 17 17 0 0 0 8 2h1"/><path d="m5 8 3 8a5 5 0 0 1-6 0zV7"/><path d="M7 21h10"/>'
+  neraca    : '<path d="M12 3v18"/><path d="m19 8 3 8a5 5 0 0 1-6 0zV7"/><path d="M3 7h1a17 17 0 0 0 8-2 17 17 0 0 0 8 2h1"/><path d="m5 8 3 8a5 5 0 0 1-6 0zV7"/><path d="M7 21h10"/>',
+  salin     : '<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
+  tab_kiri  : '<path d="m15 18-6-6 6-6"/>',
+  tab_kanan : '<path d="m9 18 6-6-6-6"/>'
 };
 /** SVG ikon. Kosong bila namanya tidak dikenal — bukan ikon acak. */
 function ikonAksi(nama) {

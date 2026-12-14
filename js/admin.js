@@ -169,14 +169,32 @@ const Admin = (() => {
        supaya ukuran huruf mengikuti tema dan kartu tempatnya berada. */
     const probe = document.createElement('table');
     probe.style.cssText = 'position:absolute;visibility:hidden;pointer-events:none';
-    probe.innerHTML = '<thead><tr><th class="angka bisa-urut">0</th></tr></thead><tbody><tr><td class="angka">0</td></tr></tbody>';
+    probe.innerHTML = '<thead><tr><th class="angka bisa-urut">0</th></tr></thead><tbody><tr><td class="angka"><span class="lkd-digit">0000000000</span><span class="st">0</span></td><td class="lkd-teks">0</td></tr></tbody>';
     wadah.appendChild(probe);
     const fontDari = (el) => { const c = getComputedStyle(el); return `${c.fontStyle} ${c.fontWeight} ${c.fontSize} ${c.fontFamily}`; };
     const fontTh = fontDari(probe.querySelector('th')), fontTd = fontDari(probe.querySelector('td'));
-    const padTd = (() => { const c = getComputedStyle(probe.querySelector('td')); return parseFloat(c.paddingLeft) + parseFloat(c.paddingRight); })();
+    /* PAKET 22.14 (cacat kode yang sejenis temuan 1, ADR-0608): kanvas tidak mengenal tabular-nums — "0" proporsional
+       lebih lebar dari digit tabular yang TAMPIL (kolom Nilai +10 px di data contoh). Lebar satu digit dibaca dari sel
+       sungguhan. Label Status (`.st`) tampil 12 px tebal 600, bukan huruf sel: diukur dengan hurufnya sendiri (+44 px). */
+    const lebarDigit = probe.querySelector('.lkd-digit').getBoundingClientRect().width / 10;
+    const fontSt = fontDari(probe.querySelector('.st'));
+    /* Padding sel angka dan sel teks BERBEDA (`.layar td.angka` 8 px, sel teks 10 px di < 1200 / 14 px) — dulu padding
+       sel angka dipakai untuk semua kolom, jadi kolom teks kurang 4 px dan label Status "Menipis & laku" patah di 1024
+       begitu pemesanan berlebih lain dibuang (PAKET 22.14, cacat kode ADR-0608). */
+    const padDari = (el) => { const c = getComputedStyle(el); return parseFloat(c.paddingLeft) + parseFloat(c.paddingRight); };
+    const padAngka = padDari(probe.querySelector('td.angka')), padTeks = padDari(probe.querySelector('td.lkd-teks'));
     probe.remove();
+    const rpTampil = !!wadah.closest('#layarKasir');   /* di luar Kasir "Rp" di sel disembunyikan (tabel-uang) */
     const ctx = document.createElement('canvas').getContext('2d');
     const ukur = (font, t) => { ctx.font = font; return ctx.measureText(t).width; };
+    /* Satu baris sel: "\u0001…\u0002" = label .st utuh (lihat penggantinya di bawah); angka = digit tabular. */
+    const ukurSel = (t, angka) => {
+      const st = /^\u0001([^\u0001\u0002]*)\u0002$/.exec(t);
+      if (st) return ukur(fontSt, st[1]);
+      t = t.replace(/[\u0001\u0002]/g, '');
+      if (!angka || !lebarDigit) return ukur(fontTd, angka ? t.replace(/\d/g, '0') : t);
+      return ukur(fontTd, t.replace(/\d/g, '')) + (t.match(/\d/g) || []).length * lebarDigit;
+    };
     const lebar = {}, patah = {};
     for (const k of kolom) {
       if (!k.judul || k.lentur) continue;
@@ -191,6 +209,8 @@ const Admin = (() => {
          Nama di tablet tegak tinggal 77 px, patah empat baris. */
       const pecahBaris = (html) => html.replace(/<div class="meta-kecil"[^>]*>[\s\S]*?<\/div>/g, '')
         .replace(/<(div|br|p)\b[^>]*>/gi, '\n').replace(/<[^>]*>/g, '')
+        /* Teks dari esc() diukur seperti TAMPILNYA: "Menipis &amp; laku" dulu terukur 4 huruf lebih panjang (PAKET 22.14). */
+        .replace(/&(amp|lt|gt|quot|#39);/g, (m, e) => ({ amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'" })[e])
         .split('\n').map(t => t.replace(/\s+/g, ' ').trim()).filter(Boolean);
       for (const r of semua) {
         let html = k.render ? String(k.render(r)) : k.tgl ? String(tglTampil(r[k.kunci])) : String(r[k.kunci] ?? '');
@@ -200,18 +220,25 @@ const Admin = (() => {
            di tablet (bagian 233). Pembungkus <span class="angka-uang"> (huruf
            uang, 8 Okt 2026) juga bukan lencana — tanpa baris kedua cacat yang
            sama kembali: kolom harga +18 px, Nama Produk di tablet 170 → 137 px. */
-        html = html.replace(/<span class="rp">Rp<\/span>/g, 'Rp')
-          .replace(/<span class="angka-uang">([^<]*)<\/span>/g, '$1');
-        if (html.indexOf('<') !== -1) markup = true;
+        /* PAKET 22.14 temuan 1 (cacat kode, ADR-0608): "Rp" di sel TIDAK tampil — rapikanTabelUang memberi setiap
+           tabel ber-Rp di luar Kasir kelas `tabel-uang` (`.rp { display: none }`) — jadi tidak ikut diukur. Dan
+           jatah 18 px hanya untuk sel yang memuat LENCANA: dulu tag apa pun (`uang-minus` stok minus yang disengaja,
+           `meta-kecil` di bawah HPP) memberi jatah itu ke seluruh kolom. Nilai 146 → 109 px, HPP rata2 121 → 103 px
+           di data toko; Nama Stok 77 → ±170 px di 1080 bersidebar. */
+        html = html.replace(/<span class="rp">Rp<\/span>/g, rpTampil ? 'Rp' : '')
+          .replace(/<span class="angka-uang">([^<]*)<\/span>/g, '$1')
+          .replace(/<span class="st\b[^"]*">([^<]*)<\/span>/g, '\u0001$1\u0002');
+        if (/class="[^"]*\blencana\b/.test(html)) markup = true;
         pecahBaris(html).forEach(t => unik.add(t));
       }
       /* Lencana (stok menipis/habis) menambah padding & tepi di sekitar angkanya. */
-      const jadi = (m) => Math.ceil(m + padTd + (markup ? 18 : 0) + 1);
+      const jadi = (m) => Math.ceil(m + (k.angka ? padAngka : padTeks) + (markup ? 18 : 0) + 1);
       let maksKata = 0;
       for (const t of unik) {
-        const w = ukur(fontTd, k.angka ? t.replace(/\d/g, '0') : t);
+        const w = ukurSel(t, k.angka);
         if (w > maks) maks = w;
-        if (k.patah) t.split(' ').forEach(x => { const wk = ukur(fontTd, x); if (wk > maksKata) maksKata = wk; });
+        const fKata = /^\u0001[^\u0001\u0002]*\u0002$/.test(t) ? fontSt : fontTd;
+        if (k.patah) t.replace(/[\u0001\u0002]/g, '').split(' ').forEach(x => { const wk = ukur(fKata, x); if (wk > maksKata) maksKata = wk; });
       }
       lebar[k.judul] = jadi(maks);
       if (k.patah) patah[k.judul] = { penuh: jadi(maks), kata: jadi(Math.max(maksKata, ukur(fontTh, k.judul) + 12)) };
@@ -1516,8 +1543,11 @@ const Admin = (() => {
        di 1044px angkanya terpotong jadi "Rp 952.…" — petak 32px + celah
        memakan lebar yang dulu dipakai tiga angka terakhir. Di baris label
        ruangnya memang tersisa, dan angkanya kembali selebar kotak. */
+    /* `nominal` (PAKET 22.13, pemilik 13 Des 2026): kelas kapasitas kotak — 'satuan' (satu nota/dokumen, rata-rata:
+       Rp 999.999.999) atau 'harga' (harga barang per unit: Rp 99.999.999). Tanpa tanda = TOTAL (Rp 9.999.999.999),
+       bawaan yang aman. Dibaca uji-nominal. */
     const isi = `<div class="mini-kepala"><div class="mini-label">${esc(label)}</div></div>
-      <div class="mini-nilai">${nilai}</div>
+      <div class="mini-nilai"${o.nominal ? ` data-nominal="${esc(o.nominal)}"` : ''}>${nilai}</div>
       <div class="mini-ekor">${ekor || ''}</div>`;
     /* `atribut` (Paket 2 butir 2.6): kotak yang membuka SUMBER angkanya lewat pendengar klik
        sumber (atributSaringNota, atributBukaAkun …) — bukan sekadar pindah layar. Kelasnya
@@ -1815,9 +1845,12 @@ const Admin = (() => {
         break;
       case 'opname_utang':
         judul = 'Stok opname belum diposting & utang per supplier';
-        kolom = [{ judul: 'Jenis', kunci: 'jenis' }, { judul: 'Keterangan', kunci: 'ket' }, { judul: 'Status / jatuh tempo', kunci: 'st' }, { judul: 'Nilai', angka: true, kunci: 'nilai' }];
-        baris = (mon.opname || []).map(o => ({ jenis: 'opname', ket: o.no_dokumen + ' · ' + o.cabang + ' · ' + (o.nama || o.id_user || ''), st: labelStatus(o.status) + ' · sejak ' + waktuTampil(o.waktu_buka), nilai: o.jumlah_selisih + ' selisih' }))
-          .concat(((mon.utang && mon.utang.daftar) || []).map(u => ({ jenis: 'utang', ket: u.nama_supplier, st: u.hari_telat > 0 ? 'telat ' + u.hari_telat + ' hari' : 'jatuh tempo ' + tglTampil(u.jatuh_tempo), nilai: rp(u.sisa) })));
+        /* PAKET 22.6 (cacat kode, ADR-0608): kolom ber-`kunci` di-esc oleh tabelPolosDasar, jadi rp() di baris utang
+           tampil sebagai kode HTML. Baris membawa angka MENTAH; kolom Nilai merender sendiri dan mengurut angka mentah. */
+        kolom = [{ judul: 'Jenis', kunci: 'jenis' }, { judul: 'Keterangan', kunci: 'ket' }, { judul: 'Status / jatuh tempo', kunci: 'st' },
+          { judul: 'Nilai', angka: true, nilai: r => r.mentah, render: r => r.jenis === 'utang' ? rp(r.sisa) : esc(r.nilai) }];
+        baris = (mon.opname || []).map(o => ({ jenis: 'opname', ket: o.no_dokumen + ' · ' + o.cabang + ' · ' + (o.nama || o.id_user || ''), st: labelStatus(o.status) + ' · sejak ' + waktuTampil(o.waktu_buka), nilai: o.jumlah_selisih + ' selisih', mentah: Number(o.jumlah_selisih) || 0 }))
+          .concat(((mon.utang && mon.utang.daftar) || []).map(u => ({ jenis: 'utang', ket: u.nama_supplier, st: u.hari_telat > 0 ? 'telat ' + u.hari_telat + ' hari' : 'jatuh tempo ' + tglTampil(u.jatuh_tempo), sisa: u.sisa, mentah: Number(u.sisa) || 0 })));
         break;
       case 'shift':
         judul = 'Shift hari ini per cabang';
@@ -2465,7 +2498,7 @@ const Admin = (() => {
             { ikon: 'nota', warna: 'ungu', atribut: saringDash(d, 'Nota Dashboard') }),
           /* Paket 2 butir 2.6 tahap 2: angka HITUNGAN → kotak "asal angka" berisi rumusnya. */
           kotakMini('Rata-rata/nota', rp(k.rata_nota || 0), lencanaSelisih(k.rata_nota, l.rata_nota),
-            { ikon: 'rata', warna: 'teal', atribut: k.nota ? atributAsalAngka({ judul: 'Rata-rata/nota', ket: 'Omzet dibagi jumlah nota pada periode ini.',
+            { ikon: 'rata', warna: 'teal', nominal: 'satuan', atribut: k.nota ? atributAsalAngka({ judul: 'Rata-rata/nota', ket: 'Omzet dibagi jumlah nota pada periode ini.',
                 baris: [{ label: 'Omzet', nilai: k.omzet, atribut: saringDash(d, 'Omzet Dashboard') }, { label: '(÷) Nota', nilai: k.nota, atribut: saringDash(d, 'Nota Dashboard') }],
                 total: { label: 'Rata-rata/nota', nilai: k.rata_nota || 0 } }) : '' }),
           /* Laba kotor TIDAK diklik sampai kotak "asal angka" tiba (tahap 2): dulu membuka Laporan
@@ -3447,9 +3480,10 @@ const Admin = (() => {
             ${menuLainProduk()}
           </div>
         </div>
-      </div>
-      <div class="kartu" id="wadahTabelProduk">
-        ${isiTabelProduk(baris, modal, saring, kolomAktif, hitung)}
+        ${/* PAKET 22.5 (aturan 1): saringan, tombol, dan tabel dalam SATU kartu. */ ''}
+        <div id="wadahTabelProduk">
+          ${isiTabelProduk(baris, modal, saring, kolomAktif, hitung)}
+        </div>
       </div>`;
   }
 
@@ -3708,7 +3742,7 @@ const Admin = (() => {
   /** Lencana "hanya SK01" di sebelah nama; kosong untuk SKU semua cabang. */
   function lencanaCabangProduk(r) {
     if (!produkDibatasi(r)) return '';
-    return ` <span class="lencana polos" title="Hanya dijual di cabang ${esc(r.cabang)}">hanya ${esc(r.cabang)}</span>`;
+    return `${selaPil()}<span class="lencana polos" title="Hanya dijual di cabang ${esc(r.cabang)}">hanya ${esc(r.cabang)}</span>`;
   }
 
   /* Definisi kolom DIPISAH dari penggambarnya supaya pengurut halaman
@@ -3726,7 +3760,7 @@ const Admin = (() => {
     return [
           ...(peta ? [Peringkat.kolom((r) => peta.get(r.sku))] : []),
           { judul: 'SKU', kunci: 'sku' },
-          { judul: 'Nama', lentur: true, nilai: r => r.nama || '', render: r => `${esc(r.nama)}${r.aktif ? '' : ' <span class="lencana merah">nonaktif</span>'}${lencanaCabangProduk(r)}
+          { judul: 'Nama', lentur: true, nilai: r => r.nama || '', render: r => `${esc(r.nama)}${r.aktif ? '' : selaPil() + '<span class="lencana merah">nonaktif</span>'}${lencanaCabangProduk(r)}
             <div class="meta-kecil">${esc([r.kategori, r.merek, r.tipe_hp].filter(Boolean).join(' · '))}</div>` },
           /* Paket 2 butir 2.6 tahap 4: Modal dan Stok → kartu stok (pembelian terakhir ada di sana); harga jual
              tidak diklik — data induk, bukan hasil hitungan. */
@@ -6336,7 +6370,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       const punyaLapisan = (d.lapisan || []).length > 0;
       $('#isiKartuStok').innerHTML = `
         <p class="petunjuk">Saldo akhir: <strong>${esc(ribuan(d.saldo_akhir))}</strong> · ${d.mutasi.length} mutasi ·
-          metode <span class="lencana hijau">${esc(d.metode_hpp || 'FIFO')}</span></p>
+          metode${selaPil()}<span class="lencana hijau">${esc(d.metode_hpp || 'FIFO')}</span></p>
 
         ${punyaLapisan ? `<div class="kartu" style="background:var(--bg)">
           <h3 style="font-size:var(--fs-14)">Lapisan yang masih tersisa</h3>
@@ -6409,16 +6443,15 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       const tengahIsi = !!selL && (selL.value !== nilaiP ||
         ($('#beliDari')?.value || '') !== kustomDari || ($('#beliSampai')?.value || '') !== kustomSampai);
       $('#isiPembelian').innerHTML = `
-        <div class="kartu">
+        <div class="kartu kartu-kerja">
           <div class="bar-alat dua-kendali">
             ${pilihCabangHtml('pembelian', true)}
             ${Periode.html({ ...PERIODE_BELI, nilai: nilaiP, nilaiDari: r0.dari, nilaiSampai: r0.sampai })}
             <div class="pengisi-bar" style="flex:1"></div>
             ${bolehIzin('pembelian', 'buat') ? tombolTambah('btnPembelianBaru', 'Pembelian baru') : ''}
           </div>
-          <p class="petunjuk">Staf gudang mencatat barang yang diterima dari supplier — stok dan utangnya langsung tercatat. Head Admin atau Akunting memeriksa dokumennya terhadap faktur; yang sudah diperiksa dibayar lewat menu Utang.</p>
-        </div>
-        <div class="kartu">
+          ${barisKet([rows.length ? 'klik baris untuk membuka rinciannya' : ''], 'pembelian')}
+          <div class="petunjuk petunjuk-tentang"><p>Staf gudang mencatat barang yang diterima dari supplier — stok dan utangnya langsung tercatat. Head Admin atau Akunting memeriksa dokumennya terhadap faktur; yang sudah diperiksa dibayar lewat menu Utang.</p>
           <!-- "rata-rata bergerak" — keterangan yang salah sejak awal dan diperbaiki
                24 Agu 2026. Mesin persediaannya FIFO berlapis (06_Stock.gs), dan
                metode_hpp yang dikembalikan API pun berbunyi FIFO. Angka rata-rata yang
@@ -6426,7 +6459,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
                MASIH TERSISA — untuk dilihat, bukan yang dipakai menghitung HPP.
                Keterangan yang salah di layar cepat atau lambat disalin ke manual,
                lalu dipercaya saat menyelisihkan HPP. -->
-          <p class="petunjuk">Setiap pembelian menaikkan stok dan membentuk lapisan FIFO baru pada harga belinya (diskon dokumen ikut memotong nilai lapisan), lalu membukukan jurnal Persediaan / Utang secara otomatis.</p>
+          <p>Setiap pembelian menaikkan stok dan membentuk lapisan FIFO baru pada harga belinya (diskon dokumen ikut memotong nilai lapisan), lalu membukukan jurnal Persediaan / Utang secara otomatis.</p></div>
           ${tabel([
             { judul: 'Tanggal', tgl: true, kunci: 'tanggal' },
             /* Nomornya digarisbawahi supaya barisnya terbaca BISA DIBUKA. Baris
@@ -7071,15 +7104,14 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     const buat = bolehIzin('pembelian', 'buat'), hapus = bolehIzin('pembelian', 'hapus');
     w._rows = rows;
     w.innerHTML = `
-      <div class="kartu">
+      <div class="kartu kartu-kerja">
         <div class="bar-alat dua-kendali">
           ${Periode.html({ ...PERIODE_PO, nilai: nilaiP, nilaiDari: r0.dari, nilaiSampai: r0.sampai })}
           <div class="pengisi-bar" style="flex:1"></div>
           ${buat ? tombolTambah('btnPOBaru', 'Prapesan baru') : ''}
         </div>
-        <p class="petunjuk">Prapesan (PreOrder) tidak mengubah stok maupun utang. Draft diisi dari stok semua cabang dan penjualan periode; <strong>Pesan</strong> mengunci draft jadi PO bernomor untuk dikirim ke supplier; barangnya masuk stok lewat <strong>Jadikan pembelian</strong> saat datang. Draft selalu tampil, apa pun periodenya.</p>
-      </div>
-      <div class="kartu">
+        ${barisKet([rows.length ? 'klik baris untuk membuka rinciannya' : '', 'draft selalu tampil, apa pun periodenya'], 'prapesan')}
+        <p class="petunjuk petunjuk-tentang">Prapesan (PreOrder) tidak mengubah stok maupun utang. Draft diisi dari stok semua cabang dan penjualan periode; <strong>Pesan</strong> mengunci draft jadi PO bernomor untuk dikirim ke supplier; barangnya masuk stok lewat <strong>Jadikan pembelian</strong> saat datang.</p>
         ${tabel([
           { judul: 'Tanggal', tgl: true, kunci: 'tanggal' },
           { judul: 'No PO', kunci: 'no_dokumen', render: (r) => `<span class="tautan-baris">${esc(r.no_dokumen || 'Draft')}</span>` },
@@ -7606,12 +7638,13 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     if (!w || !w._pel) return;
     const pel = w._pel;
     w.innerHTML = `
-      <div class="kartu">
-        <div class="bar-alat"><h3>Daftar pelanggan</h3><div style="flex:1"></div>
+      <div class="kartu kartu-kerja">
+        <div class="bar-alat"><h3 class="judul-tab">Daftar pelanggan</h3><div style="flex:1"></div>
           ${bolehIzin('pelanggan', 'buat') ? tombolTambah('btnPelangganBaru', 'Pelanggan') : ''}
           ${menuTindakan({ id: 'menuPelanggan', kunci: 'pelanggan', idTombol: 'btnMenuPelanggan',
               isi: butirNonaktif('pelanggan', hitungMati(pel)) })}</div>
-        <p class="petunjuk">Pelanggan dipilih kasir saat menutup nota — untuk poin, piutang, dan harga khusus. Saringan Jenis memisahkan pelanggan ecer dan grosir; di Kasir pemisahannya otomatis.</p>
+        ${barisKet([pel.length ? 'klik baris untuk membuka rinciannya' : ''], 'pelanggan')}
+        <p class="petunjuk petunjuk-tentang">Pelanggan dipilih kasir saat menutup nota — untuk poin, piutang, dan harga khusus. Saringan Jenis memisahkan pelanggan ecer dan grosir; di Kasir pemisahannya otomatis.</p>
         ${/* Saringan jenis + kotak cari (bagian 286). Back office tetap
              menampilkan SEMUA pelanggan; yang dipisah otomatis hanya Kasir. */ ''}
         <div class="saring-baris">
@@ -7623,7 +7656,6 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
             <input type="search" id="mitraCari" placeholder="Nama, kode, atau nomor HP" autocomplete="off"
                    value="${esc(w._pelSaring?.kata || '')}"></div>
         </div>
-        ${pel.length ? PETUNJUK_INDUK : ''}
         <div id="tabelMitraPelanggan"></div>
       </div>`;
     gambarTabelMitraPelanggan();
@@ -7642,13 +7674,12 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     if (!w || !w._sup) return;
     const sup = w._sup;
     w.innerHTML = `
-      <div class="kartu">
-        <div class="bar-alat"><h3>Daftar supplier</h3><div style="flex:1"></div>
+      <div class="kartu kartu-kerja ket-sebaris">
+        <div class="bar-alat"><h3 class="judul-tab">Daftar supplier</h3><div style="flex:1"></div>
           ${bolehIzin('supplier', 'buat') ? tombolTambah('btnSupplierBaru', 'Supplier') : ''}
           ${menuTindakan({ id: 'menuSupplier', kunci: 'supplier', idTombol: 'btnMenuSupplier',
               isi: butirNonaktif('supplier', hitungMati(sup)) })}</div>
-        <p class="petunjuk">Supplier dipakai saat mencatat pembelian.</p>
-        ${sup.length ? PETUNJUK_INDUK : ''}
+        ${barisKet(['supplier dipakai saat mencatat pembelian', sup.length ? 'klik baris untuk membuka rinciannya' : ''])}
         ${tabel([
           { judul: 'Kode', kunci: 'kode' },
           { judul: 'Nama', kunci: 'nama' },
@@ -7669,7 +7700,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     const disaring = !!(jenis || String(kata).trim());
     wadah.innerHTML = tabel([
       { judul: 'Kode', kunci: 'kode' },
-      { judul: 'Nama', render: r => `${esc(r.nama)}${r.aktif ? '' : ' <span class="lencana merah">nonaktif</span>'}` },
+      { judul: 'Nama', render: r => `${esc(r.nama)}${r.aktif ? '' : selaPil() + '<span class="lencana merah">nonaktif</span>'}` },
       { judul: 'Telepon', kunci: 'telepon' },
       { judul: 'Level harga', render: r => `<span class="lencana">${esc(normalLevelWeb(r.level_harga))}</span>` },
       { judul: 'Limit kredit', angka: true, render: r => rp(r.limit_kredit) },
@@ -7823,17 +7854,18 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     if (!w) return;
     const rows = w._rows || [];
     w.innerHTML = `
-        <div class="kartu">
-          <div class="bar-alat"><h3>Daftar petugas</h3><div style="flex:1"></div>
+        <div class="kartu kartu-kerja ket-sebaris">
+          <div class="bar-alat"><h3 class="judul-tab">Daftar petugas</h3><div style="flex:1"></div>
             ${bolehIzin('petugas', 'buat') ? tombolTambah('btnPetugasBaru', 'Petugas') : ''}
             ${menuTindakan({ id: 'menuPetugas', kunci: 'petugas', idTombol: 'btnMenuPetugas',
                 isi: butirNonaktif('petugas', hitungMati(rows)) })}</div>
-          <p class="petunjuk">Nama di daftar inilah yang muncul di layar kasir saat menutup nota.
+          ${barisKet([], 'petugas')}
+          <p class="petunjuk petunjuk-tentang">Nama di daftar inilah yang muncul di layar kasir saat menutup nota.
              Petugas yang sudah keluar cukup dinonaktifkan — jangan dihapus, karena
              klaim dan poin lamanya masih menunjuk ke sini.</p>
           ${tabel([
             { judul: 'Kode', kunci: 'kode' },
-            { judul: 'Nama', render: r => orangPetugas(r.kode, `${esc(r.nama)}${r.aktif ? '' : ' <span class="lencana merah">nonaktif</span>'}`) },
+            { judul: 'Nama', render: r => orangPetugas(r.kode, `${esc(r.nama)}${r.aktif ? '' : selaPil() + '<span class="lencana merah">nonaktif</span>'}`) },
             { judul: 'Peran utama', render: r => `<span class="lencana">${esc(LABEL_PERAN_PETUGAS[r.peran_utama] || r.peran_utama)}</span>` },
             /* Kemampuan ditampilkan di tabel, bukan hanya di dalam editornya.
                Pertanyaan "siapa saja yang bisa memasang?" adalah pertanyaan
@@ -8669,8 +8701,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
           <p class="petunjuk">Akun untuk masuk ke aplikasi dan peran yang menentukan menu apa yang bisa dibuka. Perangkat yang dipakai masuk disetujui di menu Perangkat Terdaftar.</p>
           ${tabel([
             { judul: 'ID', kunci: 'id_user' },
-            { judul: 'Nama', render: r => `${esc(r.nama)}${r.aktif ? '' : ' <span class="lencana merah">nonaktif</span>'}
-              ${r.wajib_ganti_pin ? ' <span class="lencana kuning">PIN awal</span>' : ''}` },
+            { judul: 'Nama', render: r => `${esc(r.nama)}${r.aktif ? '' : selaPil() + '<span class="lencana merah">nonaktif</span>'}${r.wajib_ganti_pin ? selaPil() + '<span class="lencana kuning">PIN awal</span>' : ''}` },
             { judul: 'Username', kunci: 'username' },
             { judul: 'Peran', render: r => `<span class="lencana">${esc(r.nama_peran)}</span>` },
             { judul: 'Cabang', render: r => r.cabang === '*' ? 'semua' : esc(r.cabang) },
@@ -8699,10 +8730,11 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     /* Judul bukan "Peran & hak akses": kepala layar sudah menyebutnya, dan
        judul yang mengulang nama menu dilarang (uji-bar bagian 9). */
     w.innerHTML = `
-        <div class="kartu">
-          <div class="bar-alat"><h3>Daftar peran</h3><div style="flex:1"></div>
+        <div class="kartu kartu-kerja ket-sebaris">
+          <div class="bar-alat"><h3 class="judul-tab">Daftar peran</h3><div style="flex:1"></div>
             ${bolehIzin('setting', 'ubah') ? tombolTambah('btnPeranBaru', 'Peran baru') : ''}</div>
-          <p class="petunjuk">Peran menentukan menu apa yang muncul dan aksi apa yang diizinkan. Peran OWNER sengaja dikunci agar sistem tidak bisa terkunci dari dirinya sendiri.</p>
+          ${barisKet([], 'peran')}
+          <p class="petunjuk petunjuk-tentang">Peran menentukan menu apa yang muncul dan aksi apa yang diizinkan. Peran OWNER sengaja dikunci agar sistem tidak bisa terkunci dari dirinya sendiri.</p>
           ${tabel([
             { judul: 'Kode', kunci: 'kode_peran' },
             { judul: 'Nama', kunci: 'nama' },
@@ -8726,11 +8758,12 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     if (!w) return;
     const user = w._user || [], perangkat = w._perangkat || [];
     w.innerHTML = `
-        <div class="kartu">
-          <div class="bar-alat"><h3>Daftar perangkat</h3><div style="flex:1"></div>
+        <div class="kartu kartu-kerja ket-sebaris">
+          <div class="bar-alat"><h3 class="judul-tab">Daftar perangkat</h3><div style="flex:1"></div>
             ${menuTindakan({ id: 'menuPerangkat', kunci: 'perangkat', idTombol: 'btnMenuPerangkat',
                 isi: butirNonaktif('perangkat', hitungMati(perangkat, r => r.status === 'DIBLOKIR')) })}</div>
-          <p class="petunjuk">Perangkat baru wajib disetujui sebelum bisa transaksi — ini yang mencegah PIN kasir yang bocor dipakai dari HP pribadi.</p>
+          ${barisKet([], 'perangkat')}
+          <p class="petunjuk petunjuk-tentang">Perangkat baru wajib disetujui sebelum bisa transaksi — ini yang mencegah PIN kasir yang bocor dipakai dari HP pribadi.</p>
           ${tabel([
             { judul: 'Kode', kunci: 'kode' },
             /* Baris yang SEDANG DIPAKAI ditandai. Audit 16 Sep 2026 menemukan
@@ -8759,9 +8792,9 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
                 const namaLini = (APP_STATE.daftarLini || [])
                   .find(x => String(x.kode) === lini);
                 return `${esc(r.nama || '')}` +
-                  (ini ? ' <span class="lencana hijau">perangkat ini</span>' : '') +
+                  (ini ? selaPil() + '<span class="lencana hijau">perangkat ini</span>' : '') +
                   (kembar > 1
-                    ? ` <span class="lencana kuning">nama ini dipakai ${kembar} baris</span>` : '') +
+                    ? `${selaPil()}<span class="lencana kuning">nama ini dipakai ${kembar} baris</span>` : '') +
                   (lini
                     ? `<div class="meta-kecil">meja ${esc(namaLini ? namaLini.nama : lini)}</div>`
                     : '<div class="meta-kecil petunjuk">belum punya meja</div>');
@@ -8780,7 +8813,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
                   r.status === 'DISETUJUI' ? 'hijau' : (r.status === 'DIBLOKIR' ? 'merah' : 'kuning')
                   }">${esc(kodeRapi(r.status))}</span>` +
                   (kunci > 0
-                    ? ` <span class="lencana merah">terkunci ${kunci} menit lagi</span>` +
+                    ? `${selaPil()}<span class="lencana merah">terkunci ${kunci} menit lagi</span>` +
                       `<div class="meta-kecil">${num(r.gagal_login)}\u00d7 PIN salah</div>`
                     : '') +
                   /* PIN SATU AKUN ditebak berulang di alat ini (ADR-0592). Dikirim
@@ -8990,7 +9023,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
         <p class="petunjuk">Setiap cabang punya file database sendiri di Google Drive. Pemisahan inilah yang membuat kasir cabang A tidak pernah menunggu cabang B saat menyimpan transaksi.</p>
         ${tabel([
           { judul: 'Kode', kunci: 'kode_cabang' },
-          { judul: 'Nama', render: r => `${esc(r.nama)}${r.aktif ? '' : ' <span class="lencana merah">nonaktif</span>'}` },
+          { judul: 'Nama', render: r => `${esc(r.nama)}${r.aktif ? '' : selaPil() + '<span class="lencana merah">nonaktif</span>'}` },
           { judul: 'Alamat', kunci: 'alamat' },
           { judul: 'Telepon', kunci: 'telepon' },
           { judul: 'Prefix nota', kunci: 'prefix_nota' },
@@ -9014,7 +9047,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
   function gambarLini() {
     const w = $('#isiCabang');
     const rows = w._lini;
-    const kepala = `<div class="bar-alat"><h3>Meja &middot; lini usaha</h3><div style="flex:1"></div>` +
+    const kepala = `<div class="bar-alat"><h3 class="judul-tab">Meja &middot; lini usaha</h3><div style="flex:1"></div>` +
       (rows && bolehIzin('cabang', 'buat') ? tombolTambah('btnLiniBaru', 'Meja baru') : '') +
       (rows ? menuTindakan({ id: 'menuLini', kunci: 'lini', idTombol: 'btnMenuLini',
                             isi: butirNonaktif('lini', hitungMati(rows)) }) : '') + `</div>`;
@@ -9028,17 +9061,18 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       </div>`;
     }
 
-    return `<div class="kartu laporan-sempit" data-tab-isi="meja">${kepala}
-      <p class="petunjuk">Cabang menjawab <strong>di mana</strong> sebuah nota lahir; meja
+    return `<div class="kartu laporan-sempit kartu-kerja ket-sebaris" data-tab-isi="meja">${kepala}
+      ${barisKet([], 'meja')}
+      <div class="petunjuk petunjuk-tentang"><p>Cabang menjawab <strong>di mana</strong> sebuah nota lahir; meja
          menjawab <strong>divisi mana</strong> yang memilikinya. Satu toko bisa punya
          beberapa meja dengan laci dan tanggung jawab sendiri-sendiri — tanpa sumbu ini
          laporan hanya bisa bilang "SK01 untung sekian", tidak pernah bisa bilang divisi
          mana yang menyubsidi divisi mana.</p>
-      <p class="petunjuk">Meja dilekatkan ke <strong>perangkat</strong>, bukan ke orang —
-         lihat layar Pengguna. Tablet menempel di mejanya sedangkan petugas berganti shift.</p>
+      <p>Meja dilekatkan ke <strong>perangkat</strong>, bukan ke orang —
+         lihat layar Pengguna. Tablet menempel di mejanya sedangkan petugas berganti shift.</p></div>
       ${tabel([
         { judul: 'Kode', kunci: 'kode_lini' },
-        { judul: 'Nama', render: r => `${esc(r.nama)}${r.aktif ? '' : ' <span class="lencana merah">nonaktif</span>'}` },
+        { judul: 'Nama', render: r => `${esc(r.nama)}${r.aktif ? '' : selaPil() + '<span class="lencana merah">nonaktif</span>'}` },
         { judul: 'Urutan', kunci: 'urutan', angka: true },
         { judul: '', render: r => bolehIzin('cabang', 'ubah')
             ? `<button class="tombol kecil" data-edit-lini="${esc(r.kode_lini)}" title="Ubah">${ikonAlat('ubah')}<span>Ubah</span></button>`
@@ -9741,7 +9775,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
                   : x.status === 'BEDA' ? 'merah' : 'kuning';
       const kata = x.status === 'COCOK' ? 'cocok'
                  : x.status === 'BEDA' ? 'BEDA' : 'tidak bisa diperiksa';
-      return `<li>${esc(x.nama)} ${lencanaDash(kata, warna)}</li>`;
+      return `<li>${esc(x.nama)}${selaPil()}${lencanaDash(kata, warna)}</li>`;   // PAKET 22.17: 8 px, bukan spasi
     }).join('');
 
     const isi = `
@@ -9901,7 +9935,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       : (berjalan ? '<span class="lencana abu">belum waktunya</span>'
                   : '<span class="lencana merah">belum</span>');
     return `<div class="kartu laporan-sempit">
-      <h3>Keadaan berkas</h3>
+      <h3 class="judul-tab">Keadaan berkas</h3>
       <div class="gulir-x">
         <table class="tabel">
           <thead><tr><th>Bulan</th><th>Laba Rugi</th><th>Neraca</th>
@@ -9914,7 +9948,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
               .filter(Boolean).map((x) => String(x.diunggah)).sort().pop();
             return `<tr>
               <td data-l="Bulan">${esc(bulanTeks(r.periode))}${
-                r.periode === kini ? ' <span class="lencana">dilihat</span>' : ''}</td>
+                r.periode === kini ? selaPil() + '<span class="lencana">dilihat</span>' : ''}</td>
               <td data-l="Laba Rugi">${sel(lr, berjalan)}</td>
               <td data-l="Neraca">${sel(nr, berjalan)}</td>
               <td data-l="Terakhir di-upload">${waktu ? esc(waktuTampil(waktu)) : '—'}</td>
@@ -10087,7 +10121,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
         <div class="bar-alat"><h3>Pulsa per cabang</h3>
           <div class="kanan"><span class="wadah-periode" id="wadahPeriodeMatpulsa"></span></div></div>
         <div id="hasilMatpulsa"></div>
-        <p class="petunjuk" style="margin:8px 0 0">Hanya terlihat oleh Owner dan Head Admin. Klik kotak cabang untuk rinciannya.</p>
+        <p class="petunjuk" style="margin:12px 0 0">Hanya terlihat oleh Owner dan Head Admin. Klik kotak cabang untuk rinciannya.</p>
       </div>`;
       $('#wadahPeriodeMatpulsa').innerHTML = Periode.html(PERIODE_MATPULSA);
       Periode.pasang(PERIODE_MATPULSA, () => API.tugas(muatHasilMatpulsa, { baca: true }));
@@ -10235,10 +10269,11 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       return a + (x ? +x.saldo || 0 : 0);
     }, 0);
     w.innerHTML = `
-      <div class="kartu laporan-uang">
-        <div class="bar-alat"><h3>Saldo aplikasi per cabang</h3>
+      <div class="kartu laporan-uang kartu-kerja ket-sebaris">
+        <div class="bar-alat"><h3 class="judul-tab">Saldo aplikasi per cabang</h3>
           ${bolehIzin('kas', 'buat') && cabang.length ? '<div style="flex:1"></div>' + tombolTambah('btnBukaTopup', 'Catat topup') : ''}</div>
-        <p class="petunjuk">Saldo akhir tiap aplikasi dari shift terakhir yang sudah ditutup di cabang itu.
+        ${barisKet(['saldo akhir dari shift terakhir yang sudah ditutup'], 'saldo')}
+        <p class="petunjuk petunjuk-tentang">Saldo akhir tiap aplikasi dari shift terakhir yang sudah ditutup di cabang itu.
            Shift yang masih berjalan belum dihitung — angkanya bergeser begitu shift itu ditutup.</p>
         ${cabang.length ? `<div class="gulir-x">
           <table class="tabel" id="tabelSaldoPulsa">
@@ -10445,9 +10480,10 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
 
     w.innerHTML = `
       <div class="kartu">
-        <p class="pesan info">Angka di layar ini <strong>sudah masuk buku besar</strong> sejak
-           v1.203 — tiap shift yang ditutup langsung dijurnal. Yang belum dijurnal ditandai
-           merah di kolom terakhir, dan itu berarti sebabnya perlu dibereskan, bukan diabaikan.</p>
+        <div class="pesan info catatan-lipat">
+          <p class="petunjuk">Angka di layar ini <strong>sudah masuk buku besar</strong>; yang belum dijurnal ditandai merah di kolom terakhir.</p>
+          <p class="petunjuk">Sejak v1.203 tiap shift yang ditutup langsung dijurnal. Tanda merah berarti sebabnya perlu
+             dibereskan, bukan diabaikan.</p></div>
         <div class="gulir-x">
           <table class="tabel tabel-padat">
             <thead><tr><th>Tanggal</th><th>Cabang</th><th>Shift</th><th class="kanan">Modal awal</th>
@@ -11215,10 +11251,11 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
           ${miniSp('Margin laba', rp(h.margin), 'penjualan − modal − pengeluaran')}
           ${miniSp('Selisih kas', rp(selisih), 'fisik − sistem')}
         </div>
-        ${ganjil.length ? `<p class="pesan galat"><strong>Perlu catatan sebelum ditutup:</strong>
-           ${ganjil.join(' dan ')}. Periksa dulu angkanya — deposit yang terbaca sebagai saldo
+        ${/* Peringatan BERSYARAT (selisih kas / margin minus) — dibaca utuh, tidak dilipat (data-bersyarat; peninjau-rilis Paket 22). */ ''}
+        ${ganjil.length ? `<div class="pesan galat" data-bersyarat><strong>Perlu catatan sebelum ditutup:</strong>
+           ${ganjil.join(' dan ')}.<br>Periksa dulu angkanya — deposit yang terbaca sebagai saldo
            terpakai membuat modal melonjak melewati penjualan. Kalau angkanya memang benar,
-           tulis sebabnya di bawah.</p>` : ''}
+           tulis sebabnya di bawah.</div>` : ''}
         <div class="grup"><label>Catatan${ganjil.length ? ' *' : ''}</label>
           <input type="text" id="spsCatatan" value="${esc(w._catatan || '')}"
                  placeholder="${ganjil.length ? 'wajib diisi' : 'boleh dikosongkan'}"></div>
@@ -11379,10 +11416,11 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     if (!w) return;
     const rows = w._rows || [];
     w.innerHTML = `
-      <div class="kartu">
-        <div class="bar-alat"><h3>Sumber saldo pulsa</h3><div style="flex:1"></div>
+      <div class="kartu kartu-kerja ket-sebaris">
+        <div class="bar-alat"><h3 class="judul-tab">Sumber saldo pulsa</h3><div style="flex:1"></div>
           ${bolehIzin('pulsa', 'ubah') ? tombolTambah('btnSumberBaru', 'Sumber baru') : ''}</div>
-        <p class="petunjuk">Saldo awal, deposit, dan saldo akhir dicatat per sumber di tiap
+        ${barisKet([], 'sumber saldo')}
+        <p class="petunjuk petunjuk-tentang">Saldo awal, deposit, dan saldo akhir dicatat per sumber di tiap
            shift — selisihnya itulah modal pulsa yang terjual.</p>
         ${tabel([
           { judul: 'Kode', kunci: 'kode_sumber' },
@@ -12228,7 +12266,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
   /* SIMPANAN 5 MENIT menu Audit (ADR-0645, PAKET 10.2; pemilik: "Maks 5 menit"). Tiap tab 3–14 dtk di server
      (diukur), dan dulu dibayar lagi tiap pindah tab, ganti saringan, dan tiap "Tandai ditinjau". Kunci = akun +
      tab + saringan; di MEMORI saja, jadi hilang saat halaman dimuat ulang dan tidak terbawa ke akun lain.
-     Umurnya terlihat di baris "Diperbarui pukul HH.MM · Muat ulang" (barisSegarAudit). */
+     Umurnya terlihat di baris keterangan "Diperbarui HH.MM · Muat ulang" (bagianSegarAudit). */
   const UMUR_AUDIT = 5 * 60 * 1000;
   const _simpanAudit = new Map();
   /* Hak lintas cabang & harga modal ikut di kunci, seperti kunciLap (pos.js): hak yang dicabut di tengah sesi
@@ -12256,13 +12294,8 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       if (JSON.parse(k)[1] === tab && !(lainSaja && k === _auditTerakhir[tab])) _simpanAudit.delete(k);
     });
   }
-  /** Baris umur data di atas daftar (bentuk potret/paket-10/10.2-audit-diperbarui.png). */
-  function barisSegarAudit(tab, waktu) {
-    const j = new Date(waktu), dd = (n) => String(n).padStart(2, '0');
-    return `<p class="petunjuk audit-segar"><span>Diperbarui pukul ${dd(j.getHours())}.${dd(j.getMinutes())}</span><span aria-hidden="true">·</span>` +
-      `<button type="button" class="audit-muat-ulang" data-audit-muat-ulang="${esc(tab)}">Muat ulang</button></p>`;
-  }
-  /** Isi yang sama sebagai SATU bagian baris keterangan (PAKET 20a aturan 3). */
+  /** Umur data sebagai SATU bagian baris keterangan (PAKET 20a aturan 3; sejak PAKET 22.5 dipakai semua tab Audit —
+   *  baris "Diperbarui pukul … · Muat ulang" tersendiri, ADR-0645, sudah tidak ada). */
   function bagianSegarAudit(tab, waktu) {
     const j = new Date(waktu), dd = (n) => String(n).padStart(2, '0');
     return `Diperbarui ${dd(j.getHours())}.${dd(j.getMinutes())} · <button type="button" class="audit-muat-ulang tautan-tentang" data-audit-muat-ulang="${esc(tab)}">Muat ulang</button>`;
@@ -12321,15 +12354,14 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
   const PERIODE_HJ = { id: 'hjPeriode', dari: 'hjDari', sampai: 'hjSampai', nilai: '7' };
   async function muatHargaJanggal() {
     $('#hasilAudit').innerHTML = `
-      <div class="kartu laporan-uang">
+      <div class="kartu laporan-uang kartu-kerja">
         <div class="bar-alat"><h3 id="hjJudul">Harga janggal</h3>
           <div class="pengisi-bar" style="flex:1"></div>
           ${Periode.html(PERIODE_HJ)}
           <select id="hjStatus" class="kendali-tetap" title="Status tinjau">
             <option value="belum">Belum ditinjau</option><option value="semua">Semua</option></select>
         </div>
-        <p class="petunjuk">Nota yang dijual di bawah batas harga terendah atau di bawah modal. Notanya tetap sah; daftar ini untuk ditinjau.</p>
-        <div id="hjDaftar"></div>
+        <div class="hasil-kerja"><div id="hjDaftar" class="isi-kerja"></div></div>
       </div>`;
     Periode.pasang(PERIODE_HJ, () => muatDaftarHargaJanggal());
     $('#hjStatus').addEventListener('change', () => muatDaftarHargaJanggal());
@@ -12355,8 +12387,8 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       const labelSeharusnya = (barang) => { const j = new Set(barang.map((b) => b.jenis));
         return j.size > 1 ? 'batas harga / modal' : j.has('hpp') ? 'modal' : 'batas harga'; };
       $('#hjDaftar').innerHTML = `
-        ${barisSegarAudit('harga', s.waktu)}
-        ${rows.length ? petunjukNota() : ''}
+        ${barisKet([rows.length && bolehIzin('penjualan', 'lihat') ? 'klik baris untuk membuka notanya' : '', bagianSegarAudit('harga', s.waktu)], 'harga janggal')}
+        <p class="petunjuk petunjuk-tentang">Nota yang dijual di bawah batas harga terendah atau di bawah modal. Notanya tetap sah; daftar ini untuk ditinjau.</p>
         ${tabel([
           /* Delapan kolom, kepala SATU baris (ADR-0620, Paket 7.4): waktu, cabang, kasir, dan izin pindah jadi baris
              kecil di bawah sel induknya — tidak ada data yang hilang. Jam tanpa detik (daftar tinjauan, bukan jejak
@@ -12371,13 +12403,16 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
           { judul: 'Seharusnya', angka: true, render: r => perBarang(r, b => b.batas === null || b.batas === undefined ? '—' : rp(b.batas)) +
               /* Label menurut angka yang TAMPIL, per barang (ADR-0625, peninjau rilis): barang bertanda lantai membawa
                  batas lantainya walau notanya juga di bawah modal. Satu baris kecil supaya baris barang tetap sejajar. */
-              `<div class="meta-kecil">${labelSeharusnya(r.barang)}</div>` },
+              /* PAKET 22.9: lk-sebaris — saat kolom ini dilipat ke bawah Harga jual, labelnya ikut sebaris di belakang angka
+                 terakhir ("Seharusnya 20.000 batas harga", 21.11a). Sebagai baris sendiri ia baris ketiga pada nota dua barang
+                 dan terpotong batas dua baris lipatan. */
+              `<div class="meta-kecil lk-sebaris">${labelSeharusnya(r.barang)}</div>` },
           /* Selisih per unit hanya bila notanya satu barang — untuk banyak barang angkanya tidak punya satu arti. */
           { judul: 'Selisih', angka: true, render: r => (r.selisih === null ? '—' : rp(-r.selisih)) +
               (r.barang.length === 1 && r.barang[0].batas !== null && r.barang[0].batas !== undefined
                 ? `<div class="meta-kecil hj-utuh">${rp(r.barang[0].harga - r.barang[0].batas)} per unit</div>` : '') },
           { judul: 'Tanda', render: r => (r.jenis === 'lantai' ? '<span class="lencana kuning">di bawah batas</span>' : '') +
-              (r.jenis === 'hpp' || r.di_bawah_modal ? ' <span class="lencana merah">di bawah modal</span>' : '') +
+              (r.jenis === 'hpp' || r.di_bawah_modal ? selaPil() + '<span class="lencana merah">di bawah modal</span>' : '') +
               (r.izin_ubah_harga === 'tidak' ? '<div class="meta-kecil hj-utuh">kasir tanpa izin</div>'
                 : r.izin_ubah_harga === 'ya' ? '<div class="meta-kecil hj-utuh">kasir berizin</div>' : '') },
           { judul: '', render: r => r.ditinjau
@@ -12397,7 +12432,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
   let _tjBaris = [];
   async function muatTransaksiJanggal() {
     $('#hasilAudit').innerHTML = `
-      <div class="kartu laporan-uang">
+      <div class="kartu laporan-uang kartu-kerja">
         <div class="bar-alat"><h3 id="tjJudul">Transaksi janggal</h3>
           <div class="pengisi-bar" style="flex:1"></div>
           ${Periode.html(PERIODE_TJ)}
@@ -12407,8 +12442,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
           <select id="tjStatus" class="kendali-tetap" title="Status tinjau">
             <option value="belum">Belum ditinjau</option><option value="semua">Semua</option></select>
         </div>
-        <p class="petunjuk">Void dan retur, selisih dan koreksi kas shift, serta diskon yang butuh persetujuan. Semuanya sah; daftar ini untuk ditinjau.</p>
-        <div id="tjDaftar"></div>
+        <div class="hasil-kerja"><div id="tjDaftar" class="isi-kerja"></div></div>
       </div>`;
     Periode.pasang(PERIODE_TJ, () => muatDaftarTransaksiJanggal());
     $('#tjJenis').addEventListener('change', () => muatDaftarTransaksiJanggal());
@@ -12452,8 +12486,8 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
         ' kejadian' + (status === 'belum' ? ' belum ditinjau' : '');
       const merah = { void: 1, retur: 1 };
       $('#tjDaftar').innerHTML = `
-        ${barisSegarAudit('transaksi', s.waktu)}
-        ${rows.some((r) => atributKejadian(r)) ? '<p class="petunjuk">Klik baris untuk membuka sumbernya.</p>' : ''}
+        ${barisKet([rows.some((r) => atributKejadian(r)) ? 'klik baris untuk membuka sumbernya' : '', bagianSegarAudit('transaksi', s.waktu)], 'transaksi janggal')}
+        <p class="petunjuk petunjuk-tentang">Void dan retur, selisih dan koreksi kas shift, serta diskon yang butuh persetujuan. Semuanya sah; daftar ini untuk ditinjau.</p>
         ${tabel([
           /* Cabang punya kolom sendiri di PC; ≤ 1100 px kolomnya disembunyikan dan cabang jadi baris kecil di bawah
              waktu (CSS #tjDaftar), supaya tabel muat di tablet (7.6 = 7.5). */
@@ -12461,7 +12495,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
               `<div class="meta-kecil">${esc(String(r.waktu).slice(11, 16))}</div>` +
               `<div class="meta-kecil tj-cabang-kecil">${esc(r.cabang)}</div>` },
           { judul: 'Jenis', kelas: 'tj-jenis', render: r => `<span class="lencana ${merah[r.label] ? 'merah' : 'kuning'}">${esc(r.label)}</span>` +
-              (r.lewat_hari ? ' <span class="lencana polos">lewat hari</span>' : '') },
+              (r.lewat_hari ? selaPil() + '<span class="lencana polos">lewat hari</span>' : '') },
           { judul: 'Dokumen', kelas: 'tj-dokumen', render: r => esc(r.id_shift
                 ? (r.dokumen ? r.dokumen + (r.tanggal_shift ? ' · ' + tglTampil(r.tanggal_shift) : '') : 'Shift ' + r.cabang)
                 : (r.dokumen || (r.jenis === 'diskon' ? 'Belum jadi nota' : '—'))) +
@@ -12487,7 +12521,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
   let _sjBaris = [];
   async function muatStokJanggal() {
     $('#hasilAudit').innerHTML = `
-      <div class="kartu laporan-uang">
+      <div class="kartu laporan-uang kartu-kerja">
         <div class="bar-alat"><h3 id="sjJudul">Stok janggal</h3>
           <div class="pengisi-bar" style="flex:1"></div>
           ${Periode.html(PERIODE_SJ)}
@@ -12497,8 +12531,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
           <select id="sjStatus" class="kendali-tetap" title="Status tinjau">
             <option value="belum">Belum ditinjau</option><option value="sudah">Sudah</option><option value="semua">Semua</option></select>
         </div>
-        <p class="petunjuk">Barang yang terjual saat stoknya minus, selisih stok opname, dan impor stok awal. Tab ini hanya memajang; stok tidak diubah.</p>
-        <div id="sjDaftar"></div>
+        <div class="hasil-kerja"><div id="sjDaftar" class="isi-kerja"></div></div>
       </div>`;
     Periode.pasang(PERIODE_SJ, () => muatDaftarStokJanggal());
     $('#sjJenis').addEventListener('change', () => muatDaftarStokJanggal());
@@ -12537,9 +12570,9 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       /* Daftar yang belum lengkap TIDAK disimpan 5 menit: pesannya menyuruh memuat ulang sebentar lagi. */
       if (gagal.length) _simpanAudit.delete(kunciAudit('stok', par));
       $('#sjDaftar').innerHTML = `
-        ${barisSegarAudit('stok', s.waktu)}
+        ${barisKet([rows.length ? 'klik baris untuk membuka sumbernya' : '', bagianSegarAudit('stok', s.waktu)], 'stok janggal')}
+        <p class="petunjuk petunjuk-tentang">Barang yang terjual saat stoknya minus, selisih stok opname, dan impor stok awal. Tab ini hanya memajang; stok tidak diubah.</p>
         ${gagal.length ? `<div class="pesan galat">Barang minus cabang ${esc(gagal.join(', '))} tidak terbaca — daftar barang minus belum lengkap. Muat ulang sebentar lagi.</div>` : ''}
-        ${rows.length ? '<p class="petunjuk">Klik baris untuk membuka sumbernya.</p>' : ''}
         ${tabel([
           /* Cabang punya kolom sendiri di PC; ≤ 1100 px kolomnya disembunyikan dan cabang jadi baris kecil di bawah
              waktu (CSS #sjDaftar) — sama dengan Transaksi janggal (7.6 = 7.5). */
@@ -12639,7 +12672,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       const baris = (r) => `<tr>
         <td data-l="Terakhir">${esc(waktuTampil(r.waktu_terakhir))}
           <span class="petunjuk" style="display:block">pertama ${esc(waktuTampil(r.waktu_pertama))}</span></td>
-        <td data-l="Galat">${boolOf(r.dibaca) ? '' : lencanaDash('baru', 'merah') + ' '}<strong>${esc(r.pesan)}</strong>
+        <td data-l="Galat">${boolOf(r.dibaca) ? '' : lencanaDash('baru', 'merah') + selaPil()}<strong>${esc(r.pesan)}</strong>
           <span class="petunjuk" style="display:block">${esc(r.sumber || '—')}${
             r.layar ? ' · layar ' + esc(r.layar) : ''}${r.versi ? ' · v' + esc(r.versi) : ''}${
             /* Perangkatnya disebut (bagian 231): nama kalau ada, id kalau perangkatnya sudah dihapus. */
@@ -12651,16 +12684,16 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       </tr>`;
 
       $('#hasilAudit').innerHTML = `
-        <div class="kartu">
-          <div class="bar-alat"><h3>Error aplikasi</h3>
+        <div class="kartu kartu-kerja ket-sebaris">
+          <div class="bar-alat"><h3 class="judul-tab">Error aplikasi</h3>
             <div style="flex:1"></div>
             ${bolehTandai && d.belum ? `<button class="tombol" id="btnGalatSemua">
                 ${ikonAlat('setujui')}<span>Tandai semua diperiksa</span></button>` : ''}</div>
-          <p class="petunjuk">Kerusakan yang TIDAK terlihat siapa pun — tombol yang ditekan tanpa
+          ${barisKet([bagianSegarAudit('galat', s.waktu)], 'error aplikasi')}
+          <p class="petunjuk petunjuk-tentang">Kerusakan yang TIDAK terlihat siapa pun — tombol yang ditekan tanpa
              terjadi apa-apa, layar yang berhenti di tengah. Yang sudah muncul sebagai pesan merah
              ke petugas tidak dicatat di sini. Satu baris per jenis; kolom Kali menghitung
              berapa kali ia terulang.</p>
-          ${barisSegarAudit('galat', s.waktu)}
           ${rows.length ? `<div class="gulir-x"><table class="tabel">
             <thead><tr><th>Terakhir</th><th>Galat</th><th class="kanan">Kali</th>
               <th>Cabang</th><th></th></tr></thead>
@@ -12701,7 +12734,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
           judul: 'Diskon · ' + x.nama, baris: n.slice(0, 30).map((y) => ({ label: y.no_nota, nilai: Number(y.diskon) || 0, atribut: atributBukaNota(y.cabang, y.uuid) })),
           total: { label: 'Total diskon', nilai: Number(x.diskon) || 0 } }); };
       w.innerHTML = `
-        <div class="petak petak-uang" data-kotak-gulir='[data-bagian="Nota berdiskon"]'>
+        <div class="petak petak-uang petak-rapat" data-kotak-gulir='[data-bagian="Nota berdiskon"]'>
           <div class="kartu statistik"><div class="label">Nota berdiskon</div>
             <div class="nilai">${r.nota_berdiskon}</div>
             <div class="meta-kecil">dari ${r.jumlah_nota} nota</div></div>
@@ -13052,7 +13085,9 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
   const PERIODE_VOID = { id: 'voidPeriode', dari: 'voidDari', sampai: 'voidSampai', nilai: 'bulan' };
   const PERIODE_RETUR = { id: 'returPeriode', dari: 'returDari', sampai: 'returSampai', nilai: 'bulan' };
   /* Nomor hanya boleh patah sesudah garis miring (tablet tegak), bukan di tengah angkanya. */
-  const noPatah = (t) => `<span class="no-patah">${esc(t).replace(/\//g, '/<wbr>')}</span>`;
+  /* PAKET 22.8 butir 5: nomor dokumen TIDAK dipatah — dulu <wbr> sesudah tiap "/" membuat nomor Void Nota & Retur
+     Jual patah walau tabelnya punya urutan lipat; kini pembungkus .kode-utuh (app.js) menjaganya di semua tabel. */
+  const noPatah = (t) => esc(t);
   const bolehPantau = () => bolehIzin('laporan_penjualan', 'lihat');
   /* Rentang yang BERLAKU. Kendalinya bisa sedang tidak ada di layar (tertimpa rangka) atau tanggal
      akhirnya belum diisi — dua keadaan itu memakai rentang terakhir, bukan bawaan diam-diam. */
@@ -13133,7 +13168,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       return `${esc(x.peminta)}${a ? ' · ' + a + ' sesudah nota' : ''}<div class="meta-kecil">${oleh}${b ? ' · ' + b + ' kemudian' : ''}</div>`;
     };
     w.innerHTML = `${peringatanPantau(d, 'nota', rows.length)}
-      ${petakAngka(angkaVoidLaporan(d, true), 'petak-4')}
+      ${petakAngka(angkaVoidLaporan(d, true), 'petak-4 petak-rapat')}
       ${rows.length ? `<div class="trio-ringkas">
         ${kartuRingkas('Per akun kasir', 'Akun', kelompokNota(rows, (x) => x.nama_kasir))}
         ${kartuRingkas('Per penyetuju', 'Di-void oleh', kelompokNota(rows, (x) => x.dibatalkan_oleh))}
@@ -13291,11 +13326,11 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     /* Peran yang bisa mengesahkan jenis ini (bagian 450) — dibaca server dari
        data peran, jadi peran baru ikut tanpa kode. */
     const teksPengesah = (j) => (pengesah[j] || []).length ? `<div class="meta-kecil">disahkan: ${esc(pengesah[j].join(', '))}</div>` : '';
-    w.innerHTML = `<div class="kartu laporan-uang">
+    w.innerHTML = `<div class="kartu laporan-uang kartu-kerja">
       <div class="bar-alat"><h3>Menunggu keputusan Anda${_butirPs.length ? ` <span class="lencana kuning">${_butirPs.length} menunggu</span>` : ''}</h3></div>
-      <p class="petunjuk">Semua yang menunggu keputusan Anda di satu tempat — diskon, void, perangkat, akun baru,
+      ${barisKet([_butirPs.length ? 'klik baris untuk membuka yang diminta disetujui' : ''], 'persetujuan')}
+      <p class="petunjuk petunjuk-tentang">Semua yang menunggu keputusan Anda di satu tempat — diskon, void, perangkat, akun baru,
         koreksi kas &amp; pulsa, izin &amp; koreksi absen, dan pembelian. Yang paling lama menunggu di atas. Daftar ini menyegarkan diri selama layarnya terbuka.</p>
-      ${_butirPs.length ? PETUNJUK_KLIK_BARIS('Klik baris untuk membuka yang diminta disetujui.') : ''}
       ${tabel([
         { judul: 'Jenis', render: (b) => `<span class="lencana ${(JENIS_PS[b.jenis] || [])[1] || ''}">${esc((JENIS_PS[b.jenis] || [b.jenis])[0])}</span>${teksPengesah(b.jenis)}` },
         { judul: 'Permintaan', render: (b) => `${esc(b.judul)}${b.rincian ? `<div class="meta-kecil">${esc(b.rincian)}</div>` : ''}${b.alasan ? `<div class="meta-kecil">“${esc(b.alasan)}”</div>` : ''}${
@@ -13694,7 +13729,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       const punyaNilai = rows.some(r => r.nilai_selisih !== undefined);
 
       $('#isiOpname').innerHTML = `
-        <div class="kartu">
+        <div class="kartu kartu-kerja">
           <div class="bar-alat">
             ${pilihCabangHtml('opname')}
             <div style="flex:1"></div>
@@ -13703,20 +13738,17 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
                    Lanjutkan ${esc(berjalan.no_dokumen)} (${esc(kodeRapi(berjalan.status))})</button>`
               : tombolTambah('btnOpnameBaru', 'Mulai stok opname')}
           </div>
-          <p class="petunjuk">Stok sistem dikunci pada <strong>detik barang itu dihitung</strong>, bukan saat diposting.
+          ${barisKet([rows.some((r) => r.status === 'POSTED') ? 'klik baris yang sudah diposting untuk melihat hasilnya' : ''], 'stok opname')}
+          <p class="petunjuk petunjuk-tentang">Stok sistem dikunci pada <strong>detik barang itu dihitung</strong>, bukan saat diposting.
             Jadi toko boleh tetap berjualan selama stok opname — penjualan yang terjadi setelah suatu barang dihitung
             tidak akan muncul sebagai selisih palsu. Saat posting, sistem hanya menambahkan selisihnya,
             bukan menimpa stok dengan angka fisik.</p>
-        </div>
-
-        <div class="kartu">
-          <h3>Riwayat stok opname</h3>
-          ${rows.some((r) => r.status === 'POSTED') ? PETUNJUK_KLIK_BARIS('Klik baris yang sudah diposting untuk melihat hasilnya.') : ''}
+          <h3 class="judul-tab">Riwayat stok opname</h3>
           ${tabel([
             { judul: 'Tanggal', tgl: true, kunci: 'tanggal' },
             { judul: 'No dokumen', kunci: 'no_dokumen' },
             { judul: 'Cakupan', render: r => `<span class="lencana">${esc(kodeRapi(r.cakupan))}</span>${
-                r.buta ? ' <span class="lencana kuning">buta</span>' : ''}` },
+                r.buta ? selaPil() + '<span class="lencana kuning">buta</span>' : ''}` },
             { judul: 'Item', kunci: 'jumlah_item', angka: true, sel: r => r.uuid && r.status === 'POSTED' ? atributSumber('opname', 'Buka stok opname ' + (r.no_dokumen || ''), 'opname', { uuid: r.uuid, cabang: r.cabang }) : '' },
             { judul: 'Selisih', angka: true, render: r => r.jumlah_selisih
                 ? `<span class="stok-kritis">${r.jumlah_selisih}</span>` : '—',
@@ -14489,22 +14521,20 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     /* Data terakhir dulu (bagian 500): simpanan per cabang layar. */
     await muatTersimpan('#isiReturbeli', 'returbeli', 'daftar_returbeli', { cabang: cabangDari('returbeli') }, () => API.daftarReturBeli({ cabang: cabangDari('returbeli') }), (rows) => {
       $('#isiReturbeli').innerHTML = `
-        <div class="kartu">
+        <div class="kartu kartu-kerja">
           <div class="bar-alat">
             ${pilihCabangHtml('returbeli')}
             <div style="flex:1"></div>
             ${tombolTambah('btnReturBeliBaru', 'Retur beli baru')}
           </div>
-          <p class="petunjuk">Ada dua angka yang dicatat terpisah, dan biasanya memang berbeda:
+          ${barisKet([rows.length ? 'klik baris untuk membuka rinciannya' : ''], 'retur beli')}
+          <p class="petunjuk petunjuk-tentang">Ada dua angka yang dicatat terpisah, dan biasanya memang berbeda:
             <strong>nilai klaim</strong> (harga beli asli — yang ditagihkan ke supplier) dan
             <strong>nilai persediaan</strong> (HPP rata-rata — yang benar-benar keluar dari stok).
             Selisihnya muncul karena harga beli berubah sejak barang itu masuk, dan sengaja dibukukan
             ke Selisih Persediaan alih-alih disamakan paksa — kalau disamakan, nilai persediaan di buku
             besar tidak lagi cocok dengan kartu stok.</p>
-        </div>
-        <div class="kartu">
-          <h3>Riwayat retur beli</h3>
-          ${rows.length ? PETUNJUK_KLIK_BARIS('Klik baris untuk membuka rinciannya.') : ''}
+          <h3 class="judul-tab">Riwayat retur beli</h3>
           ${tabel([
             { judul: 'Tanggal', tgl: true, kunci: 'tanggal' },
             { judul: 'No dokumen', render: r => `${esc(r.no_dokumen)}<div class="meta-kecil">oleh ${orangTampil(r.nama_user, r.id_user)}</div>` },
@@ -14621,16 +14651,15 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       const tahunIni = new Date().getFullYear();
 
       $('#isiArsip').innerHTML = `
-        <div class="kartu">
-          <div class="bar-alat"><h3>Kapasitas berkas</h3>
-            <div class="kanan"><button class="tombol" id="btnHitungUlangArsip">Hitung ulang</button></div></div>
-          <p class="petunjuk">Google Sheets membatasi <strong>10 juta sel per berkas</strong> — dihitung dari seluruh
+        <div class="kartu kartu-kerja ket-sebaris">
+          <div class="bar-alat"><h3 class="judul-tab">Kapasitas berkas</h3>
+            <button class="tombol" id="btnHitungUlangArsip">Hitung ulang</button></div>
+          ${barisKet([u.dihitung ? `<span id="arsipDihitung">Dihitung ${esc(waktuTampil(u.dihitung))}${u.dari_simpanan ? ' — hasil tersimpan, dihitung ulang tiap 6 jam' : ''}</span>` : ''], 'kapasitas berkas')}
+          <p class="petunjuk petunjuk-tentang">Google Sheets membatasi <strong>10 juta sel per berkas</strong> — dihitung dari seluruh
             petak lembar, termasuk yang masih kosong. Satu cabang ramai
             bisa menghasilkan sekitar 6,5 juta sel setahun — jadi tanpa rotasi, di tahun kedua berkas cabang akan
             menolak transaksi baru, dan itu terjadi tepat di jam sibuk. Halaman ini agar Anda tahu jauh sebelum itu.</p>
-          ${u.dihitung ? `<p class="petunjuk" id="arsipDihitung">Dihitung ${esc(waktuTampil(u.dihitung))}${u.dari_simpanan
-            ? ' — hasil tersimpan, dihitung ulang tiap 6 jam atau lewat tombol Hitung ulang' : ''}.</p>` : ''}
-          <div class="pesan ${u.saran.indexOf('Belum perlu') === 0 ? 'sukses' : 'galat'}">${esc(u.saran)}</div>
+          <div class="pesan ${u.saran.indexOf('Belum perlu') === 0 ? 'sukses' : 'galat'}" data-bersyarat>${esc(u.saran)}</div>
           ${tabel([
             { judul: 'Berkas', kunci: 'berkas' },
             { judul: 'Jumlah sel', angka: true, render: b => b.galat ? '—'
@@ -14653,15 +14682,14 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
             Tabel <code>saldo_bulanan</code> sengaja tidak ikut dipindah, sehingga Laba Rugi dan Neraca
             tahun lama tetap bisa diterbitkan.</p>
 
-          <div class="pesan info">
-            <strong>Empat penjagaan yang tidak bisa dilewati:</strong>
-            <ol style="margin:8px 0 0 18px;line-height:1.7">
-              <li>Seluruh periode tahun itu harus sudah <strong>ditutup buku</strong>.</li>
-              <li>Harus sudah ada <strong>snapshot stok</strong> setelah tanggal batas — tanpa itu, menghapus
-                  mutasi lama sama dengan menghapus stok.</li>
-              <li>Data <strong>disalin dan diverifikasi jumlah barisnya dulu</strong>, baru dihapus dari berkas asal.</li>
-              <li>Tahun berjalan tidak akan pernah bisa diarsipkan.</li>
-            </ol>
+          ${/* PAKET 22.5 aturan 6: kotak permanen = satu kalimat + Selengkapnya (daftar bernomor di ekornya). */ ''}
+          <div class="pesan info catatan-lipat">
+            <p class="petunjuk"><strong>Empat penjagaan yang tidak bisa dilewati</strong> sebelum data tahun lama dipindah.</p>
+            <p class="petunjuk">1. Seluruh periode tahun itu harus sudah <strong>ditutup buku</strong>.<br>
+              2. Harus sudah ada <strong>snapshot stok</strong> setelah tanggal batas — tanpa itu, menghapus
+                 mutasi lama sama dengan menghapus stok.<br>
+              3. Data <strong>disalin dan diverifikasi jumlah barisnya dulu</strong>, baru dihapus dari berkas asal.<br>
+              4. Tahun berjalan tidak akan pernah bisa diarsipkan.</p>
           </div>
 
           <div class="baris2" style="max-width:420px;margin-top:14px">
@@ -14919,7 +14947,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
           { judul: 'Kode', kunci: 'kode', kelas: 'kode-akun' },
           { judul: 'Nama', kunci: 'nama', render: a =>
               `<span class="nama-akun" style="padding-left:${dalam(a) * 16}px">${a.transaksi ? esc(a.nama) : '<strong>' + esc(a.nama) + '</strong>'}</span>` +
-              (a.sistem ? ' ' + lencanaDash('sistem', 'abu') : '') + (!a.aktif ? ' ' + lencanaDash('nonaktif', 'merah') : '') },
+              (a.sistem ? selaPil() + lencanaDash('sistem', 'abu') : '') + (!a.aktif ? selaPil() + lencanaDash('nonaktif', 'merah') : '') },
           { judul: 'Tipe', kunci: 'tipe' },
           { judul: 'Saldo', angka: true, nilai: a => Number(a.transaksi ? a.saldo : saldoInduk[a.kode]) || 0, render: saldoSel },
           ...(d.boleh_ubah ? [{ judul: '', kelas: 'sel-menu', render: menuBaris }] : [])
@@ -15075,19 +15103,27 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     if (!w) return;
     if (!$('#prodDari')) {
       w.innerHTML = `
-        <div class="kartu">
+        <!-- PAKET 22.5: kartu kerja — Periode kiri, "Tentang produksi" dan ⋮ di kanan (⋮ selalu paling kanan). -->
+        <div class="kartu kartu-kerja menu-di-ket">
           <div class="tab-modal" id="tabProduksi" role="group" aria-label="Bagian produksi">
             ${TAB_PROD.map(([id, label]) => `<button type="button" data-tabprod="${id}" class="${id === tabProd ? 'aktif' : ''}">${label}</button>`).join('')}
           </div>
-          <!-- ⋮ selalu paling kanan (bar-alat-menu: saringan kiri, aksi kanan). -->
-          <div class="bar-alat bar-alat-menu"><div class="saringan"><span class="wadah-periode" id="wadahPeriodeProd"></span></div>
-            <div class="aksi">${menuProduksi()}</div></div>
-          <p class="petunjuk">Voucher &amp; perdana kosong di-inject memakai saldo aplikasi operator. Barang jadinya
+          <div class="saring-baris"><span class="wadah-periode" id="wadahPeriodeProd"></span></div>
+          <div class="bar-alat">${menuProduksi()}</div>
+          ${barisKet([], 'produksi').replace('class="baris-ket"', 'class="baris-ket ket-kanan"')}
+          <p class="petunjuk petunjuk-tentang">Voucher &amp; perdana kosong di-inject memakai saldo aplikasi operator. Barang jadinya
              masuk stok siap jual sesudah diterima Admin Stok. Modal per unit = harga bahan (FIFO) + modal paket −
              cashback. Yang gagal di-inject dicatat sebagai barang rusak.</p>
         </div>
         <div id="hasilProduksi"></div>`;
       bingkaiTab(w, $('#tabProduksi'));
+      /* PAKET 22.5 aturan 7: tab Nomor bahan memajang tiga kendali + "Tentang" + ⋮ — sebaris butuh kartu 717 px
+         (160 + 160 + 167 + 108 + 40 + lima jarak + padding 32, diukur di 1366). Di kartu yang lebih sempit (tablet 768:
+         710 px) ⋮ jatuh sendirian; kelas bar-sempit (pengamat app.js) menurunkan "Tentang" ke baris keterangan.
+         Ambang 740: jatuh lebih awal hanya menambah satu baris keterangan, jatuh terlambat meninggalkan ⋮ sendirian. */
+      const kartuProd = w.querySelector('.kartu-kerja');
+      kartuProd.dataset.ambangSempit = '740';
+      if (_pengamatBarSempit) _pengamatBarSempit.observe(kartuProd);
       $('#wadahPeriodeProd').innerHTML = Periode.html(PERIODE_PROD);
       Periode.pasang(PERIODE_PROD, muatHasilProduksi);
       pasangProduksi();
@@ -15097,6 +15133,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
 
   async function muatHasilProduksi() {
     const par = { dari: nilai('prodDari'), sampai: nilai('prodSampai') };
+    letakHasilProduksi();   // rangka & galat muat tergambar di tempat hasilnya nanti (peninjau-rilis Paket 22)
     await muatTersimpan('#hasilProduksi', 'produksi', 'produksi', par, () => API.dataProduksi(par),
       (d) => { prodData = d; gambarProduksi(); });
   }
@@ -15107,7 +15144,19 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     gambarProduksi();
   }
 
+  /* PAKET 22.5 (aturan 1): Catat produksi dan Nomor bahan = SATU daftar → hasilnya di DALAM kartu kerja (pola Kas &
+     Bank); Saldo aplikasi dan Laporan berbagian banyak, tetap di bawah kartunya. */
+  function letakHasilProduksi() {
+    const h = $('#hasilProduksi'), k = $('#isiProduksi .kartu-kerja');
+    if (!h || !k) return;
+    const dalam = tabProd === 'produksi' || tabProd === 'nomor';
+    h.classList.toggle('hasil-kerja', dalam);
+    k.classList.toggle('ket-turun', tabProd === 'nomor');
+    if (dalam && h.parentElement !== k) k.appendChild(h);
+    else if (!dalam && h.parentElement === k) k.after(h);
+  }
   function gambarProduksi() {
+    letakHasilProduksi();
     const w = $('#hasilProduksi'), d = prodData;
     /* Tab Nomor bahan (PAKET 12.1) adalah keadaan SAAT INI — tanpa periode, datanya dimuat sendiri. */
     const tabNomor = tabProd === 'nomor';
@@ -15153,7 +15202,12 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     segarkanNomorProduksi();
     try { prodNomor = await API.nomorBahan({ hanya_bahan: true }); }
     catch (e) { prodNomor = { galat: e.message || String(e) }; }
+    /* PAKET 22.12 butir 4: jagaIsianPanel merekam isian SEBELUM daftar nomor menambah kotak, jadi panel yang belum
+       disentuh selalu terbaca "sudah diubah" dan Escape bertanya. Rekam ulang sesudah daftar tergambar — HANYA bila
+       belum disentuh selama memuat: ketikan pada saat itu tidak boleh terekam sebagai isian awal lalu hilang tanpa ditanya. */
+    const bersih = !isianPanelBerubah();
     segarkanNomorProduksi();
+    if (bersih && $('#prodNomorWadah')) jagaIsianPanel();
   }
   function segarkanNomorProduksi() {
     const w = $('#prodNomorWadah');
@@ -15232,7 +15286,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     if (tabProd !== 'nomor') return;
     const bolehUbah = bolehIzin('produksi', 'ubah');
     const bahan = (nbData.bahan || []).slice().sort((a, b) => urutNama(a.nama, b.nama));
-    w.innerHTML = `<div class="kartu"><div class="bar-alat"><h3>Nomor seri / MSISDN</h3>
+    w.innerHTML = `<div class="kartu isi-kerja"><div class="bar-alat"><h3 class="judul-tab">Nomor seri / MSISDN</h3>
         ${bolehUbah ? '<div style="flex:1"></div><button type="button" class="tombol" id="btnKeluarNomor">' + ikonAlat('pembatalan') + '<span>Keluarkan nomor</span></button>' : ''}</div>
       <div class="saring-baris">
         <div class="kendali-tetap"><label for="nbBahan">Bahan</label><select id="nbBahan"><option value="">Semua bahan</option>
@@ -15285,7 +15339,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     const kaki = (nbData.bahan || []).filter((b) => punya.has(b.sku) && (!nbBahan || b.sku === nbBahan)).map((b) => {
       const ber = (nbData.daftar || []).filter((x) => x.sku === b.sku && x.keadaan === 'BAHAN' && x.cabang === nbData.cabang).reduce((a, x) => a + x.jumlah, 0);
       const z = b.stok - ber;
-      return `<p class="petunjuk" data-nb-kaki="${esc(b.sku)}">${esc(b.nama)}: bernomor ${ribuan(ber)} pcs · stok bahan di buku ${ribuan(b.stok)} pcs · selisih ${z ? lencanaDash(String(z), 'kuning') : '0'}</p>`;
+      return `<p class="petunjuk" data-nb-kaki="${esc(b.sku)}">${esc(b.nama)}: bernomor ${ribuan(ber)} pcs · stok bahan di buku ${ribuan(b.stok)} pcs · selisih${z ? selaPil() + lencanaDash(String(z), 'kuning') : ' 0'}</p>`;
     }).join('');
     $('#nbKaki').innerHTML = kaki;
   }
@@ -15446,9 +15500,9 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
 
   function htmlDaftarProduksi(d) {
     const bolehUbah = bolehIzin('produksi', 'ubah');
-    return `<div class="kartu laporan-uang"><div class="bar-alat"><h3>Riwayat produksi</h3>
+    return `<div class="kartu laporan-uang isi-kerja"><div class="bar-alat"><h3 class="judul-tab">Riwayat produksi</h3>
       ${bolehCatatProduksi(d) ? '<div style="flex:1"></div>' + tombolTambah('btnCatatProduksi', 'Catat produksi') : ''}</div>
-      ${(d.produksi || []).length ? PETUNJUK_KLIK_BARIS('Klik baris untuk membuka rinciannya.') : ''}
+      ${barisKet([(d.produksi || []).length ? 'klik baris untuk membuka rinciannya' : ''])}
       ${tabel([
         { judul: 'Tanggal', render: (x) => `${esc(tglTampil(x.tanggal))}<div class="meta-kecil">${esc(x.no_dokumen)}</div>` },
         { judul: 'Barang jadi', render: (x) => `${esc(x.nama_jadi)}${lencanaProduksi(x)}<div class="meta-kecil">${esc(x.nama_bahan)}</div>` },
@@ -15476,9 +15530,9 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
 
   /* Lencana keadaan baris produksi (bagian 465). */
   function lencanaProduksi(x) {
-    if (x.ditolak) return ' ' + lencanaDash('ditolak', 'merah');
-    if (x.batal) return ' ' + lencanaDash('dibatalkan', 'merah');
-    if (x.menunggu) return ' ' + lencanaDash('menunggu diterima', 'kuning');
+    if (x.ditolak) return selaPil() + lencanaDash('ditolak', 'merah');
+    if (x.batal) return selaPil() + lencanaDash('dibatalkan', 'merah');
+    if (x.menunggu) return selaPil() + lencanaDash('menunggu diterima', 'kuning');
     return '';
   }
 
@@ -15595,7 +15649,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     return `<div class="kartu laporan-uang"><div class="bar-alat"><h3>Aplikasi saldo inject</h3></div>
         ${(d.aplikasi || []).length && bolehIzin('laporan_keuangan', 'lihat') ? PETUNJUK_KLIK_BARIS('Klik baris untuk membuka Buku besarnya.') : ''}
         ${tabel([
-          { judul: 'Aplikasi', render: (a) => `<strong>${esc(a.nama)}</strong>${a.aktif ? '' : ' ' + lencanaDash('nonaktif', '')}<div class="meta-kecil">${esc(a.operator || '—')} · akun ${esc(a.akun)}</div>` },
+          { judul: 'Aplikasi', render: (a) => `<strong>${esc(a.nama)}</strong>${a.aktif ? '' : selaPil() + lencanaDash('nonaktif', '')}<div class="meta-kecil">${esc(a.operator || '—')} · akun ${esc(a.akun)}</div>` },
           { judul: 'Saldo buku', angka: true, render: (a) => rp(a.saldo) },
           { judul: '', kelas: 'sel-menu', render: aksi }
         ], d.aplikasi, { kosong: 'Belum ada aplikasi. Tambahkan lewat ⋮ → Tambah aplikasi.', dataAttr: (a) => atributBukaAkun(a.akun, tanggalLokal().substring(0, 7), '*') })}
@@ -15782,7 +15836,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     const kotak = (label, nilai, ekor) => `<div class="kartu statistik">
       <div class="label">${esc(label)}</div><div class="nilai">${nilai}</div><div class="mini-ekor">${esc(ekor)}</div></div>`;
     return `<div class="kartu"><div class="bar-alat"><h3>${esc(tglTampil(d.dari))} – ${esc(tglTampil(d.sampai))}</h3></div>
-        <div class="petak petak-4" data-kotak-gulir='[data-bagian="Per barang jadi"]'>
+        <div class="petak petak-4 petak-rapat" data-kotak-gulir='[data-bagian="Per barang jadi"]'>
           ${kotak('Unit jadi', r.jadi.toLocaleString('id-ID'), r.dok + ' produksi · ' + r.gagal + ' gagal' + (r.menunggu ? ' · ' + r.menunggu + ' menunggu diterima' : ''))}
           ${kotak('Nilai barang jadi', rp(r.nilai), 'rata-rata ' + rpTeks(r.jadi ? Math.round(r.nilai / r.jadi) : 0) + '/unit')}
           ${kotak('Bahan terpakai', rp(r.bahan), 'beban rusak ' + rpTeks(r.rusak))}
@@ -16009,8 +16063,8 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
        kendaraan yang dipakai bertahun-tahun masuk ke sini — tanpa itu, labanya
        tercatat lebih besar daripada yang sebenarnya, tiap bulan.</p>`;
 
-    w.innerHTML = kpi + `<div class="kartu laporan-uang" data-bagian="Daftar aset">
-      <div class="bar-alat"><h3>Daftar aset</h3>
+    w.innerHTML = kpi + `<div class="kartu laporan-uang kartu-kerja" data-bagian="Daftar aset">
+      <div class="bar-alat"><h3 class="judul-tab">Daftar aset</h3>
         </div>
       ${d.aset.length ? `<div class="gulir-x"><table class="tabel">
         <thead><tr><th>Aset</th><th>Cabang</th>
@@ -16343,11 +16397,23 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     return muatHasilKas();
   }
 
+  /* PAKET 22.5 (aturan 1): tab yang isinya SATU daftar menaruh hasilnya DI DALAM kartu Periode/Cabang (pola Laporan
+     Keuangan: .hasil-kerja + kartu .isi-kerja). Ringkasan tetap halaman bersekat di bawah kartunya (acuan mock
+     Paket 20 — kotak saldo + Arus kas). */
+  function letakHasilKas() {
+    const h = $('#hasilKas'), k = $('#isiKas .kartu-kerja');
+    if (!h || !k) return;
+    const dalam = tabKas !== 'ringkasan';
+    h.classList.toggle('hasil-kerja', dalam);
+    if (dalam && h.parentElement !== k) k.appendChild(h);
+    else if (!dalam && h.parentElement === k) k.after(h);
+  }
   async function muatHasilKas() {
     /* Satu nomor untuk KETIGA tab (bagian 369): pindah tab menyusul pemuatan
        tab lain yang masih berjalan. */
     naikTiket('kas');
     if (!tabKasBoleh().some(([x]) => x === tabKas)) tabKas = 'ringkasan';
+    letakHasilKas();
     /* Pemilih cabang hanya disembunyikan di rekening koran akun pusat (lihat muatKoran). */
     /* Rekonsiliasi tidak mengirim cabang sama sekali (rekening bank itu satu)
        — pemilihnya disembunyikan di tab itu juga (bagian 329). */
@@ -16430,8 +16496,8 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       return;
     }
     if (tabKas === 'mutasi') {
-      w.innerHTML = `<div class="kartu laporan-uang">
-        <div class="bar-alat"><h3>Mutasi kas</h3>
+      w.innerHTML = `<div class="kartu laporan-uang isi-kerja">
+        <div class="bar-alat"><h3 class="judul-tab">Mutasi kas</h3>
           <div style="flex:1"></div>
           ${menuEkspor('kas', { cabang: cabangKas, dari: nilai('kasDari'), sampai: nilai('kasSampai') })}</div>
         ${daftarMutasiKas(kas)}
@@ -16492,11 +16558,12 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
   function kartuDokumenKas(jenis, kas) {
     const c = DOK_KAS[jenis], dok = dokKasDari(kas, jenis), banyakCabang = cabangKas === '*';
     const id = jenis === 'BKM' ? 'btnBkm' : 'btnBkk';
-    return `<div class="kartu laporan-uang" id="kartuDok${jenis}">
-      <div class="bar-alat"><h3>${c.label}</h3>
+    return `<div class="kartu laporan-uang isi-kerja" id="kartuDok${jenis}">
+      <div class="bar-alat"><h3 class="judul-tab">${c.label}</h3>
         <div style="flex:1"></div>
         ${bolehIzin('kas', 'buat') && jenis === 'BKM' ? '<button type="button" class="tombol" id="btnSetorEcer"><span>Setoran unit ecer</span></button>' : ''}
         ${bolehIzin('kas', 'buat') ? tombolTambah(id, c.label) : ''}</div>
+      ${barisKet([dok.length ? 'klik baris untuk rincian, cetak, dan koreksi balik' : '', `nomor ${jenis}/YYMM/NNNN dibuat sistem menurut bulan tanggal dokumen`])}
       ${dok.length ? `<div class="gulir-x"><table class="tabel">
         <thead><tr><th>No.</th><th>Tanggal</th>${banyakCabang ? '<th>Cabang</th>' : ''}<th>Akun kas</th>
           <th>Rincian</th><th class="kanan">Total</th></tr></thead>
@@ -16509,8 +16576,6 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
             <span class="petunjuk">${esc(d.baris[0].ket || '')}</span></td>
           <td class="kanan" data-l="Total">${rp(d.total)}</td></tr>`).join('')}</tbody>
       </table></div>` : `<p class="petunjuk">Belum ada ${c.label.toLowerCase()} di periode ini.</p>`}
-      <p class="petunjuk">Klik barisnya untuk rincian, cetak, dan koreksi balik. Nomor ${jenis}/YYMM/NNNN
-         dibuat sistem menurut bulan tanggal dokumen.</p>
     </div>`;
   }
 
@@ -16789,10 +16854,11 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
   /* Tabel mutasi satu akun dengan saldo berjalan (bagian 304) — dipakai Rekening koran Kas & Bank dan tab
      Mutasi R/K layar Kiriman Internal (PAKET 18.1, ADR-0682): bentuknya satu, angkanya dari apiBukuBesar
      apa adanya (saldo berjalan & kaki dihitung server, tidak dihitung ulang di sini). */
+  /** Bagian baris keterangan tabel koran (PAKET 22.5 aturan 3): kosong bila barisnya tidak bisa dibuka. */
+  const ketKoran = (bb) => ((bb.baris || []).length && bolehIzin('laporan_keuangan', 'lihat') ? 'klik baris untuk membuka rincian jurnalnya' : '');
   function htmlTabelKoran(bb, akun, gabungan, labelSumber) {
     const baris = bb.baris || [];
-    return `${baris.length && bolehIzin('laporan_keuangan', 'lihat') ? PETUNJUK_KLIK_BARIS('Klik baris untuk membuka rincian jurnalnya.') : ''}
-        <div class="gulir-x"><table class="tabel">
+    return `<div class="gulir-x"><table class="tabel">
         <thead><tr><th>Tanggal</th><th>Sumber</th><th>Keterangan</th>${gabungan ? '<th>Cabang</th>' : ''}
           <th class="kanan">Debit</th><th class="kanan">Kredit</th><th class="kanan">Saldo</th></tr></thead>
         <tbody><tr><td colspan="${gabungan ? 6 : 5}"><strong>Saldo awal</strong></td>
@@ -16817,8 +16883,8 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     lepasBasi(w);
     const periode = (nilai('kasSampai') || tanggalLokal()).substring(0, 7);
     const nm = await namaAkunKasBank();
-    w.innerHTML = `<div class="kartu laporan-uang" id="kartuKoran">
-      <div class="bar-alat"><h3>Rekening koran</h3>
+    w.innerHTML = `<div class="kartu laporan-uang isi-kerja" id="kartuKoran">
+      <div class="bar-alat"><h3 class="judul-tab">Rekening koran</h3>
         <div style="flex:1"></div>
         <select id="koranAkun" class="kendali-tetap" title="Akun">${akunKasAktif().concat(bankUmumBersaldo() ? [AKUN_BANK_UMUM] : []).map((k) =>
           `<option value="${k}" ${k === akunKoran ? 'selected' : ''}>${esc(nm[k] || k)}</option>`).join('')}</select></div>
@@ -16852,9 +16918,10 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       /* Debit/Kredit, bukan Masuk/Keluar (pemilik 17 Okt 2026, bagian 429:
          "jangan pakai istilah yang berbeda beda") — riwayat satu akun, sama
          dengan Buku Besar. Arus kas & Rekonsiliasi sengaja tetap Masuk/Keluar. */
-      $('#isiKoran').innerHTML = `<p class="petunjuk">${esc(bb.akun ? bb.akun.nama : akunKoran)} · ${esc(bulanTeks(periode))} ·
-          ${(bb.cabang || cabangKas) === '*' ? 'gabungan semua cabang' : 'cabang ' + esc(bb.cabang || cabangKas)}${
-            bb.reklas_tersembunyi ? ' · ' + esc(String(bb.reklas_tersembunyi)) + ' baris reklas pembukaan Back Office tidak ditampilkan (saling menghapus)' : ''}</p>
+      $('#isiKoran').innerHTML = `${barisKet([esc(bb.akun ? bb.akun.nama : akunKoran), esc(bulanTeks(periode)),
+          (bb.cabang || cabangKas) === '*' ? 'gabungan semua cabang' : 'cabang ' + esc(bb.cabang || cabangKas),
+          bb.reklas_tersembunyi ? esc(String(bb.reklas_tersembunyi)) + ' baris reklas pembukaan Back Office tidak ditampilkan (saling menghapus)' : '',
+          ketKoran(bb)])}
         ${htmlTabelKoran(bb, akunKoran, cabangKas === '*', (b) => LABEL_SUMBER_KAS[b.sumber] || b.sumber || '')}`;
     });
     $('#koranAkun')?.addEventListener('change', (e) => { akunKoran = e.target.value; muatKoran(); });
@@ -16978,25 +17045,27 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
         ${kotakMini('Setoran, kembali & void', rp(bb.total_kredit), nSetor + ' setoran · ' + nKembali + ' kembali · ' + nVoid + ' void', bbKi)}
         ${kotakMini('Saldo akhir', rp(bb.saldo_akhir), 'R/K Unit Ecer ' + esc(bb.akun ? bb.akun.kode : AKUN_RK_ECER), bbKi)}
       </div>
-      <div class="kartu laporan-uang" id="kartuKi">${tabKi === 'mutasi' ? htmlMutasiKi(bb) : htmlKirimanKi(d)}</div>
+      <div class="kartu laporan-uang kartu-kerja ket-sebaris" id="kartuKi">${tabKi === 'mutasi' ? htmlMutasiKi(bb) : htmlKirimanKi(d)}</div>
       ${tabKi === 'kiriman' ? kartuPengajuanKoreksiSaya(d.pengajuan_saya, { id: 'kartuPengajuanKi', apa: 'Barang kembali', kolom: 'Jenis', dokumen: false }) : ''}`;
   }
   function htmlKirimanKi(d) {
     const r = rinciKi(d);
-    const bar = `<div class="bar-alat"><h3>Rincian per barang</h3><div style="flex:1"></div>
+    const bar = `<div class="bar-alat"><h3 class="judul-tab">Rincian per barang</h3><div style="flex:1"></div>
       ${bolehIzin('retur', 'buat') ? '<button type="button" class="tombol" id="btnKembaliKi"><span>Barang kembali</span></button>' : ''}
       ${r ? `<button type="button" class="tombol" id="btnCetakRinciKi">${ikonAksi('cetak')}<span>Cetak A4</span></button>
         ${menuEkspor('kiriman_internal', parKi())}` : ''}</div>`;
     if (!Array.isArray(d.rinci)) return bar + '<p class="petunjuk">Rincian per barang dan nilai modalnya hanya untuk peran yang boleh melihat harga modal.</p>';
     if (!r) return bar + '<p class="petunjuk">Tidak ada kiriman internal di bulan ini.</p>';
     /* #rinciKi: aturan HP Paket 17.2 (kartu per barang, "nomor · tanggal", Total sebaris) menempel di sini. */
-    return bar + `<div id="rinciKi"><p class="petunjuk">Tiap baris dicatat di Accurate unit ecer sebagai Penyesuaian Persediaan, lawannya akun R/K Grosir. Modal satuan = nilai modal dibagi jumlah.</p>
-      <div class="gulir-x">${tabelRinciKi(r, false, ketKi(d))}</div>${petunjukNota()}</div>`;
+    return bar + `${barisKet([bolehIzin('penjualan', 'lihat') ? 'klik baris untuk membuka notanya' : ''], 'kiriman')}
+      <p class="petunjuk petunjuk-tentang">Tiap baris dicatat di Accurate unit ecer sebagai Penyesuaian Persediaan, lawannya akun R/K Grosir. Modal satuan = nilai modal dibagi jumlah.</p>
+      <div id="rinciKi"><div class="gulir-x">${tabelRinciKi(r, false, ketKi(d))}</div></div>`;
   }
   function htmlMutasiKi(bb) {
-    return `<div class="bar-alat"><h3>Mutasi R/K Unit Ecer</h3><div style="flex:1"></div>
+    return `<div class="bar-alat"><h3 class="judul-tab">Mutasi R/K Unit Ecer</h3><div style="flex:1"></div>
         ${bolehIzin('kas', 'buat') ? '<button type="button" class="tombol" id="btnSetorEcerKi"><span>Setoran unit ecer</span></button>' : ''}</div>
-      <p class="petunjuk">Akun 1-1910. Kiriman menambah saldo; void, barang kembali, dan setoran menguranginya. Saldo akhir dicocokkan dengan akun R/K Grosir di Accurate unit ecer.</p>
+      ${barisKet(['akun 1-1910', ketKoran(bb)], 'mutasi R/K')}
+      <p class="petunjuk petunjuk-tentang">Kiriman menambah saldo; void, barang kembali, dan setoran menguranginya. Saldo akhir dicocokkan dengan akun R/K Grosir di Accurate unit ecer.</p>
       ${htmlTabelKoran(bb, AKUN_RK_ECER, (bb.cabang || cabangKi) === '*', labelSumberKi)}`;
   }
   /* ==================== BARANG KEMBALI DARI UNIT ECER (PAKET 19.1, ADR-0683) ====================
@@ -17153,7 +17222,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     const w = $('#hasilKi');
     if (!w) return;
     const periode = nilai('kiPeriode') || tanggalLokal().substring(0, 7);
-    w.innerHTML = '<div class="kartu laporan-uang" id="kartuRekon"><div id="isiRekon"></div></div>';
+    w.innerHTML = '<div class="kartu laporan-uang kartu-kerja" id="kartuRekon"><div id="isiRekon"></div></div>';
     rekonAsal = { akun: AKUN_RK_ECER, muat: muatCocokKi };
     await muatTersimpan('#isiRekon', 'kiriman', 'kiriman_rekon', { akun: AKUN_RK_ECER, periode },
       () => API.rekonBank({ kode_akun: AKUN_RK_ECER, periode }), (d) => { rekonData = d; gambarRekon(); });
@@ -17190,8 +17259,8 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     lepasBasi(w);   // lihat muatKoran
     const periode = (nilai('kasSampai') || tanggalLokal()).substring(0, 7);
     const nm = await namaAkunKasBank();
-    w.innerHTML = `<div class="kartu laporan-uang" id="kartuRekon">
-      <div class="bar-alat"><h3>Rekonsiliasi bank</h3>
+    w.innerHTML = `<div class="kartu laporan-uang isi-kerja" id="kartuRekon">
+      <div class="bar-alat"><h3 class="judul-tab">Rekonsiliasi bank</h3>
         <div style="flex:1"></div>
         <select id="rekonAkun" class="kendali-tetap" title="Akun bank">${saringBankAktif(AKUN_REKON_LAYAR, APP_STATE.setting).map((k) =>
           `<option value="${k}" ${k === akunRekon ? 'selected' : ''}>${esc(nm[k] || k)}</option>`).join('')}</select></div>
@@ -17227,18 +17296,22 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     const cocok = new Set((r && r.cocok) || []);
     const boleh = bolehIzin('kas', 'ubah') && !kunci;
     const K = kataRekon();
+    /* PAKET 22.5 (aturan 3): akun · bulan · keadaan · klik baris di SATU baris keterangan; cara mencocokkan di balik
+       tautannya sendiri. */
     $('#isiRekon').innerHTML = `
-      <p class="petunjuk">${esc(d.akun ? d.akun.nama : d.kode_akun)} · ${esc(bulanTeks(d.periode))} · buku gabungan semua cabang.
-        ${kunci ? `<strong>Dikunci</strong> ${esc(waktuTampil(r.waktu))} — tidak bisa diubah.` : (r ? (r.status === 'DIBUKA' ? 'Kuncinya dibuka — kunci ulang sesudah dibetulkan.' : 'Draft tersimpan.') : '')}
-        ${/* Pengingat kunci ulang, semua bulan akun ini (bagian 458). */ (d.dibuka || []).length
-          ? '<br>' + lencanaDash('Belum dikunci ulang: ' + d.dibuka.map(bulanTeks).join(', '), 'kuning') : ''}
-        ${d.lalu_status && d.lalu_status !== 'KUNCI' ? '<br>Rekonsiliasi bulan lalu belum dikunci — baris tertundanya belum terbawa ke sini.' : ''}</p>
-      ${K.cara && boleh ? `<p class="petunjuk" id="rekonCara">${K.cara}</p>` : ''}
+      ${barisKet([esc(d.akun ? d.akun.nama : d.kode_akun), esc(bulanTeks(d.periode)), 'buku gabungan semua cabang',
+        kunci ? `<strong>Dikunci</strong> ${esc(waktuTampil(r.waktu))} — tidak bisa diubah` : (r ? (r.status === 'DIBUKA' ? 'kuncinya dibuka — kunci ulang sesudah dibetulkan' : 'draft tersimpan') : ''),
+        /* Pengingat kunci ulang, semua bulan akun ini (bagian 458). */
+        (d.dibuka || []).length ? lencanaDash('Belum dikunci ulang: ' + d.dibuka.map(bulanTeks).join(', '), 'kuning') : '',
+        d.lalu_status && d.lalu_status !== 'KUNCI' ? 'rekonsiliasi bulan lalu belum dikunci — baris tertundanya belum terbawa ke sini' : '',
+        (d.baris || []).length && bolehIzin('laporan_keuangan', 'lihat') ? 'klik baris untuk membuka jurnalnya' : ''],
+        null, K.cara && boleh ? 'Cara mencocokkan' : '')}
+      ${K.cara && boleh ? `<p class="petunjuk petunjuk-tentang" id="rekonCara">${K.cara}</p>` : ''}
       ${/* Paket 2 butir 2.6 tahap 2: keempat angka rekonsiliasi berasal dari daftar baris di bawahnya (yang
             dicentang dan yang belum) — angka hidup, berubah tiap centang, jadi kotaknya menggulir ke daftar itu. */''}
-      <div class="petak-mini petak-uang petak-empat ekor-dua" data-kotak-gulir="#tabelRekon">
+      <div class="petak-mini petak-uang petak-empat petak-rekon ekor-dua" data-kotak-gulir="#tabelRekon">
         ${miniKons(K.bukuKata, rp(d.saldo_buku), 'akhir bulan, semua cabang')}
-        ${miniKons(K.belum, '<span id="rekonMasukBelum"></span> / <span id="rekonKeluarBelum"></span>', K.belumEkor)}
+        ${miniKons(K.belum, '<span id="rekonMasukBelum"></span><span class="rekon-garis"> / </span><span id="rekonKeluarBelum"></span>', K.belumEkor)}
         ${miniKons(K.seharusnya, '<span id="rekonSeharusnya"></span>', K.seharusnyaEkor)}
         ${miniKons('Selisih', '<span id="rekonSelisih">—</span>', K.selisih)}
       </div>
@@ -17247,7 +17320,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
           <input type="text" inputmode="numeric" class="uang kendali-tetap" id="rekonSaldoBank" placeholder="${K.ketik}"
             value="${r ? esc(new Intl.NumberFormat(CONFIG.LOCALE).format(r.saldo_bank)) : ''}" ${boleh ? '' : 'disabled'}></div>
       </div>
-      <span id="tabelRekon"></span>${(d.baris || []).length && bolehIzin('laporan_keuangan', 'lihat') ? PETUNJUK_KLIK_BARIS('Klik baris untuk membuka jurnalnya; kotak centang tetap untuk mencocokkan.') : ''}
+      <span id="tabelRekon"></span>
       <div class="gulir-x"><table class="tabel">
         <thead><tr><th>${K.cocok}</th><th>Tanggal</th><th>Keterangan</th><th>Cabang</th>
           <th class="kanan">${K.masuk}</th><th class="kanan">${K.keluar}</th></tr></thead>
@@ -17270,6 +17343,42 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     $('#isiRekon').addEventListener('input', segarkanRekon);
     $('#isiRekon').addEventListener('change', segarkanRekon);
     segarkanRekon();
+    pasangSusunRekon($('#isiRekon .petak-rekon'));
+  }
+  /* PAKET 22.4 (pemilik 13 Des 2026, revisi: HP = B, tablet/PC = C). Kotak kedua memuat DUA angka ("masuk / keluar").
+     Tablet & PC: keduanya tetap sebaris — empat kotak sebaris dengan kotak itu DUA KALI lebar (.rekon-lebar, kolom
+     1fr 2fr 1fr 1fr) bila wadahnya muat, selain itu 2×2 sama lebar (bawaan .petak-rekon). Dulu 4 ↔ 2 kolom ditentukan
+     lebar LAYAR (@media 900px): di 1064 bersidebar layarnya > 900 tapi wadahnya 718 px, angka kedua terpotong elipsis.
+     Ambangnya DIUKUR dari angka terpanjang kelas total (Rp 9.999.999.999, CLAUDE.md) dan judul terpanjang pada huruf
+     kotaknya sendiri — bukan angka tetap: satu bagian (wadah − 3 celah)/5 memuat satu angka dan semua judul, dua
+     bagian memuat dua angka. HP (≤ 620): daftar, dua angka ditumpuk lewat CSS .rekon-garis. */
+  function pasangSusunRekon(p) {
+    if (!p) return;
+    const susun = () => {
+      if (!p.isConnected) { if (p._ro) p._ro.disconnect(); return; }
+      if (window.matchMedia('(max-width: 620px)').matches) { p.classList.remove('rekon-lebar'); return; }
+      const n = p.querySelector('#rekonMasukBelum')?.closest('.mini-nilai'), kotak = n?.closest('.mini');
+      if (!n || !kotak) return;
+      const ukur = (asal, html) => {
+        const k = asal.cloneNode(!html);
+        k.removeAttribute('id'); k.querySelectorAll('[id]').forEach((x) => x.removeAttribute('id'));
+        k.style.cssText = 'position:absolute;visibility:hidden;width:auto;max-width:none;overflow:visible;white-space:nowrap';
+        if (html) k.innerHTML = html;
+        asal.parentElement.appendChild(k);
+        const w = k.scrollWidth; k.remove(); return w;
+      };
+      const maks = 9999999999;
+      const dua = ukur(n, rp(maks) + ' / ' + rp(maks)), satu = ukur(n, rp(-maks));
+      const judul = Math.max(...[...p.querySelectorAll('.mini-label')].map((e) => ukur(e)));
+      const cs = getComputedStyle(kotak);
+      const pad = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight) + parseFloat(cs.borderLeftWidth) + parseFloat(cs.borderRightWidth);
+      const celah = parseFloat(getComputedStyle(p).columnGap) || 0;
+      const ambang = Math.ceil(Math.max(5 * (Math.max(satu, judul) + pad), 2.5 * (Math.max(dua, judul) + pad)) + 3 * celah);
+      p.dataset.ambang = String(ambang);
+      p.classList.toggle('rekon-lebar', p.getBoundingClientRect().width >= ambang);
+    };
+    susun();
+    if (window.ResizeObserver && !p._ro) { p._ro = new ResizeObserver(() => susun()); p._ro.observe(p); }
   }
   async function simpanRekon(kunci) {
     const h = hitungRekonLayar();
@@ -17315,7 +17424,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
   const hariMundur = (tgl) => Math.round((Date.parse(tanggalLokal() + 'T00:00:00Z') - Date.parse(tgl + 'T00:00:00Z')) / 86400000);
   /** Baris tanggal untuk dialog konfirmasi: tanggal + lencana "N hari lalu" bila mundur. */
   const tanggalKonfirmasi = (tgl) => esc(tglTampil(tgl)) +
-    (hariMundur(tgl) > 0 ? ' ' + lencanaDash(hariMundur(tgl) + ' hari lalu', 'kuning') : '');
+    (hariMundur(tgl) > 0 ? selaPil() + lencanaDash(hariMundur(tgl) + ' hari lalu', 'kuning') : '');
   /** Periksa tanggal di klien sebelum dikirim; memulangkan pesan galat atau ''. */
   const galatTanggalDok = (tgl) => !tgl ? 'Isi tanggalnya.'
     : tgl > tanggalLokal() ? 'Tanggal tidak boleh sesudah hari ini.' : '';
@@ -17377,8 +17486,8 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
           <td class="kanan" data-l="Biaya">${rp(biaya[String(k.uuid)] || 0)}</td>
           <td data-l="Keterangan">${esc(i > 0 ? ket.slice(i + 3) : ket)}</td></tr>`;
       }).join('')}</tbody></table></div>` : '<p class="petunjuk">Belum ada transfer bank di periode ini.</p>';
-    return `<div class="kartu laporan-uang" id="kartuTransferBank">
-      <div class="bar-alat"><h3>Transfer bank</h3>
+    return `<div class="kartu laporan-uang isi-kerja" id="kartuTransferBank">
+      <div class="bar-alat"><h3 class="judul-tab">Transfer bank</h3>
         ${bolehIzin('kas', 'buat') ? '<div style="flex:1"></div>' + tombolTambah('btnBukaTransferBank', 'Transfer') : ''}</div>
       ${daftar}</div>`;
   }
@@ -17472,7 +17581,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     const lebar = (v) => Math.round((Math.abs(v) / puncak) * 100);
     return `<div class="kartu laporan-uang">
       <div class="bar-alat"><h3>Arus kas — 6 bulan terakhir</h3></div>
-      <div class="gulir-x"><table class="tabel">
+      <div class="gulir-x"><table class="tabel tabel-aruskas">
         <thead><tr><th>Bulan</th><th class="kanan">Masuk</th><th class="kanan">Keluar</th>
           <th class="kanan">Bersih</th><th class="kanan">Saldo akhir</th>
           <th style="width:120px"></th></tr></thead>
@@ -17593,7 +17702,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     _setoranBelum = {};
     belum.forEach((sh) => { _setoranBelum[sh.id_shift] = sh; });
     if (!belum.length) {
-      return `<div class="kartu"><h3>Setoran toko</h3>
+      return `<div class="kartu isi-kerja"><h3 class="judul-tab">Setoran toko</h3>
         <p class="petunjuk">Tidak ada shift tertutup yang uangnya belum diserahkan.</p></div>`;
     }
     /* SATU kolom "Non-tunai", rinciannya bertumpuk per metode (bagian 389).
@@ -17606,10 +17715,10 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
         .map((m) => `<div>${esc(labelMetode(m))} ${rp(sh.nontunai[m])}</div>`).join('');
       return isi || ((sh.metode_nontunai || []).length ? rp(0) : '—');
     };
-    return `<div class="kartu laporan-uang">
-      <div class="bar-alat"><h3>Setoran toko ${lencanaDash(belum.length + ' belum diterima', 'kuning')}</h3>
-        </div>
-      ${bolehIzin('shift', 'lihat') && belum.some((sh) => sh.jenis !== 'PULSA') ? PETUNJUK_KLIK_BARIS('Klik baris untuk membuka laporan shiftnya.') : ''}
+    return `<div class="kartu laporan-uang isi-kerja">
+      <h3 class="judul-tab">Setoran toko</h3>
+      ${barisKet([lencanaDash(belum.length + ' belum diterima', 'kuning'),
+        bolehIzin('shift', 'lihat') && belum.some((sh) => sh.jenis !== 'PULSA') ? 'klik baris untuk membuka laporan shiftnya' : ''])}
       <div class="gulir-x"><table class="tabel">
         <thead><tr><th>Cabang</th><th>Shift</th><th>Tutup</th>
           <th class="kanan">Uang dihitung</th>
@@ -17617,7 +17726,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
           <th class="kanan">Selisih</th><th></th></tr></thead>
         <tbody>${belum.map((sh) => `<tr ${sh.jenis !== 'PULSA' ? atributSumber('shift', 'Buka laporan shift ' + sh.id_shift, 'shift', { id: sh.id_shift, cabang: sh.kode_cabang || '' }) : ''}>
           <td data-l="Cabang">${esc(sh.kode_cabang || '')}</td>
-          <td data-l="Shift">${esc(sh.id_shift)}${sh.jenis === 'PULSA' ? ' <span class="lencana">pulsa</span>' : ''}</td>
+          <td data-l="Shift">${esc(sh.id_shift)}${sh.jenis === 'PULSA' ? selaPil() + '<span class="lencana">pulsa</span>' : ''}</td>
           <td data-l="Tutup">${esc(waktuTampil(sh.tutup))}</td>
           <td class="kanan" data-l="Uang dihitung">${rp(sh.kas_fisik)}</td>
           ${adaNt ? `<td class="kanan" data-l="Non-tunai">${ntSel(sh)}</td>` : ''}
@@ -17830,7 +17939,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
         ${banyakCabang ? `<td data-l="Cabang">${esc(k.kode_cabang || '')}</td>` : ''}
         <td data-l="Dari akun">${esc(k.nama_akun_kas || k.akun_kas)}</td>
         <td data-l="Akun lawan">${esc(k.nama_akun)}${k.pindah_kas
-          ? ' ' + lencanaDash('pindah', 'abu') : ''}</td>
+          ? selaPil() + lencanaDash('pindah', 'abu') : ''}</td>
         ${/* Paket 2 butir 2.6 B11: nominal → jurnal kas baris ini (uuid_dokumen = uuid baris kas). */
           ((atr) => `<td class="kanan${atr ? ' baris-klik' : ''}" data-l="Nominal" ${atr.replace(/^class="baris-klik"\s*/, '')}>${k.tipe === 'KELUAR'
           ? rp(-Math.abs(k.jumlah)) : rp(k.jumlah)}</td>`)(atributJurnalDokumen(k.uuid, 'mutasi kas'))}
@@ -17897,7 +18006,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
           <p class="petunjuk">Kehadiran petugas yang dicatat lewat tombol <strong>Absen</strong> di tablet toko, atau dari HP petugas sendiri.
              Foto saat absen ada di kolom <strong>Aksi</strong> tiap baris.</p>
           <p class="petunjuk">Alamat absen dari HP untuk dibagikan ke petugas: <strong id="alamatAbsenHp">${esc(alamatAbsenHp())}</strong>
-            <button type="button" class="tombol kecil" id="btnSalinAlamatAbsen">Salin alamat</button></p>
+            <button type="button" class="tombol-ikon ikon-sebaris" id="btnSalinAlamatAbsen" title="Salin alamat" aria-label="Salin alamat">${ikonAksi('salin')}</button></p>
           <div id="ringkasAbsen"></div></div>
         <div id="hasilAbsen"></div>`;
       $('#wadahPeriodeAbsen').innerHTML = Periode.html(PERIODE_ABSEN);
@@ -18055,9 +18164,11 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       <div class="kartu">
         <div class="bar-alat"><h3>Catatan harian</h3>
           ${bolehUbah ? `<div class="kanan">${tombolTambah('btnIzinAbsen', 'Catat izin / sakit')}</div>` : ''}</div>
-        ${tungguIzin.length ? `<p class="petunjuk abs-tunggu">${tungguIzin.map((m) =>
-            `<span class="abs-ket">${lencanaDash('menunggu Owner', 'kuning')}<span>${esc(m.ringkas)}</span></span>`).join('')}</p>` : ''}
-        ${baris.length ? PETUNJUK_KLIK_BARIS('Klik baris untuk membuka rinciannya.') : ''}
+        ${barisKet([baris.length ? 'klik baris untuk membuka rinciannya' : ''])}
+        ${/* PAKET 22.5: daftar izin yang menunggu = DATA (seperti pesan), bukan keterangan — bukan p.petunjuk, dan di
+             bawah baris keterangan satu-satunya (aturan 3). */ ''}
+        ${tungguIzin.length ? `<div class="abs-tunggu">${tungguIzin.map((m) =>
+            `<span class="abs-ket">${lencanaDash('menunggu Owner', 'kuning')}<span>${esc(m.ringkas)}</span></span>`).join('')}</div>` : ''}
         ${tabel(kolomHarian, baris, { kosong: 'Belum ada yang absen pada periode ini.', dataAttr: (r) => atributSumber('absensi', 'Rincian absen ' + r.nama, 'absen', { id: r.id }) })}
       </div>
       <div class="kartu">
@@ -18771,13 +18882,13 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       { judul: 'Sisa', angka: true, render: (r) => `<strong>${rp(r.sisa)}</strong>` },
       { judul: '', render: (r) => tombolBaris('', 'Riwayat', IKON.riwayat, `data-riwayat-kasbon="${esc(r.kode)}"`, 'Riwayat kasbon') }
     ];
-    $('#hasilKasbon').innerHTML = `<div class="kartu laporan-uang">
-      <div class="bar-alat"><h3>Sisa kasbon per petugas</h3>
-        ${bolehIzin('gaji', 'buat') ? `<div class="kanan">${tombolTambah('btnBeriKasbon', 'Beri kasbon')}</div>` : ''}</div>
-      ${baris.length ? PETUNJUK_KLIK_BARIS('Klik baris untuk membuka riwayatnya.') : ''}
-      ${tabel(kolom, baris, { kosong: 'Belum ada kasbon.', dataAttr: (r) => atributTombol('Riwayat kasbon ' + r.nama, '[data-riwayat-kasbon]') })}
-      <p class="petunjuk">Kasbon dicatat Dr 1-1310 Piutang Karyawan / Cr kas. Sisanya berkurang saat
+    $('#hasilKasbon').innerHTML = `<div class="kartu laporan-uang kartu-kerja ket-sebaris">
+      <div class="bar-alat"><h3 class="judul-tab">Sisa kasbon per petugas</h3>
+        ${bolehIzin('gaji', 'buat') ? tombolTambah('btnBeriKasbon', 'Beri kasbon') : ''}</div>
+      ${barisKet([baris.length ? 'klik baris untuk membuka riwayatnya' : ''], 'kasbon')}
+      <p class="petunjuk petunjuk-tentang">Kasbon dicatat Dr 1-1310 Piutang Karyawan / Cr kas. Sisanya berkurang saat
          dipotong dari slip gaji yang dibayar.</p>
+      ${tabel(kolom, baris, { kosong: 'Belum ada kasbon.', dataAttr: (r) => atributTombol('Riwayat kasbon ' + r.nama, '[data-riwayat-kasbon]') })}
     </div>`;
   }
 
