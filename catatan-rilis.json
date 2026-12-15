@@ -1,0 +1,185 @@
+[
+  {
+    "versi": "1.429.0",
+    "tanggal": "2026-12-15",
+    "isi": [
+      "Pulsa, Gaji, Antar Unit, Laporan per pelanggan, Absensi, Konsolidasi, dan layar lain lebih ringkas; di HP tombol Cetak pindah ke menu ⋮.",
+      "Akun › Tentang memuat catatan rilis ini; struk kini bisa diberi pembuka per cabang dan mencantumkan jumlah barang, dan pesan WhatsApp draft grosir diatur lewat isian biasa — keduanya dengan pratinjau di Pengaturan Sistem.",
+      "Pindah tab kini beranimasi halus, dengan garis hijau di bawah tab yang dibuka; berkas lama yang tidak terpakai dibersihkan."
+    ]
+  },
+  {
+    "versi": "1.428.0",
+    "tanggal": "2026-12-14",
+    "isi": [
+      "Baris tab yang tidak muat diberi panah ‹ ›.",
+      "Tabel lebar melipat kolomnya dengan rapi; kotak angka muat sampai miliaran.",
+      "Panel, pil status, dan nama kartu Dashboard dirapikan."
+    ]
+  },
+  {
+    "versi": "1.427.0",
+    "tanggal": "2026-12-13",
+    "isi": [
+      "Kiriman Internal berganti nama jadi Antar Unit.",
+      "Tombol di baris tabel masuk menu ⋮; pil status lebih ramping."
+    ]
+  },
+  {
+    "versi": "1.426.0",
+    "tanggal": "2026-12-13",
+    "isi": [
+      "Sembilan layar lebih ringkas: saringan, tombol, dan tabel dalam satu kartu.",
+      "Kiriman Internal tidak lagi error di cabang Back Office."
+    ]
+  },
+  {
+    "versi": "1.425.0",
+    "tanggal": "2026-12-12",
+    "isi": [
+      "Kiriman Internal punya layar sendiri, lengkap dengan barang kembali dan Cocokkan Accurate."
+    ]
+  },
+  {
+    "versi": "1.424.0",
+    "tanggal": "2026-12-11",
+    "isi": [
+      "Bantuan untuk unit ecer dan rincian kiriman internal.",
+      "Setoran unit ecer disahkan Owner."
+    ]
+  },
+  {
+    "versi": "1.423.0",
+    "tanggal": "2026-12-11",
+    "isi": [
+      "Status periode dan saringan Kondisi di Retur Jual.",
+      "Bulan yang sudah Tutup buku benar-benar terkunci."
+    ]
+  },
+  {
+    "versi": "1.422.0",
+    "tanggal": "2026-12-10",
+    "isi": [
+      "Kronologi retur di nota; nama petugas tercatat saat transaksi.",
+      "Ikon Cari menu dan simpan pelanggan internal."
+    ]
+  },
+  {
+    "versi": "1.421.0",
+    "tanggal": "2026-12-10",
+    "isi": [
+      "Kasir menyegarkan datanya sendiri; bobot klaim penjual dan pemasang 50:50.",
+      "Bahan di cabang produksi; topup dan transfer lewat panel."
+    ]
+  },
+  {
+    "versi": "1.420.0",
+    "tanggal": "2026-12-09",
+    "isi": [
+      "Pengaturan Sistem per bagian; Bantuan berupa daftar topik.",
+      "Formulir Produksi dan Jurnal jadi panel."
+    ]
+  },
+  {
+    "versi": "1.419.0",
+    "tanggal": "2026-12-08",
+    "isi": [
+      "Formulir isian jadi panel geser; Ekspor dan Hitung ulang di baris Periode.",
+      "Cari menu dengan Ctrl+K."
+    ]
+  },
+  {
+    "versi": "1.418.0",
+    "tanggal": "2026-12-08",
+    "isi": [
+      "Layar memuat dengan bentuk hasilnya; Terima setoran tanpa muat ulang.",
+      "Layar Pulsa lebih cepat."
+    ]
+  },
+  {
+    "versi": "1.417.0",
+    "tanggal": "2026-12-07",
+    "isi": [
+      "Catatan Pembelian; dokumen cetak berkop dan berlogo.",
+      "Kalender rentang dengan tombol Terapkan."
+    ]
+  },
+  {
+    "versi": "1.416.0",
+    "tanggal": "2026-12-07",
+    "isi": [
+      "Kelola tipe, kategori, dan merek; Bahan Produksi di Provider.",
+      "Jam ramai dan Kunjungan 7 hari."
+    ]
+  },
+  {
+    "versi": "1.415.0",
+    "tanggal": "2026-12-06",
+    "isi": [
+      "Formulir Produk jadi panel geser; dropdown Merek lengkap.",
+      "Tab yang sedang dibuka lebih terlihat."
+    ]
+  },
+  {
+    "versi": "1.414.0",
+    "tanggal": "2026-12-06",
+    "isi": [
+      "Audit Stok janggal dan Transaksi janggal, dengan lencana di menu Audit."
+    ]
+  },
+  {
+    "versi": "1.413.0",
+    "tanggal": "2026-12-05",
+    "isi": [
+      "Nota yang terkirim setengah dilengkapi otomatis selama shift masih buka."
+    ]
+  },
+  {
+    "versi": "1.412.0",
+    "tanggal": "2026-12-04",
+    "isi": [
+      "Nota yang belum terjurnal dibereskan tugas malam.",
+      "Dashboard di HP lebih ringkas."
+    ]
+  },
+  {
+    "versi": "1.411.0",
+    "tanggal": "2026-12-04",
+    "isi": [
+      "Tampilan HP ringkas dan Filter HP; daftar Harga janggal.",
+      "Klik angka membuka sumbernya."
+    ]
+  },
+  {
+    "versi": "1.410.0",
+    "tanggal": "2026-12-03",
+    "isi": [
+      "Neraca dengan akun kontra; antrean perangkat yang minta gabung.",
+      "Foto absen lebih hemat."
+    ]
+  },
+  {
+    "versi": "1.409.0",
+    "tanggal": "2026-12-02",
+    "isi": [
+      "Absen dari HP menunggu jawaban server.",
+      "Angka desimal memakai koma."
+    ]
+  },
+  {
+    "versi": "1.408.0",
+    "tanggal": "2026-12-01",
+    "isi": [
+      "Nomor baris di formulir; status stok per cabang.",
+      "Klik angka untuk membuka sumbernya (tahap 1)."
+    ]
+  },
+  {
+    "versi": "1.407.0",
+    "tanggal": "2026-11-30",
+    "isi": [
+      "Pilih cabang di layar Produk; peran petugas Back office.",
+      "Absen dari HP sendiri; enam perbaikan keamanan PIN dan perangkat."
+    ]
+  }
+]

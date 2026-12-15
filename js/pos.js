@@ -1254,6 +1254,21 @@ function urutMetode(a, b) {
 }
 
 /**
+ * NAMA CABANG per cabang (ADR-0695, pemilik 15 Des 2026: "cabang itu opsional dan bisa dikustom textnya").
+ * Dua setelan TERPISAH berbentuk sama, JSON {kode_cabang: teks}: nama_cabang_struk (struk kertas & struk yang
+ * dikirim lewat WhatsApp) dan wa_nama_cabang (draft WhatsApp grosir) — "jangan numpang", kata pemilik.
+ * Cabang yang belum diatur (kuncinya tidak ada) memakai `cadangan` = nama di menu Cabang — struk lama tidak
+ * berubah sampai pemilik mengubahnya. Kunci berisi "" = tidak ditulis. JSON rusak = cadangan. Di pos.js, bukan
+ * print.js: draft WhatsApp memakainya juga, dan modul cetak diganti tiruan di panggung uji (lihat barisBayar).
+ */
+function namaCabangStruk(nilai, kode, cadangan) {
+  let o = {};
+  try { o = JSON.parse(String(nilai || '') || '{}') || {}; } catch (e) { o = {}; }
+  if (typeof o !== 'object' || Array.isArray(o) || !Object.prototype.hasOwnProperty.call(o, kode)) return String(cadangan || '').trim();
+  return String(o[kode] == null ? '' : o[kode]).trim();
+}
+
+/**
  * Pembayaran seperti yang dilihat PELANGGAN: uang yang benar-benar diserahkan.
  *
  * `nota.bayar` BUKAN itu, dan memang tidak boleh jadi itu. app.js sengaja
@@ -3014,15 +3029,17 @@ const Gerak = (() => {
     return (L ? L.id : '') + '|' + (tab == null ? tabAktif(L) : tab) + '|' + jalur.reverse().join('>');
   }
 
-  /* ---- 13.3 Pindah layar/tab: isi pudar-masuk + naik 6 px, 0,18 dtk. Hanya MASUK. ---- */
-  function masuk(el) {
+  /* ---- 13.3 Pindah layar/tab: isi pudar-masuk + naik 6 px, 0,18 dtk. Hanya MASUK. ----
+     PAKET 429.5: ganti tab memberi `arah` ('kanan'/'kiri') — isi bergeser 16 px dari arah tab yang dipilih. */
+  function masuk(el, arah) {
     if (!el || redam()) return;
+    if (arah) el.dataset.arah = arah; else delete el.dataset.arah;
     el.classList.remove('gerak-masuk');
     void el.offsetWidth;
     el.classList.add('gerak-masuk');
     clearTimeout(el._gerakMasuk);
     /* Kelasnya dilepas sesudah animasinya: anak yang digambar ulang belakangan (refresh) tidak ikut bergerak. */
-    el._gerakMasuk = setTimeout(() => el.classList.remove('gerak-masuk'), 260);
+    el._gerakMasuk = setTimeout(() => { el.classList.remove('gerak-masuk'); delete el.dataset.arah; }, 300);
   }
   /* Dipanggil bukaLayar: ingatan angka & daftar milik layar sebelumnya dilupakan — layar yang dibuka lagi
      tampil PERTAMA kali (nilai akhir langsung, tanpa berhitung dan tanpa baris menyala). */
@@ -3184,6 +3201,30 @@ const Gerak = (() => {
     });
   }
 
+  /* ---- 429.5 Garis hijau tab MELUNCUR dari tab lama ke tab yang diklik, 0,3 dtk. ----
+     Dipanggil SAAT KLIK (fase tangkap, sebelum penangan tab menggambar isi) — garis sudah berangkat walau thread
+     utama lalu sibuk menggambar. Batang 1 px digeser (translateX) & direntang (scaleX): transform dijalankan
+     compositor; left/width akan melompat. Batangnya dibuang sesudah tiba — garis diam = ::after tab aktif (429.4). */
+  function garisTab(b) {
+    const tm = b.parentElement, lama = tm && tm.querySelector(':scope > button.aktif');
+    if (!lama || redam()) return;
+    const pad = (x) => { const s = getComputedStyle(x); return [parseFloat(s.paddingLeft) || 0, parseFloat(s.paddingRight) || 0]; };
+    const T = (x) => { const [pk, pn] = pad(x);
+      return 'translateX(' + (x.offsetLeft + pk) + 'px) scaleX(' + Math.max(0, x.offsetWidth - pk - pn) + ')'; };
+    let g = tm.querySelector(':scope > .tab-garis');
+    const dariTengah = g && getComputedStyle(g).transform;
+    if (!g) { g = document.createElement('i'); g.className = 'tab-garis'; g.setAttribute('aria-hidden', 'true'); tm.append(g); }
+    g.style.top = (lama.offsetTop + lama.offsetHeight - 6) + 'px';
+    g.style.transition = 'none';
+    g.style.transform = dariTengah && dariTengah !== 'none' ? dariTengah : T(lama);
+    tm.classList.add('garis-jalan');
+    void g.offsetWidth;
+    g.style.transition = '';
+    g.style.transform = T(b);
+    clearTimeout(tm._garisTab);
+    tm._garisTab = setTimeout(() => { tm.classList.remove('garis-jalan'); g.remove(); }, 340);
+  }
+
   function sapu() {
     const L = layarAktif();
     if (diKasir(L)) return;
@@ -3194,13 +3235,18 @@ const Gerak = (() => {
 
   if (typeof document !== 'undefined' && document.addEventListener) {
     /* Pindah TAB: bilah .tab-modal di dalam .tab-jendela (index.html & bingkaiTab) — satu pendengar untuk
-       semua layar. Fase tangkap: dibaca sebelum penangan tab memindahkan kelas 'aktif'. */
+       semua layar. Fase tangkap: dibaca sebelum penangan tab memindahkan kelas 'aktif'. Garis meluncur di
+       SEMUA bingkai tab (juga pop-up Ubah produk & panel geser); isi bergeser hanya di layar (seperti 13.3). */
     document.addEventListener('click', (e) => {
       const b = e.target && e.target.closest ? e.target.closest('.tab-modal button') : null;
       if (!b || b.disabled || b.classList.contains('aktif') || document.body.classList.contains('tunggu')) return;
       const j = b.closest('.tab-jendela');
-      if (!j || j.classList.contains('di-modal') || diKasir(b.closest('.layar.aktif'))) return;
-      masuk(j.querySelector(':scope > .tab-badan'));
+      if (!j || b.closest('#layarKasir')) return;
+      const tombol = Array.from(b.parentElement.querySelectorAll(':scope > button'));
+      const lama = tombol.findIndex((x) => x.classList.contains('aktif')), baru = tombol.indexOf(b);
+      garisTab(b);
+      if (j.classList.contains('di-modal') || diKasir(b.closest('.layar.aktif'))) return;
+      masuk(j.querySelector(':scope > .tab-badan'), lama < 0 ? '' : baru > lama ? 'kanan' : 'kiri');
     }, true);
     if (typeof MutationObserver !== 'undefined' && document.body) {
       new MutationObserver(sapu).observe(document.body, { childList: true, subtree: true });

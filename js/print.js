@@ -21,14 +21,46 @@ const Struk = (() => {
 
   const rupiah = (n) => new Intl.NumberFormat(CONFIG.LOCALE).format(Math.round(Number(n) || 0));
 
+  /* PAKET 429.11 (ADR-0608): printer ESC/POS membaca SATU bita per huruf, sedangkan bitaStruk mengirim UTF-8 —
+     "·", "–", "é" yang diketik di pembuka, penutup, atau nama barang tercetak sebagai 2–3 tanda acak. Setiap baris
+     keluaran baris() dijadikan ASCII di SATU tempat, jadi Bluetooth, jendela cetak, struk gambar WhatsApp, dan
+     pratinjau di Pengaturan Sistem tidak bisa berbeda. Huruf beraksen → huruf dasarnya, tanda pisah → "-",
+     petik melengkung → petik lurus, elipsis → "...", spasi khusus → spasi; sisanya "?". */
+  const GANTI_ASCII = {
+    '·': '-', '•': '-', '–': '-', '—': '-', '‐': '-', '‑': '-', '−': '-',
+    '‘': "'", '’': "'", '‚': "'", '′': "'", '“': '"', '”': '"', '„': '"', '″': '"',
+    '…': '...', ' ': ' ', ' ': ' ', ' ': ' ', '\t': ' '
+  };
+  const keAscii = (t) => String(t == null ? '' : t).normalize('NFD').replace(/[̀-ͯ]/g, '')
+    .replace(/[^\x20-\x7e]/g, (h) => (GANTI_ASCII[h] !== undefined ? GANTI_ASCII[h] : '?'));
+
+  /* Pembuka struk cabang (setelan pembuka_struk = JSON {kode_cabang: teks}, PAKET 429.11). Rusak/kosong = ''. */
+  function pembukaCabang(nilai, kode) {
+    let o = {};
+    try { o = JSON.parse(String(nilai || '') || '{}') || {}; } catch (e) { o = {}; }
+    return typeof o === 'object' && !Array.isArray(o) ? String(o[kode] || '').trim() : '';
+  }
+
+  /* Baris jumlah barang (PAKET 429.11): "2 barang, 3 pcs"; satuan campur (pcs dan m) → "3 barang" saja. */
+  function jumlahBarang(item) {
+    const d = item || [];
+    const satuan = Array.from(new Set(d.map((it) => String(it.satuan || '').trim())));
+    const qty = Math.round(d.reduce((a, it) => a + (Number(it.qty) || 0), 0) * 1000) / 1000;
+    return d.length + ' barang' + (satuan.length === 1 && satuan[0] ? ', ' + qty + ' ' + satuan[0] : '');
+  }
+
   /* barisBayar() PINDAH ke pos.js (bagian 344): struk WhatsApp kasir grosir
      memakai baris pembayaran yang SAMA dengan kertas, dan modul cetak bukan
      tempat yang bisa diandalkan pesan — di panggung uji ia diganti tiruan. */
 
   /** Susun baris teks struk (dipakai kedua jalur cetak). */
   function baris(nota, opsi = {}) {
-    const L = Number(opsi.lebar || APP_STATE.setting.lebar_struk || 58) === 80 ? 42 : 32;
-    const s = APP_STATE.setting;
+    /* PAKET 429.11: pratinjau di Pengaturan Sistem memanggil baris() dengan setelan yang SEDANG diketik dan cabang
+       pilihannya (opsi.setting, opsi.cabang, opsi.namaCabang) — tanpa mengubah APP_STATE, tanpa penyusun kedua. */
+    const s = opsi.setting || APP_STATE.setting;
+    const kodeCab = opsi.cabang || APP_STATE.cabang;
+    const namaCab = opsi.cabang ? (opsi.namaCabang || opsi.cabang) : (APP_STATE.namaCabang || APP_STATE.cabang);
+    const L = Number(opsi.lebar || s.lebar_struk || 58) === 80 ? 42 : 32;
     const garis = '-'.repeat(L);
     const out = [];
 
@@ -71,6 +103,17 @@ const Struk = (() => {
     /* Tengah selalu mengembalikan LARIK: teks panjang ditengahkan baris demi
        baris sesudah dipotong, bukan dikirim utuh lalu dipatah printer. */
     const tengah = (t) => bungkus(t).map(satuBaris);
+    /* Teks berbaris baru (pembuka, penutup): dipecah per baris DULU, lalu tiap baris dipotong dan ditengahkan —
+       bungkus() memisah di spasi mana pun dan menelan baris baru. Baris kosong di tengah tetap kosong. */
+    const tengahPerBaris = (t) => {
+      const b = String(t == null ? '' : t).split(/\r?\n/).map((x) => x.trim());
+      while (b.length && !b[0]) b.shift();
+      while (b.length && !b[b.length - 1]) b.pop();
+      return b.flatMap((x) => (x ? tengah(x) : ['']));
+    };
+    /* Akhir setiap jalur: ASCII (lihat keAscii), dan baris yang memanjang karena "…" → "..." tetap muat kertas. */
+    const selesai = (arr) => arr.map(keAscii).flatMap((x) => (x.length <= L ? [x]
+      : x.trimStart().length <= L ? [x.trimStart()] : bungkus(x.trim())));
     /**
      * Dua kolom: keterangan di kiri, nilainya rata kanan. Mengembalikan LARIK,
      * karena tidak semua pasangan muat dalam satu baris.
@@ -95,8 +138,13 @@ const Struk = (() => {
     };
 
     out.push(...tengah((s.nama_usaha || 'SINDIKAT KARTU').toUpperCase()));
-    if (s.alamat_usaha) out.push(...tengah(s.alamat_usaha));
-    if (s.telepon_usaha) out.push(...tengah(s.telepon_usaha));
+    /* Pembuka cabang (PAKET 429.11) menggantikan alamat & telepon Identitas usaha; kosong = keduanya seperti dulu. */
+    const pembuka = pembukaCabang(s.pembuka_struk, kodeCab);
+    if (pembuka) out.push(...tengahPerBaris(pembuka));
+    else {
+      if (s.alamat_usaha) out.push(...tengah(s.alamat_usaha));
+      if (s.telepon_usaha) out.push(...tengah(s.telepon_usaha));
+    }
     /* NPWP. Setelan `npwp` duduk di layar Pengaturan sejak awal dan tidak pernah
        dicetak di mana pun — toko yang mengisinya percaya struknya sudah memuatnya.
        Hanya untuk toko PKP: struk non-PKP yang mencantumkan NPWP mengesankan PPN
@@ -104,7 +152,9 @@ const Struk = (() => {
     if (boolStruk(s.pkp) && String(s.npwp || '').trim()) {
       out.push(...tengah('NPWP ' + String(s.npwp).trim()));
     }
-    out.push(...tengah(APP_STATE.namaCabang || APP_STATE.cabang));
+    /* Nama cabang: setelan nama_cabang_struk (ADR-0695) — belum diatur = nama di menu Cabang, dikosongkan = tidak dicetak. */
+    const namaTampil = namaCabangStruk(s.nama_cabang_struk, kodeCab, namaCab);
+    if (namaTampil) out.push(...tengah(namaTampil));
     out.push(garis);
     if (nota.internal) out.push(...tengah('SURAT KIRIMAN INTERNAL'));   // PAKET 13.11
     out.push(...duaKolom('No', nota.no_nota));
@@ -142,7 +192,7 @@ const Struk = (() => {
       out.push(...duaKolom('(__________)', '(__________)'));
       if (nota._offline) out.push(...tengah('* belum tersinkron *'));
       out.push('');
-      return out;
+      return selesai(out);
     }
     /* SELURUH yang terlibat, termasuk tim per baris — bukan hanya klaim nota.
        Angka poinnya sengaja TIDAK dicetak: itu angka internal toko, dan struk
@@ -171,6 +221,7 @@ const Struk = (() => {
     });
 
     out.push(garis);
+    out.push(...bungkus(jumlahBarang(nota.item)));   // PAKET 429.11
     const t = nota._total || {};
     out.push(...duaKolom('Subtotal', rupiah(t.bruto)));
     if (t.diskon_item > 0) out.push(...duaKolom('Diskon item', '-' + rupiah(t.diskon_item)));
@@ -190,10 +241,10 @@ const Struk = (() => {
     }
 
     out.push('');
-    out.push(...tengah(s.footer_struk || 'Terima kasih'));
+    out.push(...tengahPerBaris(s.footer_struk || 'Terima kasih'));
     if (nota._offline) out.push(...tengah('* belum tersinkron *'));
     out.push('');
-    return out;
+    return selesai(out);
   }
 
   /* ---------- Jalur 1: Bluetooth ESC/POS ---------- */
@@ -559,7 +610,7 @@ const Struk = (() => {
   const tahan = (f) => function (...a) { return (typeof API !== 'undefined' && API.tahanLayar) ? API.tahanLayar(() => f.apply(this, a)) : f.apply(this, a); };
   return { cetak: tahan(cetak), cetakHtml, cetakDokumen, bukaJendelaDokumen, isiJendelaDokumen, cetakBluetooth: tahan(cetakBluetooth), hubungkanBluetooth, bukaLaci, perluBukaLaci,
            pastikanTersambung, lepasPrinter,
-           baris, gambar, rupiah, barisBayar,
+           baris, gambar, rupiah, barisBayar, keAscii, jumlahBarang, pembukaCabang,
            bacaEkor, bitaStruk, normalEkor, EKOR_BAWAAN };
 })();
 

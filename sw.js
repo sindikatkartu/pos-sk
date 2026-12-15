@@ -6,7 +6,7 @@
  *   - Berkas aplikasi (HTML/CSS/JS) : cache-first  -> aplikasi selalu membuka instan
  *   - Panggilan API                 : network-only -> tidak pernah di-cache, agar data tak basi
  */
-const CACHE = 'possk-v1.428.0';
+const CACHE = 'possk-v1.429.0';
 const BERKAS = [
   './', './index.html',
   './css/app.min.css',
@@ -18,6 +18,8 @@ const BERKAS = [
   './js/sync.min.js', './js/print.min.js', './js/label.min.js', './js/grafik.min.js',
   './js/admin.min.js', './js/app.min.js',
   './manifest.webmanifest',
+  /* Catatan rilis Akun › Tentang (PAKET 429.2) — dibaca saat layar dibuka, juga tanpa internet. */
+  './catatan-rilis.json',
   /* Huruf aplikasi (bagian 528): tanpa ini perangkat offline jatuh ke huruf
      bawaan dan semua lebar bergeser dari yang diuji. */
   './huruf/plus-jakarta-sans.woff2'

@@ -374,7 +374,7 @@ const Admin = (() => {
        supaya tidak hanya terbaca oleh yang bisa membedakan warna. */
     const kata = o.tanda === 'perlu' ? 'Tindakan lain — ada permintaan menunggu'
       : o.tanda === 'bahaya' ? 'Tindakan lain — termasuk Hapus atau Batal' : 'Tindakan lain';
-    return `<div class="menu-lain${o.baris ? ' menu-baris' : ''}">
+    return `<div class="menu-lain${o.baris ? ' menu-baris' : ''}${o.kelas ? ' ' + o.kelas : ''}">
       <button class="tombol${o.tanda ? ' tanda-' + o.tanda : ''}" id="${o.idTombol}" aria-haspopup="menu" aria-expanded="false"
               aria-controls="${o.id}" data-menu-kunci="${esc(o.kunci || '')}"
               aria-label="${kata}" title="${kata}">
@@ -1170,12 +1170,14 @@ const Admin = (() => {
    *
    * Id-nya diturunkan dari jenisnya supaya tidak ada dua layar yang kembar
    * tanpa ada yang mengetik: 'diskon_kasir' -> menuEksporDiskonKasir.
+   * `awal` (PAKET 429.1): butir yang ditaruh di atas butir ekspor — mis. tombol sekunder
+   * bar yang di HP masuk ⋮ (butir `hanya-hp` + `data-klik-id`).
    */
-  const menuEkspor = (jenis, params = {}) => {
+  const menuEkspor = (jenis, params = {}, awal = '') => {
     const K = String(jenis).split('_').map(x => x.charAt(0).toUpperCase() + x.slice(1)).join('');
     return menuTindakan({
       id: 'menuEkspor' + K, idTombol: 'btnMenuEkspor' + K, kunci: jenis,
-      isi: butirEkspor(jenis, params)
+      isi: awal + butirEkspor(jenis, params)
     });
   };
 
@@ -9007,7 +9009,13 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       $('#isiCabang')._liniGagal = lini.status === 'rejected'
         ? (lini.reason?.message || String(lini.reason)) : '';
       gambarCabang();
-    } catch (e) { if (masih()) galat('#isiCabang', e); }
+      /* Datang dari tautan Pengaturan Sistem › Struk & cetak: panel Ubah cabang untuk cabang yang dipilih di sana. */
+      /* Tanda berumur ≤ 15 dtk dan layar Cabang masih yang tampil: bukaLayar offline tidak memanggil muatCabang, dan
+         pengguna bisa pindah layar sebelum data datang — tanda basi tidak boleh membuka panel di kunjungan lain. */
+      const tunda = _cabangTunda; _cabangTunda = null;
+      if (tunda && Date.now() - tunda.t < 15000 && $('#layarCabang.aktif') &&
+          (cab.value || []).some((r) => r.kode_cabang === tunda.kode)) editorCabang(tunda.kode);
+    } catch (e) { _cabangTunda = null; if (masih()) galat('#isiCabang', e); }
   }
 
   function gambarCabang() {
@@ -9231,8 +9239,9 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     const w = $('#isiKonsolidasi');
     if (!w) return;
     if (!$('#konsPeriode')) {
+      /* PAKET 429.1 (2 A): pola kartu kerja — label di atas dropdown yang sudah menyebut dirinya disembunyikan. */
       w.innerHTML = `
-        <div class="kartu">
+        <div class="kartu kartu-kerja">
           <div class="saring-baris">
             <span class="wadah-periode" id="wadahPeriodeKons"></span>
           </div>
@@ -9878,8 +9887,9 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     const w = $('#isiAccurate');
     if (!w) return;
     if (!$('#accPeriode')) {
+      /* PAKET 429.1 (2 A): pola kartu kerja — label di atas dropdown yang sudah menyebut dirinya disembunyikan. */
       w.innerHTML = `
-        <div class="kartu">
+        <div class="kartu kartu-kerja">
           <div class="saring-baris">
             <span class="wadah-periode" id="wadahPeriodeAcc"></span>
           </div>
@@ -10184,14 +10194,15 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     /* Tab Laporan hanya untuk yang memegang laporan_pulsa·lihat — Owner dan
        Head Admin (bagian 251). Akun petugas tidak melihat tabnya sama sekali,
        dan servernya menolak kalau dipanggil juga. */
-    const bolehLaporan = bolehIzin('laporan_pulsa', 'lihat');
     const tabBoleh = tabPulsaBoleh();
     let aktif = tab || w?._tab || 'shift';
     if (!tabBoleh.some(([id]) => id === aktif)) aktif = 'shift';
     if (w) {
       w._tab = aktif;
+      /* PAKET 429.1 (aturan 3 Paket 20): TANPA kartu pengantar. Dulu bilahnya duduk di kartu bersama kalimat
+         "Buku pulsa: buka dan tutup shift, …" — sesudah bingkaiTab memindah bilahnya, kartu itu hanya berisi
+         kalimat tersebut. Penjelasannya kini "Tentang buku pulsa" di kartu Laporan. */
       w.innerHTML = `
-        <div class="kartu">
           <!-- .tab-modal, BUKAN .seg. Diminta pemilik 21 Sep 2026: "saya suka
                gaya tab-nya laporan penjualan". Bedanya bukan selera semata —
                .seg itu kelompok tombol berbingkai berhuruf kecil (fs-11) yang
@@ -10207,10 +10218,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
           <div class="tab-modal" id="tabPulsa" role="group" aria-label="Bagian pulsa">
             ${tabBoleh.map(([id, label]) =>
               `<button type="button" data-tabpulsa="${id}" class="${id === aktif ? 'aktif' : ''}">${label}</button>`).join('')}
-          </div>
-          <p class="petunjuk">Buku pulsa: buka dan tutup shift, saldo tiap aplikasi${bolehLaporan
-            ? ', dan laporan shift yang sudah ditutup' : ''}.</p>
-        </div>`;
+          </div>`;
       /* Bagian 436: panel tab (#isiShiftpulsa dst.) adalah SAUDARA #isiPulsa,
          jadi bingkainya membungkus seluruh layar. Bilah BARU dicari di dalam
          #isiPulsa: bilah lama ber-id sama masih duduk di kepala bingkai, dan
@@ -10399,21 +10407,27 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     const w = $('#isiLaporanpulsa');
     if (!w) return;
     if (!$('#lapulsaDari')) {
+      /* PAKET 429.1: saringan masuk kartu tabelnya (aturan 1 Paket 20) — judul di kiri; Periode · Cabang · Shift
+         susulan SATU kelompok di kanan, pindah UTUH ke baris kedua bila tidak muat (`bar-judul`). Label di atas
+         pilihan yang sudah menyebut dirinya disembunyikan kartu kerja (2 A). Penjelasan buku pulsa di "Tentang". */
       w.innerHTML = `
-        <div class="kartu">
+        <div class="kartu kartu-kerja bar-judul">
           <div class="bar-alat"><h3>Shift pulsa yang sudah ditutup</h3>
-            ${/* Shift yang lupa dicatat petugas (bagian 265) — pintu pengawas. */
-              bolehKoreksiShift() ? `<div class="kanan">${tombolTambah('btnSusulanShift', 'Shift susulan')}</div>` : ''}</div>
-          <div class="saring-baris">
-            <span class="wadah-periode" id="wadahPeriodeLapulsa"></span>
-            ${bolehCabangDash() ? `<div class="kendali-tetap"><label>Cabang</label>
-              <select id="lapulsaCabang" class="kendali-tetap" title="Cabang">
-                <option value="*">Semua cabang</option>
-                ${daftarKodeCabang().map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join('')}
-              </select></div>` : ''}
-          </div>
+            <div class="kelompok-kendali">
+              <span class="wadah-periode" id="wadahPeriodeLapulsa"></span>
+              ${bolehCabangDash() ? `<div class="kendali-tetap"><label>Cabang</label>
+                <select id="lapulsaCabang" class="kendali-tetap" title="Cabang">
+                  <option value="*">Semua cabang</option>
+                  ${daftarKodeCabang().map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join('')}
+                </select></div>` : ''}
+              ${/* Shift yang lupa dicatat petugas (bagian 265) — pintu pengawas. */
+                bolehKoreksiShift() ? tombolTambah('btnSusulanShift', 'Shift susulan') : ''}
+            </div></div>
+          ${barisKet([], 'buku pulsa')}
+          <p class="petunjuk petunjuk-tentang">Buku pulsa: buka dan tutup shift, saldo tiap aplikasi, dan laporan shift yang sudah ditutup.</p>
+          <div id="hasilLapulsa" class="hasil-kerja"></div>
         </div>
-        <div id="hasilLapulsa"></div>`;
+        <div id="pengajuanLapulsa"></div>`;
       /* Matriks per cabang di ATAS kartu laporan (bagian 306). Tidak ditunggu:
          daftar shift tidak boleh menunggu hitungan semua cabang. */
       w.insertAdjacentHTML('afterbegin', '<div id="isiMatrikspulsa"></div>');
@@ -10526,7 +10540,9 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
           </table>
         </div>
         ${rows.length ? '' : '<p class="pesan">Belum ada shift pulsa yang ditutup.</p>'}
-      </div>${kartuPengajuanKoreksiSaya(w._pengajuan)}`;
+      </div>`;
+    const pj = $('#pengajuanLapulsa');
+    if (pj) pj.innerHTML = kartuPengajuanKoreksiSaya(w._pengajuan);
   }
 
   /* PENGAJUAN KOREKSI SAYA (bagian 537, pemilik 23 Nov 2026). Koreksi pulsa oleh selain
@@ -11555,8 +11571,8 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     pkp: 'Pengusaha Kena Pajak (PKP)', tarif_ppn: 'Tarif PPN',
     izinkan_stok_minus: 'Boleh menjual saat stok 0',
     tema: 'Tema tampilan', metode_hpp: 'Metode HPP',
-    footer_struk: 'Baris penutup struk', lebar_struk: 'Lebar kertas struk',
-    wa_draft_kepala: 'Kepala pesan', wa_draft_kaki: 'Kaki pesan',
+    pembuka_struk: 'Pembuka struk', nama_cabang_struk: 'Nama cabang di struk', footer_struk: 'Baris penutup struk', lebar_struk: 'Lebar kertas struk',
+    wa_draft_kepala: 'Judul pesan', wa_nama_cabang: 'Nama cabang', wa_draft_kaki: 'Catatan di bawah total',
     mdr_qris: 'Potongan QRIS', auto_jurnal: 'Posting jurnal otomatis',
     klaim_petugas_wajib: 'Wajib klaim petugas',
     toko_grosir: 'Toko grosir',
@@ -11576,10 +11592,10 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     telepon_usaha: 'Dikosongkan berarti baris telepon tidak dicetak.',
     npwp: 'Hanya dipakai bila PKP menyala.',
     tarif_ppn: 'Hanya dipakai bila PKP menyala.',
-    footer_struk: 'Baris terakhir sebelum kertas terpotong.',
+    pembuka_struk: 'Dicetak di bawah nama usaha, baris demi baris, untuk cabang yang dipilih. Kosong = memakai alamat & telepon di Identitas usaha.',
+    nama_cabang_struk: 'Ditulis di bawah pembuka struk, juga di struk yang dikirim lewat WhatsApp. Kosongkan bila tidak perlu ditulis.',
+    footer_struk: 'Dicetak paling bawah, sebelum kertas terpotong. Baris baru ikut tercetak.',
     lebar_struk: 'Sesuai lebar gulungan kertas printer.',
-    wa_draft_kepala: 'Kosong = tanpa kepala.',
-    wa_draft_kaki: 'Ditaruh sesudah Total. Kosong = tanpa kaki.',
     mdr_qris: 'Dicatat sebagai beban di jurnal.',
     tema: 'Berlaku untuk SEMUA perangkat, bukan perangkat ini saja.',
     toko_grosir: 'Kasir di toko yang dicentang hanya menampilkan pelanggan grosir dan boleh menerima transfer; toko lain hanya pelanggan eceran, tunai & QRIS. Tidak ada yang dicentang = tidak dipisah.',
@@ -11619,9 +11635,6 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
      itu berarti mati, tanpa satu pun galat. */
   const SETTING_BOOL = ['pkp', 'izinkan_stok_minus', 'auto_jurnal', 'klaim_petugas_wajib', 'teks_berjalan_tebal'];
 
-  /* SETELAN BERTEKS PANJANG (bagian 344): kepala & kaki pesan WhatsApp draft
-     grosir boleh beberapa baris — kotak satu baris membuang baris barunya. */
-  const SETTING_PANJANG = ['wa_draft_kepala', 'wa_draft_kaki'];
 
   /* SETELAN YANG DIBUANG. Membuangnya dari benih di 00_Config.gs saja tidak
      cukup: barisnya SUDAH ada di sheet toko yang berjalan sejak Agustus, dan
@@ -11666,6 +11679,136 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
         `<button type="button" class="${p.warna === v ? 'pas' : ''}" data-pj-level="${v}">` +
         `<i class="titik-warna tw-${v}" aria-hidden="true"></i><span>${t}</span></button>`).join('')}</div>
     </div>`;
+
+  /* PEMBUKA STRUK PER CABANG (PAKET 429.11). Satu setelan JSON {kode_cabang: teks}, satu kotak dengan pilihan
+     cabang. Daftar cabang dari data Cabang AKTIF (cabang_list) — cabang baru langsung muncul bertanda " · kosong",
+     teks cabang yang dinonaktifkan tetap tersimpan (kuncinya tidak dibuang). Berpindah cabang tidak membuang isi
+     cabang lain: semuanya disimpan bersama sekali Simpan. Diisi muatSistem. */
+  let _cabangStruk = [];
+  let _pembukaStruk = {};
+  /* Nama cabang di struk & WhatsApp (ADR-0695): {kode: teks}; kode tanpa kunci = nama di menu Cabang. */
+  let _namaCabStruk = {};
+  const uraiPembukaStruk = (v) => {
+    try { const o = JSON.parse(String(v || '') || '{}'); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; }
+    catch (e) { return {}; }
+  };
+  /* Koreksi langkah 6: "kode · nama" bila nama berbeda dari kode, sama → kodenya saja. */
+  const labelCabangStruk = (c) => c.kode + (c.nama && c.nama !== c.kode ? ' · ' + c.nama : '') +
+    (String(_pembukaStruk[c.kode] || '').trim() ? '' : ' · kosong');
+  async function bacaCabangStruk() {
+    let d = [];
+    try { d = await DB.kvGet('cabang_list', []); } catch (e) { d = []; }
+    d = (d || []).filter((c) => c && c.kode && c.aktif !== false && String(c.aktif) !== 'false')
+      .map((c) => ({ kode: String(c.kode), nama: String(c.nama || c.kode) }));
+    return d.length ? d : daftarKodeCabang().map((k) => ({ kode: String(k), nama: String(k) }));
+  }
+  /** Teks nama cabang yang tampil di kotak: yang diatur, atau nama di menu Cabang bila belum diatur. */
+  const namaCabStrukDi = (kode) => (Object.prototype.hasOwnProperty.call(_namaCabStruk, kode) ? String(_namaCabStruk[kode] == null ? '' : _namaCabStruk[kode])
+    : ((_cabangStruk.find((x) => x.kode === kode) || {}).nama || kode));
+  function isianPembukaStruk(r) {
+    _pembukaStruk = uraiPembukaStruk(r.nilai);
+    /* Baris nama_cabang_struk dibaca dari setelan yang dimuat; toko tanpa barisnya (sebelum disimpan sekali) = ''. */
+    const nilaiNama = String(((_rowsSistem || []).find((x) => x.kunci === 'nama_cabang_struk') || {}).nilai || '');
+    _namaCabStruk = uraiPembukaStruk(nilaiNama);
+    const cab = _cabangStruk;
+    const pilih = (cab.find((c) => c.kode === APP_STATE.cabang) || cab[0] || { kode: APP_STATE.cabang || '' }).kode;
+    return `<div class="grup set-panjang set-cabang-struk"><label for="pembukaCabang">Cabang</label>
+      <select id="pembukaCabang" data-pembuka-cabang data-tanpa-jejak>${cab.map((c) =>
+        `<option value="${esc(c.kode)}"${c.kode === pilih ? ' selected' : ''}>${esc(labelCabangStruk(c))}</option>`).join('')}</select>
+      ${/* Koreksi langkah 6: nama cabang diganti di form Ubah cabang yang SUDAH ADA, bukan di sini. Syaratnya izin
+         cabang·lihat serta cabang·ubah (tombol Ubah di sana tidak bersyarat sendiri; server menolak tanpa ubah). */
+        bolehIzin('cabang', 'lihat') && bolehIzin('cabang', 'ubah')
+          ? '<button type="button" class="pb-tautan" data-ubah-cabang-struk>Ganti nama cabang di menu Cabang</button>' : ''}
+      <span class="set-bantu">Nama cabang dan pembuka di bawah ini diatur per cabang.</span></div>
+    <div class="grup set-panjang set-nama-cabang"><label for="namaCabangStruk">${esc(LABEL_SETTING.nama_cabang_struk)}</label>
+      <input type="hidden" data-setting="nama_cabang_struk" value="${esc(nilaiNama)}">
+      <input type="text" id="namaCabangStruk" data-nama-cabang-teks value="${esc(namaCabStrukDi(pilih))}" placeholder="Kosong = nama cabang tidak ditulis">
+      <span class="set-bantu">${esc(BANTU_SETTING.nama_cabang_struk)}</span></div>
+    <div class="grup set-panjang set-pembuka"><label for="pembukaTeks">${esc(LABEL_SETTING[r.kunci] || r.kunci)}</label>
+      <input type="hidden" data-setting="${esc(r.kunci)}" value="${esc(r.nilai)}">
+      <textarea rows="3" id="pembukaTeks" data-pembuka-teks placeholder="Alamat, telepon, jam buka…" aria-label="Pembuka struk cabang yang dipilih">${esc(_pembukaStruk[pilih] || '')}</textarea>
+      <span class="set-bantu">${esc(BANTU_SETTING[r.kunci] || '')}</span></div>`;
+  }
+  /* Tautan "Ganti nama cabang": perubahan Pengaturan Sistem yang belum disimpan ditanya DULU (pengaman PAKET 12.2) —
+     dibatalkan = tidak ada tanda tertinggal yang membuka panel pada kunjungan Cabang berikutnya. */
+  let _cabangTunda = null;   // { kode, t } — lihat muatCabang
+  async function keUbahCabang(kode) {
+    if (!kode) return;
+    if (adaUbahanSistem() && !(await tanyaBuangUbahanSistem())) return;
+    _cabangTunda = { kode, t: Date.now() };
+    bukaLayar('cabang');
+  }
+  /** Tulis ulang isian tersembunyi dari isi semua cabang. Kosong semua = '' (bukan "{}": tidak menghitung perubahan palsu). */
+  function rakitPembukaStruk() {
+    const isi = $('#isiSistem [data-setting="pembuka_struk"]');
+    if (!isi) return;
+    const o = {};
+    Object.keys(_pembukaStruk).forEach((k) => { const v = String(_pembukaStruk[k] || '').replace(/\s+$/, ''); if (v.trim()) o[k] = v; });
+    isi.value = Object.keys(o).length ? JSON.stringify(o) : '';
+  }
+  /** Isian tersembunyi nama_cabang_struk. Teks yang SAMA dengan nama di menu Cabang tidak disimpan: cabang itu tetap
+      mengikuti menu Cabang bila namanya kelak diganti. Kosong disimpan "" (= tidak ditulis). Tidak ada = ''. */
+  function rakitNamaCabStruk() {
+    const isi = $('#isiSistem [data-setting="nama_cabang_struk"]');
+    if (isi) isi.value = Object.keys(_namaCabStruk).length ? JSON.stringify(_namaCabStruk) : '';
+  }
+  function ketikPembukaStruk(t) {
+    const sel = $('#isiSistem [data-pembuka-cabang]');
+    if (!sel) return;
+    if (t.matches('[data-nama-cabang-teks]')) {
+      const c = _cabangStruk.find((x) => x.kode === sel.value) || { nama: sel.value };
+      if (t.value.trim() === String(c.nama || sel.value).trim()) delete _namaCabStruk[sel.value];
+      else _namaCabStruk[sel.value] = t.value.trim();
+      rakitNamaCabStruk();
+    } else if (t.matches('[data-pembuka-teks]')) {
+      _pembukaStruk[sel.value] = t.value;
+      rakitPembukaStruk();
+      const c = _cabangStruk.find((x) => x.kode === sel.value);
+      if (c && sel.selectedOptions[0]) sel.selectedOptions[0].textContent = labelCabangStruk(c);
+    } else {   /* cabang lain dipilih: kotak menampilkan isinya, isi cabang sebelumnya sudah tersimpan di _pembukaStruk */
+      const ta = $('#isiSistem [data-pembuka-teks]');
+      if (ta) ta.value = _pembukaStruk[sel.value] || '';
+      const nm = $('#isiSistem [data-nama-cabang-teks]');
+      if (nm) nm.value = namaCabStrukDi(sel.value);
+    }
+  }
+  /* Nota contoh pratinjau (data rekaan). bayar.jumlah = yang terpakai; tunai tercetak = jumlah + kembali. */
+  const notaContohStruk = () => ({
+    no_nota: 'CONTOH', tanggal: tanggalLokal(), jam: new Date().toTimeString().substring(0, 8),
+    level_harga: 'eceran', kode_pelanggan: '',
+    item: [{ nama: 'Tempered Glass Samsung Galaxy A15', qty: 1, satuan: 'pcs', harga_satuan: 25000, diskon: 0 },
+           { nama: 'Kabel Data USB-C 1 m', qty: 2, satuan: 'pcs', harga_satuan: 15000, diskon: 5000 }],
+    diskon_nota: 0, ppn: 0, total: 50000,
+    bayar: [{ metode: 'tunai', jumlah: 50000 }],
+    _total: { bruto: 55000, diskon_item: 5000 }, _kembali: 50000
+  });
+  const pratinjauStrukHtml = () => `<aside class="struk-pratinjau" aria-label="Pratinjau struk">
+      <div class="struk-pratinjau-kepala"><b>Pratinjau</b><span id="pratinjauStrukCabang"></span></div>
+      <div class="struk-meja"><div class="kertas kertas-struk" id="kertasStruk"></div></div>
+      <p class="set-bantu" id="pratinjauStrukKet"></p>
+    </aside>`;
+  /** Kertas pratinjau = Struk.baris() yang SAMA dengan cetakan, atas setelan yang sedang diketik. */
+  function segarkanPratinjauStruk() {
+    const el = $('#kertasStruk');
+    if (!el) return;
+    /* print.js yang belum menyediakan baris() (mis. tiruan) → pratinjaunya tidak digambar, bukan kertas kosong. */
+    const bisa = typeof Struk !== 'undefined' && typeof Struk.baris === 'function';
+    el.closest('.struk-pratinjau').hidden = !bisa;
+    if (!bisa) return;
+    const sel = $('#isiSistem [data-pembuka-cabang]');
+    const kode = sel && sel.value ? sel.value : APP_STATE.cabang;
+    const c = _cabangStruk.find((x) => x.kode === kode) || { kode, nama: kode };
+    const setting = Object.assign({}, APP_STATE.setting || {}, bacaSetting());
+    const baris = Struk.baris(notaContohStruk(), { setting, cabang: kode, namaCabang: c.nama || kode });
+    el.dataset.kolom = Number(setting.lebar_struk) === 80 ? '42' : '32';
+    el.innerHTML = baris.map((b, i) => (i === 0 ? '<b>' + esc(b) + '</b>' : esc(b))).join('\n');
+    const kepala = $('#pratinjauStrukCabang');
+    if (kepala) kepala.textContent = 'Cabang ' + kode;
+    const ket = $('#pratinjauStrukKet');
+    if (ket) ket.textContent = String(_pembukaStruk[kode] || '').trim()
+      ? 'Contoh nota — barang dan nomornya rekaan. Berubah saat Anda mengetik.'
+      : kode + ' belum punya pembuka — kertasnya memakai alamat & telepon Identitas usaha.';
+  }
 
   /**
    * Penyunting pesan berjalan. Nilainya dititipkan ke <input type=hidden
@@ -11725,10 +11868,10 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       kunci: ['pkp', 'npwp', 'tarif_ppn', 'auto_jurnal', 'metode_hpp'] },
     { id: 'struk', judul: 'Struk & cetak', ikon: 'struk',
       ket: 'Bentuk kertas yang keluar dari printer kasir.',
-      kunci: ['footer_struk', 'lebar_struk'] },
+      kunci: ['pembuka_struk', 'nama_cabang_struk', 'footer_struk', 'lebar_struk'] },
     { id: 'wa', judul: 'Pesan WhatsApp draft grosir', ikon: 'pesan',
-      ket: 'Kepala & kaki pesan yang dikirim kasir grosir lewat tombol WhatsApp.',
-      kunci: ['wa_draft_kepala', 'wa_draft_kaki'] },
+      ket: 'Pesan yang dikirim kasir grosir saat membagikan draft pesanan lewat WhatsApp.',
+      kunci: ['wa_draft_kepala', 'wa_nama_cabang', 'wa_draft_kaki'] },
     { id: 'penjualan', judul: 'Penjualan & stok', ikon: 'stok',
       ket: 'Aturan yang dipakai kasir saat melayani.',
       kunci: ['izinkan_stok_minus', 'klaim_petugas_wajib', 'mdr_qris', 'cabang_terima_po', 'toko_grosir', 'pelanggan_internal', 'bank_aktif'] },
@@ -11838,58 +11981,134 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
      memeriksa bentuk & urutannya (apiSimpanSetting). */
   const SETTING_JAM = ['absen_jam_masuk_pagi', 'absen_jam_masuk_malam', 'absen_jam_pulang_malam'];
 
-  /* PESAN WHATSAPP (titipan Y2-f): tombol Tebal & Miring membungkus teks
-     terpilih, satu pilihan "Sisipkan…" untuk isian, dan pratinjau di bawah tiap
-     kotak. Isian salah tulis ({cabng}) terkirim mentah — pratinjau menandainya. */
-  const ISIAN_WA = [['usaha', 'Nama usaha'], ['cabang', 'Cabang'], ['tanggal', 'Tanggal'], ['jam', 'Jam'], ['pelanggan', 'Pelanggan']];
-  function contohIsianWa() {
-    const n = new Date();
-    const usaha = $('#isiSistem [data-setting="nama_usaha"]');
-    return { usaha: (usaha && usaha.value) || 'Nama usaha',
-      cabang: (typeof APP_STATE !== 'undefined' && (APP_STATE.namaCabang || APP_STATE.cabang)) || 'Cabang',
-      tanggal: tglTampil(tanggalLokal()),
-      jam: String(n.getHours()).padStart(2, '0') + ':' + String(n.getMinutes()).padStart(2, '0'),
-      pelanggan: 'Budi' };
+  /* PESAN WHATSAPP DRAFT GROSIR (PAKET 429.12): form tanpa kode. Pemilik: "masih banyak sentuhan teknis.
+     membingungkan" — tombol Tebal/Miring, "Sisipkan…", dan tanda * _ {…} dibuang dari layar. Form MENYUSUN teksnya
+     ke setelan yang SAMA (wa_draft_kepala, wa_draft_kaki; KirimWa.teksDraft tidak berubah cara kerjanya):
+     kepala = "*{usaha} — {cabang}*" bila dicentang, lalu tiap baris judul "*…*"; kaki = TIAP baris catatan "_…_"
+     (miring WhatsApp tidak melintasi baris baru). Isian tersembunyi berisi nilai TERSIMPAN sampai form disentuh —
+     membuka layar tidak menghitung perubahan, dan nilai toko berubah baru saat Simpan. */
+  const BARIS_USAHA_WA = '*{usaha} — {cabang}*';
+  const bersihWa = (t) => String(t == null ? '' : t).replace(/[*_~\x60]/g, '');
+  /** Setelan → isi form. Baris kepala ber-{usaha}/{cabang} = centang; sisanya judul; kaki tanpa tanda & tanpa "({tanggal})". */
+  function uraiWaDraft(kepala, kaki) {
+    const k = String(kepala == null ? '' : kepala).split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
+    const lepas = (x, t) => (x.length > 1 && x.startsWith(t) && x.endsWith(t) ? x.slice(1, -1) : x).trim();
+    return {
+      usaha: k.some((x) => /\{(usaha|cabang)\}/.test(x)),
+      judul: bersihWa(k.filter((x) => !/\{(usaha|cabang)\}/.test(x)).map((x) => lepas(x, '*')).join(' ')).trim(),
+      catatan: String(kaki == null ? '' : kaki).split(/\r?\n/).map((x) => bersihWa(lepas(x.trim(), '_').replace(/\s*\(\{tanggal\}\)/g, '')).trim())
+        .filter(Boolean).join('\n')
+    };
   }
-  /** Teks pesan → HTML seperti tampil di WhatsApp: *tebal*, _miring_, baris baru. */
+  /** Isi form → setelan. */
+  function susunWaDraft(f) {
+    const judul = bersihWa(f.judul).split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
+    return {
+      wa_draft_kepala: (f.usaha ? [BARIS_USAHA_WA] : []).concat(judul.map((x) => '*' + x + '*')).join('\n'),
+      wa_draft_kaki: bersihWa(f.catatan).split(/\r?\n/).map((x) => x.trim()).filter(Boolean).map((x) => '_' + x + '_').join('\n')
+    };
+  }
+  const formWa = () => {
+    const u = $('#isiSistem [data-wa-usaha]'), j = $('#isiSistem [data-wa-judul]'), c = $('#isiSistem [data-wa-catatan]');
+    return u && j && c ? { usaha: u.checked, judul: j.value, catatan: c.value } : null;
+  };
+  /** Ketikan di form WA: tanda format dibuang dari kotaknya, setelan tersembunyi disusun ulang. */
+  function ketikWaDraft(t) {
+    if (t.matches('[data-wa-judul], [data-wa-catatan]') && /[*_~\x60]/.test(t.value)) {
+      const p = t.selectionStart - (t.value.slice(0, t.selectionStart).match(/[*_~\x60]/g) || []).length;
+      t.value = bersihWa(t.value);
+      try { t.setSelectionRange(p, p); } catch (e) { /* kotak tanpa kursor */ }
+    }
+    const f = formWa();
+    if (!f) return;
+    const v = susunWaDraft(f);
+    Object.keys(v).forEach((k) => { const el = $('#isiSistem [data-setting="' + k + '"]'); if (el) el.value = v[k]; });
+  }
+  /** Cabang contoh = cabang grosir PERTAMA (setelan toko_grosir); tanpa toko grosir: cabang perangkat ini. */
+  function cabangWaContoh() {
+    const pilih = $('#isiSistem [data-wa-cabang]');
+    const kode = (pilih && pilih.value) || daftarTokoGrosir(APP_STATE.setting || {})[0] || APP_STATE.cabang || '';
+    const c = _cabangStruk.find((x) => x.kode === kode);
+    return { kode, nama: (c && c.nama) || kode };
+  }
+  /** Teks WhatsApp → HTML seperti tampil di WhatsApp: *tebal*, _miring_, baris baru. */
   function htmlWa(teks) {
-    const contoh = contohIsianWa();
-    let h = esc(String(teks == null ? '' : teks)
-      .replace(/\{(usaha|cabang|tanggal|jam|pelanggan)\}/g, (m, k) => contoh[k]));
-    h = h.replace(/\{[^}\n]*\}/g, (m) => '<mark class="wa-salah" title="Isian tidak dikenal — terkirim apa adanya">' + m + '</mark>');
+    let h = esc(String(teks == null ? '' : teks));
     h = h.replace(/\*(\S(?:[^*\n]*?\S)?)\*/g, (m, x) => '<b>' + x + '</b>');
     h = h.replace(/(^|[\s>])_(\S(?:[^_\n]*?\S)?)_(?=$|[\s<.,!?])/gm, (m, a, x) => a + '<i>' + x + '</i>');
-    return h.replace(/\n/g, '<br>') || '<span class="set-bantu">(kosong — tidak ditulis)</span>';
+    return h.replace(/\n/g, '<br>');
   }
+  /* Nama cabang draft WhatsApp per cabang grosir (ADR-0695) — setelan wa_nama_cabang, terpisah dari struk. */
+  let _namaCabWa = {};
+  const namaCabWaDi = (kode) => (Object.prototype.hasOwnProperty.call(_namaCabWa, kode) ? String(_namaCabWa[kode] == null ? '' : _namaCabWa[kode])
+    : ((_cabangStruk.find((x) => x.kode === kode) || {}).nama || kode));
+  function ketikWaNamaCabang(t) {
+    const c = cabangWaContoh();
+    if (t.matches('[data-wa-cabang]')) { const nm = $('#isiSistem [data-wa-nama-cabang]'); if (nm) nm.value = namaCabWaDi(c.kode); return; }
+    if (t.value.trim() === String(c.nama).trim()) delete _namaCabWa[c.kode]; else _namaCabWa[c.kode] = t.value.trim();
+    const isi = $('#isiSistem [data-setting="wa_nama_cabang"]');
+    if (isi) isi.value = Object.keys(_namaCabWa).length ? JSON.stringify(_namaCabWa) : '';
+  }
+  function isianWaKepala(r) {
+    const f = uraiWaDraft(r.nilai, '');
+    const nilaiNama = String(((_rowsSistem || []).find((x) => x.kunci === 'wa_nama_cabang') || {}).nilai || '');
+    _namaCabWa = uraiPembukaStruk(nilaiNama);
+    const grosir = daftarTokoGrosir(APP_STATE.setting || {});
+    const c = cabangWaContoh();
+    const labelCab = (k) => { const x = _cabangStruk.find((y) => y.kode === k); return k + (x && x.nama && x.nama !== k ? ' · ' + x.nama : ''); };
+    const usaha = (APP_STATE.setting && APP_STATE.setting.nama_usaha) || 'SINDIKAT KARTU';
+    return `<div class="grup set-wa-usaha"><label>Baris pertama</label>
+        <input type="hidden" data-setting="wa_draft_kepala" value="${esc(r.nilai)}">
+        <label class="cek"><input type="checkbox" data-wa-usaha${f.usaha ? ' checked' : ''}> <span>Tulis nama usaha dan cabang</span></label>
+        <span class="set-bantu" id="waContohUsaha">Ditulis tebal, misalnya: ${esc(usaha + ' — ' + c.nama)}.</span></div>
+      <div class="grup set-panjang set-wa-cabang"><label for="waNamaCabang">Nama cabang</label>
+        <input type="hidden" data-setting="wa_nama_cabang" value="${esc(nilaiNama)}">
+        ${grosir.length > 1 ? `<select id="waCabang" data-wa-cabang data-tanpa-jejak aria-label="Cabang grosir">${grosir.map((k) =>
+          `<option value="${esc(k)}"${k === c.kode ? ' selected' : ''}>${esc(labelCab(k))}</option>`).join('')}</select>` : ''}
+        <input type="text" id="waNamaCabang" data-wa-nama-cabang value="${esc(namaCabWaDi(c.kode))}" placeholder="Kosong = nama cabang tidak ditulis">
+        <span class="set-bantu">Ditulis sesudah nama usaha${grosir.length > 1 ? ', untuk cabang grosir yang dipilih' : ''}. Kosongkan bila tidak perlu.</span></div>
+      <div class="grup set-panjang"><label for="waJudul">Judul pesan</label>
+        <input type="text" id="waJudul" data-wa-judul value="${esc(f.judul)}" placeholder="Misalnya: DRAFT PESANAN — bukan struk">
+        <span class="set-bantu">Ditulis tebal di bawah baris pertama. Kosongkan bila tidak perlu.</span></div>`;
+  }
+  function isianWaKaki(r) {
+    const f = uraiWaDraft('', r.nilai);
+    return `<div class="grup set-panjang"><label for="waCatatan">Catatan di bawah total</label>
+        <input type="hidden" data-setting="wa_draft_kaki" value="${esc(r.nilai)}">
+        <textarea rows="4" id="waCatatan" data-wa-catatan placeholder="Misalnya: Belum dibayar. Harga bisa berubah bila pesanan dikonfirmasi di hari lain.">${esc(f.catatan)}</textarea>
+        <span class="set-bantu">Ditulis miring sesudah total harga. Kosongkan bila tidak perlu.</span></div>`;
+  }
+  /* Keranjang grosir contoh pratinjau: 3 barang, satu berdiskon (data rekaan). */
+  const dataContohWa = () => {
+    const baris = [{ nama: 'Tempered Glass Samsung Galaxy A15', qty: 50, satuan: 'pcs', harga_satuan: 2500, diskon: 0 },
+                   { nama: 'Kabel Data USB-C 1 m', qty: 20, satuan: 'pcs', harga_satuan: 12000, diskon: 20000 },
+                   { nama: 'Kartu Perdana Telkomsel', qty: 100, satuan: 'pcs', harga_satuan: 8500, diskon: 0 }];
+    const bruto = baris.reduce((a, b) => a + b.qty * b.harga_satuan, 0);
+    return { tanggal: tanggalLokal(), jam: new Date().toTimeString().slice(0, 5), pelanggan: 'Budi', baris,
+             bruto, diskon: 20000, ppn: 0, total: bruto - 20000 };
+  };
+  const pratinjauWaHtml = () => `<aside class="struk-pratinjau wa-pratinjau" aria-label="Pratinjau pesan WhatsApp">
+      <div class="struk-pratinjau-kepala"><b>Pratinjau</b><span id="pratinjauWaCabang"></span></div>
+      <div class="wa-layar">
+        <div class="wa-kepala-obrolan"><span class="wa-avatar" aria-hidden="true">B</span><span><b>Budi</b><small>pelanggan contoh</small></span></div>
+        <div class="wa-obrolan"><div class="wa-gelembung"><div id="waGelembung"></div><span class="wa-jam" id="waJam"></span></div></div>
+      </div>
+      <p class="set-bantu">Contoh draft — barang, harga, dan pelanggan rekaan. Berubah saat Anda mengetik.</p>
+    </aside>`;
+  /** Gelembung pratinjau = KirimWa.teksDraft() — penyusun yang SAMA dengan tombol kirim — atas isi form. */
   function segarkanPratinjauWa() {
-    $$('#isiSistem [data-wa-pratinjau]').forEach(p => {
-      const ta = $(`#isiSistem textarea[data-setting="${p.dataset.waPratinjau}"]`);
-      if (ta) p.innerHTML = htmlWa(ta.value);
-    });
-  }
-  /** Ganti teks terpilih di kotak pesan, lalu beri tahu penyimak jejak & pratinjau. */
-  function sisipTeksWa(k, bentuk) {
-    const ta = $(`#isiSistem textarea[data-setting="${k}"]`);
-    if (!ta) return;
-    const a = ta.selectionStart, b = ta.selectionEnd, v = ta.value;
-    const [depan, tengah, belakang] = bentuk(v.slice(a, b));
-    ta.value = v.slice(0, a) + depan + tengah + belakang + v.slice(b);
-    ta.focus();
-    ta.setSelectionRange(a + depan.length, a + depan.length + tengah.length);
-    ta.dispatchEvent(new Event('input', { bubbles: true }));
-  }
-  function isianWa(r, label, bantu) {
-    const k = esc(r.kunci);
-    return `<div class="grup set-panjang"><label>${esc(label)}</label>
-        <div class="wa-alat" role="group" aria-label="Format pesan">
-          <button type="button" class="tombol kecil" data-wa-bungkus="*" data-wa-untuk="${k}"><b>Tebal</b></button>
-          <button type="button" class="tombol kecil" data-wa-bungkus="_" data-wa-untuk="${k}"><i>Miring</i></button>
-          <select data-wa-sisip="${k}" aria-label="Sisipkan isian"><option value="">Sisipkan…</option>${
-            ISIAN_WA.map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select>
-        </div>
-        <textarea rows="3" data-setting="${k}">${esc(r.nilai)}</textarea>
-        <div class="wa-pratinjau"><span class="set-bantu">Tampil di WhatsApp</span>
-          <div class="wa-gelembung" data-wa-pratinjau="${k}">${htmlWa(r.nilai)}</div></div>${bantu}</div>`;
+    const el = $('#waGelembung');
+    if (!el || typeof KirimWa === 'undefined') return;
+    const f = formWa();
+    const setting = Object.assign({}, APP_STATE.setting || {}, bacaSetting(), f ? susunWaDraft(f) : {});
+    const c = cabangWaContoh();
+    const d = dataContohWa();
+    el.innerHTML = htmlWa(KirimWa.teksDraft(d, { setting, cabang: c.kode, namaCabang: c.nama }));
+    const jam = $('#waJam'), kepala = $('#pratinjauWaCabang'), contoh = $('#waContohUsaha');
+    const namaWa = namaCabangStruk(setting.wa_nama_cabang, c.kode, c.nama);
+    if (contoh) contoh.textContent = 'Ditulis tebal, misalnya: ' + (setting.nama_usaha || 'SINDIKAT KARTU') + (namaWa ? ' — ' + namaWa : '') + '.';
+    if (jam) jam.textContent = d.jam + ' \u2713\u2713';
+    if (kepala) kepala.textContent = 'Cabang ' + c.kode;
   }
 
   /** Satu kendali setelan. */
@@ -11903,6 +12122,14 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       return `<div class="grup"><label>${esc(label)}</label>
         <p class="set-baca">${ikonSetting('gembok')}<span class="lencana hijau">${esc(r.nilai)}</span>
         <span class="set-bantu">ditetapkan mesin persediaan, tidak bisa diubah</span></p></div>`;
+    }
+    if (r.kunci === 'pembuka_struk') return isianPembukaStruk(r);
+    if (r.kunci === 'nama_cabang_struk') return '';
+    if (r.kunci === 'wa_nama_cabang') return '';   // digambar isianWaKepala   // digambar isianPembukaStruk, satu dropdown cabang
+    /* PAKET 429.11: penutup 3 baris selebar kolom — baris baru ikut tercetak (print.js tengahPerBaris). */
+    if (r.kunci === 'footer_struk') {
+      return `<div class="grup set-panjang"><label>${esc(label)}</label>
+        <textarea rows="3" data-setting="${esc(r.kunci)}">${esc(r.nilai)}</textarea>${bantu}</div>`;
     }
     if (r.kunci === 'teks_berjalan') return isianPesanJalan(r);
     /* Warnanya kini per pesan (bagian 514). Setelan lama tetap dititipkan,
@@ -11986,7 +12213,8 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
           <span>${esc(SATUAN_SETTING[r.kunci])}</span>
         </div>${bantu}</div>`;
     }
-    if (SETTING_PANJANG.includes(r.kunci)) return isianWa(r, label, bantu);
+    if (r.kunci === 'wa_draft_kepala') return isianWaKepala(r);   // PAKET 429.12
+    if (r.kunci === 'wa_draft_kaki') return isianWaKaki(r);
     return `<div class="grup"><label>${esc(label)}</label>
       <input type="text" data-setting="${esc(r.kunci)}" value="${esc(r.nilai)}" placeholder="${esc(CONTOH_SETTING[r.kunci] || '')}">${bantu}</div>`;
   }
@@ -12022,8 +12250,8 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     pajak: (v) => [v.pkp === 'true' ? 'PKP' : 'Bukan PKP',
       v.auto_jurnal === 'false' ? 'jurnal manual' : 'jurnal otomatis', _metodeHppSistem].filter(Boolean).join(', '),
     struk: (v) => v.lebar_struk ? 'Kertas ' + v.lebar_struk + ' mm' : '',
-    wa: (v) => { const n = [v.wa_draft_kepala, v.wa_draft_kaki].filter((x) => String(x || '').trim()).length;
-      return n === 2 ? 'Kepala dan kaki terisi' : n === 1 ? (String(v.wa_draft_kepala || '').trim() ? 'Kepala terisi' : 'Kaki terisi') : 'Kosong'; },
+    wa: (v) => { const f = uraiWaDraft(v.wa_draft_kepala, v.wa_draft_kaki);   // PAKET 429.12: istilah form baru
+      return f.judul && f.catatan ? 'Judul dan catatan terisi' : f.judul ? 'Judul terisi' : f.catatan ? 'Catatan terisi' : 'Kosong'; },
     penjualan: (v) => [v.izinkan_stok_minus === 'true' ? 'Stok 0 boleh dijual' : (v.izinkan_stok_minus === 'false' ? 'Stok 0 ditolak' : ''),
       v.mdr_qris !== undefined && v.mdr_qris !== '' ? 'QRIS ' + angkaKoma(v.mdr_qris) + ' %' : ''].filter(Boolean).join(', '),
     tampilan: (v) => { const p = (SETTING_PILIHAN.tema || []).find((x) => x[0] === v.tema); return p ? p[1] : ''; },
@@ -12151,6 +12379,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
         /* JSON hanya ditolak di luar GRUP_SETTING: kunci yang terkelompok
            punya kendalinya sendiri (mis. teks_berjalan). */
         .filter(r => GRUP_SETTING.some(g => g.kunci.includes(r.kunci)) || !nilaiJson(r.nilai));
+      _cabangStruk = await bacaCabangStruk();   // PAKET 429.11: pilihan cabang pembuka struk
       if (!masih()) return;
       _rowsSistem = rows;
       gambarSistem();
@@ -12178,7 +12407,9 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
         <div class="st2-wadah">
           ${bagian.map((k) => `<section class="kartu set-grup st2-isi" data-bagian="${esc(k.grup.id)}" hidden>
             ${kembaliSistem}${kepalaGrupSetting(k.grup)}
-            <div class="petak petak-form">${k.isi.map(isianSetting).join('')}</div>
+            ${k.grup.id === 'struk' || k.grup.id === 'wa'   /* PAKET 429.11/429.12: isian + pratinjau (dua kolom bila bagiannya ≥ 700 px) */
+              ? `<div class="struk-tata${k.grup.id === 'wa' ? ' tata-wa' : ''}"><div class="petak petak-form">${k.isi.map(isianSetting).join('')}</div>${k.grup.id === 'wa' ? pratinjauWaHtml() : pratinjauStrukHtml()}</div>`
+              : `<div class="petak petak-form">${k.isi.map(isianSetting).join('')}</div>`}
           </section>`).join('')}
           <section class="kartu st2-isi" id="kartuBobot" data-bagian="bobot" hidden>
             ${kembaliSistem}${kepalaGrupSetting(GRUP_BOBOT)}
@@ -12202,7 +12433,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       </div>` : ''}`;
     /* Peran tanpa setting·ubah: susunan sama, kendali mati (PAKET 12.2). Tombol daftar bagian & Kembali tetap hidup. */
     if (!ubah) {
-      $$('#isiSistem .st2-wadah input, #isiSistem .st2-wadah select, #isiSistem .st2-wadah textarea, #isiSistem .st2-wadah button:not([data-st-kembali])')
+      $$('#isiSistem .st2-wadah input, #isiSistem .st2-wadah select:not([data-pembuka-cabang]), #isiSistem .st2-wadah textarea, #isiSistem .st2-wadah button:not([data-st-kembali]):not([data-ubah-cabang-struk])')
         .forEach((el) => { el.disabled = true; });
     }
     /* Dipasang sebagai PROPERTI, bukan addEventListener: layar ini digambar
@@ -12214,6 +12445,9 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
        berawalan, dan jejaknya menghitung perubahan yang tidak dibuat orang. */
     const ketik = (e) => {
       if (e.target.closest('[data-pj]')) rakitPesanJalan();
+      if (e.target.matches('[data-pembuka-teks], [data-pembuka-cabang], [data-nama-cabang-teks]')) ketikPembukaStruk(e.target);
+      if (e.target.matches('[data-wa-usaha], [data-wa-judul], [data-wa-catatan]')) ketikWaDraft(e.target);
+      if (e.target.matches('[data-wa-nama-cabang], [data-wa-cabang]')) ketikWaNamaCabang(e.target);
       if (e.target.matches('[data-centang]')) rakitCentangSetting(e.target);
       /* 13.11: memilih dari daftar = satu centang baru di kisi pelanggan internal. */
       if (e.type === 'change' && e.target.matches('[data-tambah-internal]') && e.target.value) {
@@ -12227,21 +12461,16 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
         rakitCentangSetting([...kisi.querySelectorAll('[data-centang]')].pop());
         /* PAKET 15.1 (ADR-0673): jatuh ke penyegaran jejak di bawah — dulu `return` di sini, jadi bar Simpan
            tidak pernah muncul dan pilihan itu tidak bisa disimpan. */
-      } else if (e.type === 'change' && e.target.matches('[data-wa-sisip]') && e.target.value) {
-        const v = e.target.value;
-        e.target.value = '';
-        sisipTeksWa(e.target.dataset.waSisip, () => ['', '{' + v + '}', '']);
-        return;                 // sisipTeksWa memicu 'input' yang menyegarkan semuanya
       }
       segarkanPratinjauWa();
+      segarkanPratinjauStruk();
       segarkanJejakSetting();
     };
     $('#isiSistem').oninput = ketik;
     $('#isiSistem').onchange = ketik;
-    /* Pratinjau digambar ulang SESUDAH isinya terpasang: saat isianWa merakit
-       HTML-nya, kotak nama_usaha belum ada di #isiSistem, jadi {usaha} terbaca
-       dari layar yang lama (atau "Nama usaha"). */
+    /* Pratinjau digambar SESUDAH isinya terpasang: penyusunnya membaca nama usaha dari #isiSistem. */
     segarkanPratinjauWa();
+    segarkanPratinjauStruk();
     _awalSetting = bacaSetting();
     _bobotAwal = bobotDiLayar();
     pilihBagianSistem(sebelum, rinciSebelum);
@@ -14940,7 +15169,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
         </div>
         <div class="saring-baris">
           <div class="kendali-tetap"><label for="coaCari">Cari</label><input type="search" id="coaCari" placeholder="Kode atau nama…" value="${esc(saringCoa.q)}"></div>
-          <div class="kendali-tetap"><label for="coaTipe">Tipe</label><select id="coaTipe">${tipeOpsi}</select></div>
+          <div class="kendali-tetap sebut-diri"><label for="coaTipe">Tipe</label><select id="coaTipe">${tipeOpsi}</select></div>
         </div>
         ${PETUNJUK_KLIK_BARIS('Klik baris akun untuk membuka Buku besarnya: dari mana saldonya datang, catatan demi catatan.')}
         ${tabel([
@@ -15945,8 +16174,9 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     if (!w) return;
     if (!$('#asetPeriode')) {
       const bolehUbah = bolehIzin('laporan_keuangan', 'ubah');
+      /* PAKET 429.1 (2 A): pola kartu kerja — label di atas dropdown yang sudah menyebut dirinya disembunyikan. */
       w.innerHTML = `
-        <div class="kartu">
+        <div class="kartu kartu-kerja">
           <div class="saring-baris">
             <span class="wadah-periode" id="wadahPeriodeAset"></span>
             <div class="aksi">
@@ -16989,8 +17219,11 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     const w = $('#isiKiriman');
     if (!w) return;
     if (!$('#tabKi')) {
+      /* PAKET 429.1: kartu saringan memakai pola kartu kerja — label Periode/Cabang disembunyikan (2 A). Kalimat
+         pengantarnya (dulu #petunjukKi) tinggal di balik "Tentang Antar Unit" di kanan, pola Kas & Bank: tanpa itu
+         kartunya hanya Periode + Cabang, kartu tipis yang ditolak uji-kartu-tipis (ADR-0649). */
       w.innerHTML = `
-        <div class="kartu">
+        <div class="kartu kartu-kerja">
           <div class="tab-modal" id="tabKi" role="group" aria-label="Bagian kiriman internal">
             ${TAB_KI.map(([id, label]) => `<button type="button" data-tabki="${id}" class="${id === tabKi ? 'aktif' : ''}">${label}</button>`).join('')}
           </div>
@@ -17002,7 +17235,8 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
                 ${daftarKodeCabang().map((c) => `<option value="${esc(c)}" ${cabangKi === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}
               </select></div>` : ''}
           </div>
-          <p class="petunjuk" id="petunjukKi">Barang grosir yang diambil unit ecer, dan saldo yang ditanggung unit ecer ke grosir (R/K Unit Ecer).</p>
+          ${ketAtasKi()}
+          <p class="petunjuk petunjuk-tentang">Barang grosir yang diambil unit ecer, dan saldo yang ditanggung unit ecer ke grosir (R/K Unit Ecer).</p>
         </div>
         <div id="hasilKi"></div>`;
       bingkaiTab(w, $('#tabKi'));
@@ -17021,10 +17255,19 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     if (kiData && kiKunci === JSON.stringify(parKi()) && $('#petakKi')) return gambarKi(kiData);
     return muatHasilKi();
   }
+  /* Baris "Tentang Antar Unit" di kanan kartu saringan. Di tab Cocokkan Accurate saringan Cabang hilang (buku
+     gabungan, PAKET 19.2), jadi sebabnya ditulis di sini — tanpa itu kartunya tinggal Periode + Tentang. */
+  const ketAtasKi = () => barisKet(tabKi === 'cocok' ? ['buku gabungan semua cabang'] : [], 'Antar Unit')
+    .replace('class="baris-ket"', 'class="baris-ket ket-kanan" id="ketKi"');
   async function muatHasilKi() {
     /* PAKET 19.2 (ADR-0684): Cocokkan Accurate = buku GABUNGAN, tanpa saringan Cabang (seperti rekonsiliasi bank). */
     $('#kiCabang')?.parentElement?.classList.toggle('sembunyi', tabKi === 'cocok');
-    $('#petunjukKi')?.classList.toggle('sembunyi', tabKi === 'cocok');
+    const ketKi = $('#ketKi');
+    if (ketKi) {
+      const buka = !!ketKi.closest('.kartu-kerja')?.classList.contains('tentang-buka');
+      ketKi.outerHTML = ketAtasKi();
+      $('#ketKi .tautan-tentang')?.setAttribute('aria-expanded', String(buka));
+    }
     if (tabKi === 'cocok') return muatCocokKi();
     const par = parKi();
     await muatTersimpan('#hasilKi', 'kiriman', 'kiriman_internal', par, () => API.kirimanInternal(par), (d) => {
@@ -17045,15 +17288,17 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
         ${kotakMini('Setoran, kembali & void', rp(bb.total_kredit), nSetor + ' setoran · ' + nKembali + ' kembali · ' + nVoid + ' void', bbKi)}
         ${kotakMini('Saldo akhir', rp(bb.saldo_akhir), 'R/K Unit Ecer ' + esc(bb.akun ? bb.akun.kode : AKUN_RK_ECER), bbKi)}
       </div>
-      <div class="kartu laporan-uang kartu-kerja ket-sebaris" id="kartuKi">${tabKi === 'mutasi' ? htmlMutasiKi(bb) : htmlKirimanKi(d)}</div>
+      <div class="kartu laporan-uang kartu-kerja ket-sebaris${tabKi === 'kiriman' ? ' ket-bawah-hp' : ''}" id="kartuKi">${tabKi === 'mutasi' ? htmlMutasiKi(bb) : htmlKirimanKi(d)}</div>
       ${tabKi === 'kiriman' ? kartuPengajuanKoreksiSaya(d.pengajuan_saya, { id: 'kartuPengajuanKi', apa: 'Barang kembali', kolom: 'Jenis', dokumen: false }) : ''}`;
   }
   function htmlKirimanKi(d) {
     const r = rinciKi(d);
     const bar = `<div class="bar-alat"><h3 class="judul-tab">Rincian per barang</h3><div style="flex:1"></div>
       ${bolehIzin('retur', 'buat') ? '<button type="button" class="tombol" id="btnKembaliKi"><span>Barang kembali</span></button>' : ''}
-      ${r ? `<button type="button" class="tombol" id="btnCetakRinciKi">${ikonAksi('cetak')}<span>Cetak A4</span></button>
-        ${menuEkspor('kiriman_internal', parKi())}` : ''}</div>`;
+      ${r ? `<button type="button" class="tombol sekunder-hp" id="btnCetakRinciKi">${ikonAksi('cetak')}<span>Cetak A4</span></button>
+        ${/* PAKET 429.1 (aturan 7): di HP Cetak A4 masuk ⋮ Ekspor — butir hanya-hp meneruskan ketukan ke tombol aslinya. */
+          menuEkspor('kiriman_internal', parKi(),
+            `<button class="popover-item hanya-hp" role="menuitem" data-klik-id="btnCetakRinciKi">${ikonAksi('cetak')}<span>Cetak A4</span></button>`)}` : ''}</div>`;
     if (!Array.isArray(d.rinci)) return bar + '<p class="petunjuk">Rincian per barang dan nilai modalnya hanya untuk peran yang boleh melihat harga modal.</p>';
     if (!r) return bar + '<p class="petunjuk">Tidak ada kiriman internal di bulan ini.</p>';
     /* #rinciKi: aturan HP Paket 17.2 (kartu per barang, "nomor · tanggal", Total sebaris) menempel di sini. */
@@ -17994,8 +18239,9 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
   async function muatAbsensi() {
     const w = $('#isiAbsen');
     if (!$('#hasilAbsen')) {
+      /* PAKET 429.1 (2 A): pola kartu kerja — label di atas dropdown yang sudah menyebut dirinya disembunyikan. */
       w.innerHTML = `
-        <div class="kartu"><div class="saring-baris">
+        <div class="kartu kartu-kerja"><div class="saring-baris">
             <span class="wadah-periode" id="wadahPeriodeAbsen"></span>
             <div class="kendali-tetap"><label>Cabang</label>
               <select id="absenCabang" class="kendali-tetap" title="Cabang">
@@ -18540,15 +18786,14 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     const w = $('#isiGaji');
     if (!w) return;
     if (!$('#panelGaji')) {
+      /* PAKET 429.1: tanpa kartu pengantar (aturan 3 Paket 20) — kalimatnya kini "Tentang gaji" di kartu slip.
+         Kartu saringan memakai pola kartu kerja: label Periode/Cabang disembunyikan (2 A). */
       w.innerHTML = `
-        <div class="kartu"><div class="tab-modal" id="tabGaji">
+        <div class="tab-modal" id="tabGaji">
           <button data-tab-gaji="gaji" class="aktif">Slip gaji${lencanaTabHtml('gaji', 'gaji')}</button>
           <button data-tab-gaji="kasbon">Kasbon</button></div>
-          <p class="petunjuk">Gaji petugas per bulan: tekan <strong>Siapkan gaji bulan ini</strong>,
-             periksa angkanya lewat <strong>Ubah</strong>, lalu <strong>Bayar</strong> dan cetak slipnya.
-             Gaji pokok dan tunjangan disalin dari bulan lalu.</p></div>
         <div id="panelGaji">
-          <div class="kartu"><div class="saring-baris">
+          <div class="kartu kartu-kerja"><div class="saring-baris">
             <span class="wadah-periode" id="wadahPeriodeGaji"></span>
             <div class="kendali-tetap"><label>Cabang</label>
               <select id="gajiCabang" class="kendali-tetap" title="Cabang">
@@ -18631,17 +18876,21 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
                      (bolehBuat ? butirBaris('bahaya', 'Hapus', IKON.hapus, `data-hapus-slip="${esc(s.id_slip)}"`, 'Hapus slip Draft') : '') })}</div>` }
     ];
     /* Siapkan PALING KANAN di antara tombol (bagian 256); ⋮ sesudahnya (bagian 551). */
+    /* PAKET 429.1 (aturan 7): di HP Cetak semua slip masuk ⋮ (butir hanya-hp meneruskan ketukan ke tombolnya).
+       ⋮ yang hanya berisi butir itu tidak tampil di PC/tablet — tombol aslinya sudah terlihat di sana. */
+    const butirHapusSemua = bolehBuat && slipUtuh().length ? butirBaris('bahaya', 'Hapus semua slip Draft', IKON.hapus, 'data-hapus-semua-slip="1"', 'Hapus slip Draft yang belum pernah diubah') : '';
     const aksi = [
-      dibayar.length ? `<button class="tombol" id="btnCetakSemuaSlip">${ikonAlat('cetak')}<span>Cetak semua slip</span></button>` : '',
+      dibayar.length ? `<button class="tombol sekunder-hp" id="btnCetakSemuaSlip">${ikonAlat('cetak')}<span>Cetak semua slip</span></button>` : '',
       bolehBuat ? `<button class="tombol" id="btnSiapkanGaji">${ikonAlat('tambah')}<span>Siapkan gaji bulan ini</span></button>` : '',
-      menuTindakan({ id: 'menuGaji', idTombol: 'btnMenuGaji', kunci: 'gaji', tanda: 'bahaya',
-        isi: bolehBuat && slipUtuh().length ? butirBaris('bahaya', 'Hapus semua slip Draft', IKON.hapus, 'data-hapus-semua-slip="1"', 'Hapus slip Draft yang belum pernah diubah') : '' })
+      menuTindakan({ id: 'menuGaji', idTombol: 'btnMenuGaji', kunci: 'gaji', tanda: butirHapusSemua ? 'bahaya' : '', kelas: butirHapusSemua ? '' : 'hanya-hp',
+        isi: (dibayar.length ? `<button class="popover-item hanya-hp" role="menuitem" data-klik-id="btnCetakSemuaSlip">${ikonAlat('cetak')}<span>Cetak semua slip</span></button>` : '') + butirHapusSemua })
     ].join('');
-    $('#hasilGaji').innerHTML = `<div class="kartu laporan-uang" data-bagian="Slip gaji">
-      <div class="bar-alat"><h3>Slip gaji ${esc(namaBulan(d.periode))}</h3>
-        
-        ${aksi ? `<div class="kanan kanan-menu">${aksi}</div>` : ''}</div>
-      ${slip.length ? PETUNJUK_KLIK_BARIS('Klik baris untuk membuka rincian slipnya.') : ''}
+    $('#hasilGaji').innerHTML = `<div class="kartu laporan-uang kartu-kerja" data-bagian="Slip gaji">
+      <div class="bar-alat"><h3 class="judul-tab">Slip gaji ${esc(namaBulan(d.periode))}</h3>${aksi}</div>
+      ${barisKet([slip.length ? 'Klik baris untuk membuka rincian slipnya' : ''], 'gaji')}
+      <p class="petunjuk petunjuk-tentang">Gaji petugas per bulan: tekan <strong>Siapkan gaji bulan ini</strong>,
+             periksa angkanya lewat <strong>Ubah</strong>, lalu <strong>Bayar</strong> dan cetak slipnya.
+             Gaji pokok dan tunjangan disalin dari bulan lalu.</p>
       ${tabel(kolom, slip, { kosong: 'Belum ada slip untuk bulan ini. Tekan "Siapkan gaji bulan ini".', dataAttr: (s) => atributSumber('gaji', 'Rincian slip ' + s.nama, 'slip', { id: s.id_slip }) })}
     </div>`;
   }
@@ -20978,10 +21227,9 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
         return;
       }
 
-      /* --- setting: Tebal/Miring pesan WhatsApp (titipan Y2-f) --- */
-      if (d.waBungkus) {
-        const tanda = d.waBungkus;
-        sisipTeksWa(d.waUntuk, (pilih) => [tanda, pilih || (tanda === '*' ? 'tebal' : 'miring'), tanda]);
+      if ('ubahCabangStruk' in d) {   /* koreksi langkah 6 */
+        const sel = $('#isiSistem [data-pembuka-cabang]');
+        keUbahCabang(sel && sel.value);
         return;
       }
 
@@ -20996,6 +21244,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
         if (isi) isi.value = d.segmenNilai;
         $$(`#isiSistem [data-segmen="${d.segmen}"]`)
           .forEach(b => b.classList.toggle('pas', b === t));
+        segarkanPratinjauStruk();   // lebar kertas 58/80 (PAKET 429.11)
         segarkanJejakSetting();
         return;
       }

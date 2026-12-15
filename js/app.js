@@ -755,7 +755,8 @@ const LIPAT_KOLOM = [
   ['~Tanggal|Petugas|Cabang|Shift|Masuk|Pulang|Keterangan', 'Cabang>Petugas; Shift>Tanggal; Pulang>Masuk; Masuk>Tanggal'],
   /* Jaring pengaman (sesi rilis, Paket 22; aktif HANYA bila tidak muat, seperti Mutasi kas 22.6): kode dokumen utuh
      yang panjang ("SK-CB01-A3F/2608/00030") di Jejak audit, dan kolom Terburuk/Gagal di tabel kecepatan Tentang. */
-  ['~Waktu|User|Cabang|Aksi|Objek|Perubahan', 'Cabang>User'],
+  /* PAKET 429.8: nomor gabungan utuh 36 huruf + lencana Aksi terpanjang meluber 178 px di 1080 (data toko). */
+  ['~Waktu|User|Cabang|Aksi|Objek|Perubahan', 'Cabang>User; Aksi>Objek; User>Waktu'],
   ['~Aksi|n|Tengah|Server|Jalan', 'Jalan>Server; Terburuk>Tengah; Gagal>n'],
   ['~Aset|Cabang|Harga|Residu|Umur|Per bulan|Akumulasi|Nilai buku|Keadaan',
     'Cabang>Aset; Residu>Harga; Umur>Per bulan; Akumulasi>Nilai buku'],
@@ -949,6 +950,14 @@ function pasangLipatKolom(t, judul) {
   t._lipat = lipat;
   t.dataset.lkTabel = '';
   _pengamatLipatKolom.observe(t.parentElement);
+  /* PAKET 429.7: hitung SEKARANG, sebelum bingkai dilukis — pengamat baru berjalan sesudah layout pertama dan menunda
+     ke rAF, jadi tabel tanpa lipatan sempat tampil 2 bingkai lalu melompat. Di luar callback pengamat: tidak bisa
+     melahirkan galat "ResizeObserver loop". Pengamat tetap dipakai untuk perubahan ukuran sesudahnya. */
+  hitungLipatKolom(t);
+  /* Hitungan awal ini terjadi SEBELUM isi tabel selesai dirapikan (nomor utuh, lencana): tandanya dibuang supaya
+     panggilan pertama pengamat (selalu datang sesudah observe) menghitung ulang atas layout akhir — tanpa ini lebar
+     wadah yang sama membuatnya melewati hitungan, dan Jejak audit 768 berhenti di tingkat 2, meluber 18 px. */
+  delete t.dataset.lkLebar;
 }
 
 /**
@@ -1381,8 +1390,12 @@ function lipatPetunjuk(akar) {
        bawah baris: paragraf alamat Absensi yang utuh dua baris terbaca "terpotong" dan mendapat Selengkapnya kedua. */
     if (berkendali) return;
     p.classList.add('petunjuk-lipat');
-    if (!_pengamatLipat) _pengamatLipat = new ResizeObserver((es) => es.forEach((e) => periksaLipat(e.target)));
+    /* PAKET 429.9: periksaLipat menyisipkan/membuang "Selengkapnya" dan menyembunyikan ekor — mengubah ukuran yang
+       diamati DI DALAM callback melahirkan "ResizeObserver loop" (99+ di Error aplikasi). Ditunda ke bingkai
+       berikutnya seperti _pengamatBarSempit; pemeriksaan PERTAMA tetap sinkron di bawah supaya tidak berkedip. */
+    if (!_pengamatLipat) _pengamatLipat = new ResizeObserver((es) => requestAnimationFrame(() => es.forEach((e) => periksaLipat(e.target))));
     _pengamatLipat.observe(p);
+    periksaLipat(p);
   });
 }
 
@@ -2004,6 +2017,46 @@ function gambarTentang() {
   el.innerHTML = baris.map(([k, v]) =>
     `<div class="baris-tentang"><span>${esc(k)}</span><strong>${esc(v)}</strong></div>`).join('')
     + tabelWaktu();
+  gambarCatatanRilis();
+}
+
+/** PAKET 429.2: Catatan rilis di Akun › Tentang — histori singkat per versi (v1.407.0 ke atas), terbaru di atas.
+    Hanya Owner & Head Admin, dari KODE peran sesi (nama peran bisa diganti); peran lain: kartunya TIDAK digambar.
+    Data = web/catatan-rilis.json (statis, disimpan sw.js), bukan sheet/.gs — tidak menambah beban panggilan server.
+    10 versi tampil; "Lihat semua" membuka sisanya di tempat tanpa panggilan apa pun. deploy.sh menolak terbit
+    bila entri versinya belum ada. */
+const PERAN_CATATAN_RILIS = ['OWNER', 'HEAD_ADMIN'];
+let _catatanRilis = null;
+async function gambarCatatanRilis() {
+  const wadah = $('#layarTentang .petak-tunggal');
+  if (!wadah) return;
+  const lama = $('#kartuRilis');
+  if (lama) lama.remove();
+  if (!PERAN_CATATAN_RILIS.includes(String(APP_STATE.user?.peran || ''))) return;
+  try {
+    if (!_catatanRilis) {
+      const r = await fetch('catatan-rilis.json', { cache: 'no-cache' });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      _catatanRilis = await r.json();
+    }
+  } catch (e) { return; }
+  if ($('#kartuRilis') || !PERAN_CATATAN_RILIS.includes(String(APP_STATE.user?.peran || ''))) return;
+  const d = Array.isArray(_catatanRilis) ? _catatanRilis : [];
+  const TAMPIL = 10;
+  const satu = (r, i) => `<div class="rilis-versi"${i >= TAMPIL ? ' hidden' : ''}>
+      <div class="rilis-kepala"><strong>v${esc(r.versi)}</strong><span>${r.tanggal ? esc(tglTampil(r.tanggal)) : ''}</span></div>
+      <ul>${(r.isi || []).map((t) => `<li>${esc(t)}</li>`).join('')}</ul></div>`;
+  const k = document.createElement('div');
+  k.className = 'kartu';
+  k.id = 'kartuRilis';
+  k.innerHTML = '<h3>Catatan rilis</h3>' + d.map(satu).join('')
+    + (d.length > TAMPIL ? `<button type="button" class="rilis-semua">Lihat semua (${d.length} versi)</button>` : '');
+  const semua = k.querySelector('.rilis-semua');
+  if (semua) semua.addEventListener('click', () => {
+    k.querySelectorAll('.rilis-versi[hidden]').forEach((x) => { x.hidden = false; });
+    semua.remove();
+  });
+  wadah.append(k);
 }
 
 /**
@@ -4529,7 +4582,8 @@ const KirimWa = (() => {
      uji yang menjaga keduanya sama). Dipakai hanya bila setelannya belum turun
      ke perangkat; setelan yang SENGAJA dikosongkan pemilik berarti tanpa. */
   const KEPALA_BAWAAN = '*{usaha} — {cabang}*\n*DRAFT PESANAN — bukan struk*';
-  const KAKI_BAWAAN = '_Belum dibayar. Harga sesuai tanggal draft ({tanggal}); bila pesanan dikonfirmasi di hari lain, harga mengikuti hari konfirmasi._';
+  /* PAKET 429.12: "({tanggal})" dibuang — tanggal draft sudah tertulis di baris ketiga pesan. */
+  const KAKI_BAWAAN = '_Belum dibayar. Harga sesuai tanggal draft; bila pesanan dikonfirmasi di hari lain, harga mengikuti hari konfirmasi._';
   const angka = (n) => ribuan(Math.round(Number(n) || 0));
 
   /** Nomor WhatsApp internasional tanpa tanda: 0812… / +62 812… / 812… → 62812…; selain itu ''. */
@@ -4577,12 +4631,20 @@ const KirimWa = (() => {
              bruto, diskon, ppn: Math.max(0, Math.round(total - (bruto - diskon))), total };
   }
 
-  function teksDraft(d) {
-    const s = APP_STATE.setting || {};
-    const nilai = { usaha: s.nama_usaha || 'SINDIKAT KARTU', cabang: APP_STATE.namaCabang || APP_STATE.cabang || '',
+  /* opsi.setting / opsi.namaCabang (PAKET 429.12): pratinjau Pengaturan Sistem memakai penyusun YANG SAMA atas
+     setelan yang sedang diketik dan cabang grosir contohnya — tanpa mengubah APP_STATE. */
+  function teksDraft(d, opsi = {}) {
+    const s = opsi.setting || APP_STATE.setting || {};
+    /* Nama cabang lewat setelan wa_nama_cabang milik bagian WhatsApp sendiri, bukan milik struk (ADR-0695).
+       Dikosongkan → {cabang} dibuang BERSAMA pemisahnya: "*SINDIKAT KARTU*", bukan "*SINDIKAT KARTU — *". */
+    const cabang = namaCabangStruk(s.wa_nama_cabang, opsi.cabang || APP_STATE.cabang || '',
+      opsi.namaCabang || opsi.cabang || APP_STATE.namaCabang || APP_STATE.cabang || '');
+    const nilai = { usaha: s.nama_usaha || 'SINDIKAT KARTU', cabang,
                     tanggal: tglTampil(d.tanggal), jam: d.jam || '', pelanggan: d.pelanggan || '' };
-    const kepala = isi(s.wa_draft_kepala === undefined ? KEPALA_BAWAAN : s.wa_draft_kepala, nilai);
-    const kaki = isi(s.wa_draft_kaki === undefined ? KAKI_BAWAAN : s.wa_draft_kaki, nilai);
+    const tanpaCabang = (t) => (cabang ? String(t) : String(t)
+      .replace(/[ \t]*[\u2014\u2013-][ \t]*\{cabang\}/g, '').replace(/\{cabang\}[ \t]*[\u2014\u2013-][ \t]*/g, ''));
+    const kepala = isi(tanpaCabang(s.wa_draft_kepala === undefined ? KEPALA_BAWAAN : s.wa_draft_kepala), nilai);
+    const kaki = isi(tanpaCabang(s.wa_draft_kaki === undefined ? KAKI_BAWAAN : s.wa_draft_kaki), nilai);
     return gabung([
       [kepala, (nilai.tanggal + ' ' + nilai.jam).trim(), d.pelanggan ? 'Pelanggan: ' + d.pelanggan : ''],
       barisBarang(d.baris),
@@ -4595,6 +4657,12 @@ const KirimWa = (() => {
   /** Struk sesudah bayar — kepala & kaki SAMA dengan struk kertas (print.js). */
   function teksStruk(n) {
     const s = APP_STATE.setting || {};
+    /* PAKET 429.11 butir 8: pembuka cabang & jumlah barang dari print.js (satu sumber dengan kertas). Tanpa ASCII —
+       WhatsApp membaca semua huruf. Penutup: TIAP baris dimiringkan sendiri; _…_ yang melintasi baris baru tampil
+       sebagai garis bawah mentah di WhatsApp. */
+    const S = typeof Struk !== 'undefined' ? Struk : {};
+    const pembuka = S.pembukaCabang ? S.pembukaCabang(s.pembuka_struk, APP_STATE.cabang) : '';
+    const perBaris = (t) => String(t || '').split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
     const t = n._total || {};
     const pkp = String(s.pkp).toLowerCase() === 'true';
     const bayar = barisBayar(n)
@@ -4604,19 +4672,21 @@ const KirimWa = (() => {
     if (Number(n.garansi_hari) > 0) bayar.push('Garansi ' + n.garansi_hari + ' hari (s.d. ' + tglCetak(n.garansi_sampai) + ')');
     return gabung([
       ['*' + String(s.nama_usaha || 'SINDIKAT KARTU').toUpperCase() + '*',
-       [s.alamat_usaha, s.telepon_usaha].map((x) => String(x || '').trim()).filter(Boolean).join(' · '),
+       ...(pembuka ? perBaris(pembuka)
+         : [[s.alamat_usaha, s.telepon_usaha].map((x) => String(x || '').trim()).filter(Boolean).join(' · ')]),
        pkp && String(s.npwp || '').trim() ? 'NPWP ' + String(s.npwp).trim() : '',
-       APP_STATE.namaCabang || APP_STATE.cabang || ''],
+       namaCabangStruk(s.nama_cabang_struk, APP_STATE.cabang, APP_STATE.namaCabang || APP_STATE.cabang || '')],
       ['*STRUK* ' + (n.no_nota || ''),
        tglCetak(n.tanggal) + ' ' + String(n.jam || '').slice(0, 5) + ' · Kasir: ' + ((APP_STATE.user && APP_STATE.user.nama) || ''),
        n.kode_pelanggan && n.kode_pelanggan !== 'C001' ? 'Pelanggan: ' + (n._nama_pelanggan || n.kode_pelanggan) : ''],
       barisBarang(n.item),
-      ['Subtotal: Rp ' + angka(t.bruto), Number(t.diskon_item) > 0 ? 'Diskon item: Rp ' + angka(t.diskon_item) : '',
+      [S.jumlahBarang ? S.jumlahBarang(n.item) : '',
+       'Subtotal: Rp ' + angka(t.bruto), Number(t.diskon_item) > 0 ? 'Diskon item: Rp ' + angka(t.diskon_item) : '',
        Number(n.diskon_nota) > 0 ? 'Diskon nota: Rp ' + angka(n.diskon_nota) : '',
        Number(n.ppn) > 0 ? 'PPN: Rp ' + angka(n.ppn) : '', '*Total: Rp ' + angka(n.total) + '*'],
       bayar,
       /* Cadangan SAMA dengan kertas (print.js): footer kosong tetap 'Terima kasih'. */
-      ['_' + (String(s.footer_struk || '').trim() || 'Terima kasih') + '_']
+      perBaris(String(s.footer_struk || '').trim() || 'Terima kasih').map((x) => '_' + x + '_')
     ]);
   }
 
@@ -7416,13 +7486,14 @@ function gambarLapPelanggan(w, d) {
   w.innerHTML = `
     ${(d.gagal || []).length ? `<div class="pesan peringatan">Sebagian cabang gagal dibaca — peringkat di bawah TIDAK lengkap: ${esc(d.gagal.join(' · '))}</div>` : ''}
     ${petakAngka(angkaPelangganLaporan(d), 'petak-4 petak-rapat')}
-    <div class="kartu"><div class="saring-baris">
-      <div class="kendali-tetap"><label for="lapUrutPelanggan">Urutkan</label>
+    ${/* PAKET 429.1 (aturan 1 Paket 20): kartu "Urutkan" dilebur ke kartu tabelnya. Label SEBARIS di kiri dropdown —
+         "Bersih tertinggi" tidak menyebut dirinya, jadi labelnya tetap (2 A); kalimat klik jadi baris keterangan. */
+      lapTabel('Per pelanggan', KOLOM_LAP.pelanggan(), baris, 'Belum ada pelanggan terdaftar yang berbelanja pada rentang ini.',
+      (x) => `class="baris-klik" tabindex="0" data-pelanggan="${esc(x.kode)}" title="Buka nota ${esc(x.nama)}"`,
+      `<div class="bar-alat bar-urut"><label for="lapUrutPelanggan" style="margin:0">Urutkan</label>
         <select id="lapUrutPelanggan" class="kendali-tetap">${Object.keys(URUT_PELANGGAN).map(k =>
-          `<option value="${k}"${k === urut ? ' selected' : ''}>${esc(URUT_PELANGGAN[k].label)}</option>`).join('')}</select></div></div>
-      <p class="petunjuk" style="margin:8px 0 0">Klik pelanggan untuk membuka seluruh nota &amp; returnya pada rentang ini.</p></div>
-    ${lapTabel('Per pelanggan', KOLOM_LAP.pelanggan(), baris, 'Belum ada pelanggan terdaftar yang berbelanja pada rentang ini.',
-      (x) => `class="baris-klik" tabindex="0" data-pelanggan="${esc(x.kode)}" title="Buka nota ${esc(x.nama)}"`)}
+          `<option value="${k}"${k === urut ? ' selected' : ''}>${esc(URUT_PELANGGAN[k].label)}</option>`).join('')}</select></div>
+      ${barisKet(['klik pelanggan untuk membuka seluruh nota &amp; returnya pada rentang ini'])}`)}
     <div class="kartu" data-bagian="Umum"><h3>Umum (tanpa pelanggan)</h3>
       <p style="margin:0">${um.nota} nota · Belanja ${rp(um.belanja)} · Retur ${rp(-um.retur)} · Bersih <strong>${rp(um.bersih)}</strong></p>
       <p class="petunjuk" style="margin:6px 0 0">Tidak ikut peringkat — pembeli yang tidak dipilih pelanggannya di kasir.</p></div>`;
@@ -9898,7 +9969,6 @@ async function perbaruiInfoData() {
   if ($('#setPrinterPotong')) $('#setPrinterPotong').checked = ekor.potong;
   if ($('#setPrinterUmpan')) $('#setPrinterUmpan').value = ekor.umpan;
   await perbaruiInfoLabel();
-  gambarPreviewStruk();
 }
 
 /**
@@ -10012,27 +10082,8 @@ function simbolData(tersediaMm) {
   return Math.max(0, Math.floor((modul - 13) / 11) - 2);
 }
 
-/**
- * Pratinjau BACA-SAJA kop & footer struk, dari setting global yang sama persis
- * dipakai print.js — bukan disalin ulang, supaya pratinjaunya tidak pernah
- * berbeda dari yang benar-benar tercetak.
- *
- * Tombol "Ubah di Pengaturan Sistem" hanya tampil bila peran ini memang berizin
- * membukanya; kasir biasa melihat pratinjaunya tanpa tombol yang mengarah
- * ke layar yang toh akan ditolak.
- */
-function gambarPreviewStruk() {
-  const el = $('#previewStruk');
-  if (!el) return;
-  const s = APP_STATE.setting || {};
-  const baris = [(s.nama_usaha || 'SINDIKAT KARTU').toUpperCase()];
-  if (s.alamat_usaha) baris.push(s.alamat_usaha);
-  if (s.telepon_usaha) baris.push(s.telepon_usaha);
-  baris.push('...');
-  baris.push(s.footer_struk || 'Terima kasih');
-  el.textContent = baris.join('\n');
-  $('#btnKeSettingStruk')?.classList.toggle('sembunyi', !bolehIzin('setting', 'lihat'));
-}
+/* Pratinjau struk di Perangkat & Printer dibuang (PAKET 429.11): kertas pratinjau ada di Pengaturan Sistem › Struk &
+   cetak, disusun Struk.baris() yang sama dengan cetakan. Halaman ini tinggal setelan printer perangkat ini. */
 
 /* ==================== CARI DI BANTUAN ====================
  * Layar Bantuan 27 bagian. Sampai v1.152.0 satu-satunya cara menemukan sesuatu
@@ -11387,7 +11438,6 @@ function pasangEvent() {
   });
   $('#btnTarikMaster').addEventListener('click', () => tarikUlangMaster());
   $('#btnKirimSekarang').addEventListener('click', async () => { await Sync.kirim(); await perbaruiInfoData(); });
-  $('#btnKeSettingStruk').addEventListener('click', () => bukaLayar('sistem'));
 
   /* Master baru turun — dari tombol "Tarik ulang", dari sinkron berkala, atau
      setelah petugas disimpan di back office. Tanpa penyegaran ini, nama yang baru
