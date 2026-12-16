@@ -3472,6 +3472,9 @@ table.matriks-kons .kosong { color: var(--teks-redup); opacity: .4; }
 .batang-arus .keluar { background: var(--bahaya); }
 
 .uang-minus { color: var(--bahaya); }
+/* PAKET 433.3: angka minus di DALAM lencana mengikuti warna teks lencananya — lencana merah berlatar
+   --bahaya, dan .uang-minus yang juga --bahaya membuat angka "Selisih -Rp…" tidak terbaca. */
+.lencana .uang-minus { color: inherit; }
 /* ---- Tabel laporan: satuannya di JUDUL, bukan di tiap sel ----
 
    Diminta pemilik 21 Sep 2026: "Rp1.000.000 hanya menampilkan 1.000.000
@@ -3930,6 +3933,9 @@ th.sempit, td.sempit { width: 1%; white-space: nowrap; }
   font-variant-numeric: tabular-nums; margin-left: auto;
 }
 .meta-kecil { font-size: var(--fs-12); color: var(--teks-redup); margin-top: 4px; }
+/* PAKET 434.1: keterangan kecil yang bertanda bahaya tetap merah — .meta-kecil ditulis sesudah .teks-bahaya
+   dengan specificity sama, jadi "sudah expired" dan "Cabang … gagal dibaca" tampil abu. */
+.meta-kecil.teks-bahaya { color: var(--bahaya); }
 /* Keterangan di bawah angka BOLEH patah (bagian 295): sel angka nowrap, dan
    keterangan sebaris memaksa kolomnya selebar keterangan, bukan angkanya. */
 td.angka .meta-kecil { white-space: normal; }
@@ -4755,6 +4761,9 @@ tr.baris-pindai > td { animation: sorot-pindai 1.2s ease-out; }
      id layar ke berkas gaya. Kalau suatu saat angka-angka itu jadi kelas,
      hapus `!important`-nya. */
   .bar-alat > * { width: 100%; max-width: none !important; min-width: 0; }
+  /* PAKET 434.2: lencana di bar alat tetap pil selebar isinya — aturan di atas meregangnya jadi bar
+     344 px di Barang Rusak HP. */
+  .bar-alat > .lencana { width: auto; justify-self: start; }
   /* Kendali tetap di HP mengisi SEL gridnya — 160 tidak muat berdua di 328 tanpa
      grid dua kolom; gridnya yang membagi, bukan angkanya. */
   .bar-alat .kendali-tetap, .bar-alat > .kendali-tetap, .saring-baris > .kendali-tetap,
@@ -5139,7 +5148,7 @@ tr.baris-pindai > td { animation: sorot-pindai 1.2s ease-out; }
   /* Baris yang membuka dokumennya: keterangan kecil di dalam sel (jam, cabang, oleh, pelanggan)
      tidak diulang di daftar — semuanya ada di dokumen yang dibuka ketukan baris itu. */
   .gulir-x > table[data-hp="ringkas"]:not(#_) > tbody > tr:is(.baris-klik, [data-buka-sumber], [data-lapshift], [tabindex])
-    > td[data-hp="ket"] .meta-kecil { display: none !important; }
+    > td[data-hp="ket"] .meta-kecil:not(.ket-tetap) { display: none !important; }
   .gulir-x > table[data-hp="ringkas"]:not(#_) > tbody > tr > td[data-hp="ket"] * { white-space: inherit !important; }
   /* Angka di keterangan diberi nama kolomnya ("Modal 2.000"); tanggal, kode, cabang, lencana tidak. */
   .gulir-x > table[data-hp="ringkas"]:not(#_) > tbody > tr > td[data-hp-nama]::before {
@@ -5877,6 +5886,10 @@ label.cek input.sakelar:focus-visible { outline: none; box-shadow: var(--cincin)
 /* PAKET 430.10: Akun › Perangkat & Printer dan Akun › Tentang memakai baris setelan di atas lewat
    `.set-baris` (dipasang pada kartunya), tanpa grid navigasi kiri `.st2`. Kartunya selebar tab, bukan 720 px. */
 .kartu.set-baris { margin: 0; padding: 4px 24px 8px; }
+/* PAKET 434.3: .kartu > .gulir-x bermargin bawah −16 px (--tepi-y) sedangkan kartu ini hanya ber-padding
+   bawah 8 px — baris terakhir Waktu permintaan menembus tepi kartu 7 px. Jaraknya disamakan dengan
+   padding kartunya. HP (≤ 620) memakai margin 0 sendiri. */
+@media (min-width: 621px) { .kartu.set-baris > .gulir-x { margin-bottom: -8px; } }
 .set-tumpuk { display: flex; flex-direction: column; gap: var(--irama); }   /* irama antar kartu (uji-ruang kategori 6) */
 .petak > .tab-jendela > .tab-badan > [data-tab-isi]:is(.set-baris, .set-tumpuk) { max-width: none; }
 #layarTentang .petak-tunggal { max-width: 820px; }

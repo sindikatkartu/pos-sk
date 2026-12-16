@@ -1,5 +1,14 @@
 [
   {
+    "versi": "1.431.0",
+    "tanggal": "2026-12-16",
+    "isi": [
+      "Rincian kiriman antar cabang kini memuat modal per barang dan total modalnya (hanya untuk yang berhak melihat modal), dan isinya bisa disalin.",
+      "Matriks Konsolidasi memuat Laba Rugi sampai Laba Bersih serta Neraca dengan tanda yang benar; modal satuan di file ekspor memakai dua angka desimal.",
+      "Tabel Waktu dan rekonsiliasi R/K lebih ringkas di HP, saringan Expired di Stok diberi keterangan, dan menandai error sudah dibaca kini jauh lebih cepat."
+    ]
+  },
+  {
     "versi": "1.430.0",
     "tanggal": "2026-12-16",
     "isi": [

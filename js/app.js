@@ -69,6 +69,16 @@ const rp = (n) => {
   return v < 0 ? '<span class="uang-minus">' + angka + '</span>' : angka;
 };
 
+/**
+ * Modal satuan kiriman internal (PAKET 432.2): nilai modal ÷ qty, dibulatkan ke sen. Angka bulat ditulis
+ * tanpa desimal, yang tidak bulat dua desimal (3.333,33) — aturan yang SAMA di tab Pengiriman, lembar A4,
+ * ekspor, rincian kiriman, dan teks salinan. qty 0 → null.
+ */
+const modalSatuan = (nilai, qty) => (Number(qty) > 0 ? Math.round((Number(nilai) || 0) / Number(qty) * 100) / 100 : null);
+const angkaModal = (v) => new Intl.NumberFormat(CONFIG.LOCALE, Number.isInteger(v) ? {} : { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v);
+/** Seperti rp(), tetapi dua desimal bila tidak bulat — hanya untuk modal satuan. */
+const rpModal = (v) => '<span class="angka-uang"><span class="rp">' + CONFIG.MATA_UANG + '</span>' + angkaModal(v) + '</span>';
+
 /** Teks polos, untuk tempat yang memang bukan HTML (judul, ekspor, salin). */
 const rpTeks = (n) => CONFIG.MATA_UANG + ' ' +
   new Intl.NumberFormat(CONFIG.LOCALE).format(Math.round(Number(n) || 0));
@@ -759,7 +769,7 @@ const LIPAT_KOLOM = [
      yang panjang ("SK-CB01-A3F/2608/00030") di Jejak audit, dan kolom Terburuk/Gagal di tabel kecepatan Tentang. */
   /* PAKET 429.8: nomor gabungan utuh 36 huruf + lencana Aksi terpanjang meluber 178 px di 1080 (data toko). */
   ['~Waktu|User|Cabang|Aksi|Objek|Perubahan', 'Cabang>User; Aksi>Objek; User>Waktu'],
-  ['~Aksi|n|Tengah|Server|Jalan', 'Jalan>Server; Terburuk>Tengah; Gagal>n'],
+  ['~Aksi|Kali|Tengah|Server|Perjalanan', 'Perjalanan>Server; Terburuk>Tengah; Gagal>Kali'],
   ['~Aset|Cabang|Harga|Residu|Umur|Per bulan|Akumulasi|Nilai buku|Keadaan',
     'Cabang>Aset; Residu>Harga; Umur>Per bulan; Akumulasi>Nilai buku'],
   ['~Petugas|Gaji pokok|Tunjangan|Bonus + komisi|Potongan kasbon|Diterima|Status',
@@ -999,6 +1009,8 @@ const HP_PERAN = ['judul', 'nilai', 'ket', 'sisa', 'aksi', 'aksi-bawah', 'aksi-m
 const PERAN_HP = [
   /* PAKET 17.2: rincian kiriman internal — tiap barang satu kartu ringkas yang menyebut dokumennya. */
   ['Dokumen|Barang|Qty|Modal satuan|Nilai modal', 'judul=Barang; nilai=Nilai modal; ket=Dokumen,Qty,Modal satuan'],
+  /* PAKET 432.2: rincian satu kiriman — kartu per barang. */
+  ['Barang|Qty|Modal satuan|Nilai modal', 'judul=Barang; nilai=Nilai modal; ket=Qty,Modal satuan'],
   ['Jenis|Permintaan|Cabang|Oleh|Nilai|', 'judul=Permintaan; nilai=Nilai; ket=Jenis,Cabang,Oleh; aksi-bawah=_'],
   /* Rincian Jejak audit: isi perubahan utuh dan boleh patah (bagian 550) — bawaan menebak "Sesudah" sebagai
      angka (nowrap) dan teks panjang melebarkan pop-up sampai 2.700 px. */
@@ -1022,6 +1034,9 @@ const PERAN_HP = [
   ['Tanggal|Sumber|Keterangan|Cabang|Debit|Kredit|Saldo', 'judul=Keterangan; nilai=Saldo; ket=Tanggal,Debit,Kredit'],
   ['Tanggal|Sumber|Keterangan|Debit|Kredit|Saldo', 'judul=Keterangan; nilai=Debit|Kredit; ket=Tanggal,Saldo'],
   ['Cocok|Tanggal|Keterangan|Cabang|Masuk|Keluar', 'judul=Keterangan; nilai=Masuk|Keluar; ket=Tanggal,Cabang,Cocok'],
+  /* PAKET 434.3 (sweep kunci yatim): rekonsiliasi R/K Grosir memakai kata kataRekon() lain — Sudah/Menambah/Mengurangi.
+     Tanpa entri ini tabel itu jatuh ke peran otomatis di HP, padahal kembarannya (bank) sudah dideklarasikan. */
+  ['Sudah|Tanggal|Keterangan|Cabang|Menambah|Mengurangi', 'judul=Keterangan; nilai=Menambah|Mengurangi; ket=Tanggal,Cabang,Sudah'],
   ['Tanggal|Cabang|Dari akun|Akun lawan|Nominal|Keterangan|', 'judul=Keterangan; nilai=Nominal; ket=Tanggal,Dari akun,Akun lawan; aksi-menu=_'],
   ['Dokumen|Nota asal|Barang|Kondisi|Nilai retur|Uang|Alasan', 'judul=Barang; nilai=Nilai retur; ket=Dokumen,Nota asal,Kondisi'],
   ['Nota|Cabang|Nilai|Diajukan|Alasan|', 'judul=Nota; nilai=Nilai; ket=Cabang,Diajukan,Alasan; aksi-bawah=_'],
@@ -1098,7 +1113,7 @@ const PERAN_HP = [
   ['Waktu|User|Cabang|Aksi|Objek|Perubahan', 'judul=Aksi; ket=Waktu,User,Objek'],
   ['Terakhir|Galat|Kali|Cabang|', 'judul=Galat; ket=Terakhir,Kali,Cabang'],
   ['Berkas|Jumlah sel|Kapasitas|Status|Sheet terbesar', 'judul=Berkas; nilai=Kapasitas; ket=Jumlah sel,Status,Sheet terbesar'],
-  ['Aksi|n|Tengah|Server|Jalan|Terburuk|Gagal', 'judul=Aksi; nilai=Tengah; ket=n,Terburuk,Gagal']
+  ['Aksi|Kali|Tengah|Server|Perjalanan|Terburuk|Gagal', 'judul=Aksi; nilai=Tengah; ket=Kali,Terburuk,Gagal']
 ];
 /** Peran yang ditulis untuk tabel berkepala `judul` (daftar kepala kolom), atau '' bila tidak ada. */
 function peranHpTabel(judul) {
@@ -9341,6 +9356,7 @@ async function bukaRincianNota(cabang, uuid, retur) {
   catch (e) { return masih() && Admin.dokumen('Nota', `<div class="pesan galat">${esc(e.message)}</div>`); }
   if (!masih()) return;
   retur = retur || d.retur_asal || '';
+  if (d.kiriman) return gambarRincianKiriman(d);
   const jam = String(d.jam || '').substring(0, 5);
   const v = d.void;
   const kepala = [d.no_nota, tglTampil(d.tanggal) + ' ' + jam, namaCabangBuku(d.cabang), 'Kasir ' + (d.nama_kasir || '—')].map(esc).join(' · ') + '<br>' +
@@ -9402,6 +9418,62 @@ async function bukaRincianNota(cabang, uuid, retur) {
     <div class="gulir-x"><table id="tabelBayarNota"><tbody>${bayar}</tbody></table></div>${returHtml}
     ${d.catatan ? '<p class="petunjuk" style="margin:10px 0 0">Catatan: ' + esc(d.catatan) + '</p>' : ''}`,
     '<button class="tombol" data-tutup="1">' + ikonAksi('batal') + '<span>Tutup</span></button>' + tombolJurnal);
+}
+
+/**
+ * PAKET 432.2 (ADR-0697): rincian SATU kiriman internal. Kiriman bukan penjualan — tanpa harga jual dan
+ * tanpa pembayaran. Nilai modal = hpp_total (sumber jurnal 1-1910), hanya bila server mengirimnya
+ * (lihat_harga_modal). "Salin untuk Accurate" menyalin rinciannya sebagai acuan mencatat di Accurate unit
+ * ecer; tidak untuk kiriman yang di-void.
+ */
+function teksSalinKiriman(d) {
+  const jumlah = d.item.reduce((a, i) => a + (Number(i.hpp_total) || 0), 0);
+  const nilai = (v) => angkaModal(Math.round((Number(v) || 0) * 100) / 100);
+  return ['Kiriman internal ' + d.no_nota,
+    'Tanggal ' + tglCetak(d.tanggal) + ' · dari ' + d.cabang + ' · ke ' + (d.nama_pelanggan || d.kode_pelanggan || '—')]
+    .concat(d.item.flatMap((i, n) => {
+      const ms = modalSatuan(i.hpp_total, i.qty);
+      return [(n + 1) + '. ' + (i.nama || i.nama_saat) + ' [' + i.sku + ']',
+        '   ' + angkaModal(Number(i.qty) || 0) + (i.satuan ? ' ' + i.satuan : '') + ' × ' + (ms === null ? '—' : angkaModal(ms)) + ' = ' + nilai(i.hpp_total)];
+    }))
+    .concat(['Total ' + nilai(jumlah) + ' · lawan akun R/K Grosir']).join('\n');
+}
+function gambarRincianKiriman(d) {
+  const jam = String(d.jam || '').substring(0, 5);
+  const v = d.void;
+  const modal = !!d.modal_kiriman;
+  const kepala = [d.no_nota, tglTampil(d.tanggal) + ' ' + jam, namaCabangBuku(d.cabang), 'Kasir ' + (d.nama_kasir || '—')].map(esc).join(' · ') + '<br>' +
+    ['Shift ' + (d.id_shift || '—'), 'Tujuan ' + (d.nama_pelanggan || d.kode_pelanggan || '—')].map(esc).join(' · ');
+  const statusVoid = d.status === 'DIBATALKAN' ? `<div class="pesan galat" style="margin:0 0 12px">Di-void${
+      v && v.pada ? ' ' + esc(waktuTampil(v.pada)) : ''}${v && v.oleh ? ' oleh ' + esc(v.oleh) : ''}${d.alasan_batal ? ' — ' + esc(d.alasan_batal) : ''}</div>` : '';
+  const barang = d.item.map(i => {
+    const ms = modalSatuan(i.hpp_total, i.qty);
+    return `<tr><td data-l="Barang">${namaDulu(i.nama, i.nama_saat)}<div class="meta-kecil">${esc(i.sku)}</div></td><td class="kanan" data-l="Qty">${qtySatuan(i.qty, i.satuan)}</td>${
+      modal ? `<td class="kanan" data-l="Modal satuan">${ms === null ? '' : rpModal(ms)}</td><td class="kanan" data-l="Nilai modal">${rp(i.hpp_total)}</td>` : ''}</tr>`;
+  }).join('');
+  const total = d.item.reduce((a, i) => a + (Number(i.hpp_total) || 0), 0);
+  const ringkas = modal ? `<div class="gulir-x" style="margin-top:8px"><table class="ringkas-nota"><tbody><tr class="tebal pisah"><td class="lbl" data-l="">Total</td><td class="kanan" data-l="Total" id="totalKiriman">${rp(total)}</td></tr></tbody></table></div>` : '';
+  const tombolJurnal = bolehIzin('laporan_keuangan', 'lihat') ? d.jurnal.map(j => `<button class="tombol" data-nota-jurnal="${esc(j.uuid)}">${
+    ikonAksi('jurnal')}<span>${j.sumber === 'VOID' ? 'Buka jurnal void' : 'Buka jurnal'}</span></button>`).join('') : '';
+  const bolehSalin = modal && d.status !== 'DIBATALKAN';
+  Admin.dokumen('Kiriman ' + d.no_nota, `
+    <p class="petunjuk" style="margin:0 0 10px">${kepala}</p>${statusVoid}
+    <div class="gulir-x"><table id="tabelBarangNota"><thead><tr><th>Barang</th><th class="kanan">Qty</th>${
+      modal ? '<th class="kanan">Modal satuan</th><th class="kanan">Nilai modal</th>' : ''}</tr></thead>
+      <tbody>${barang}</tbody></table></div>${ringkas}
+    ${d.catatan ? '<p class="petunjuk" style="margin:10px 0 0">Catatan: ' + esc(d.catatan) + '</p>' : ''}`,
+    '<button class="tombol" data-tutup="1">' + ikonAksi('batal') + '<span>Tutup</span></button>' +
+    (bolehSalin ? '<button class="tombol utama" id="btnSalinKiriman">' + ikonAksi('salin') + '<span>Salin untuk Accurate</span></button>' : '') +
+    tombolJurnal);
+  if (bolehSalin) {
+    const teks = teksSalinKiriman(d);
+    $('#btnSalinKiriman').addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(teks);
+        Admin.toast('Rincian kiriman disalin. Tempel sebagai acuan saat mencatat di Accurate.');
+      } catch (x) { Admin.toast('Gagal menyalin: ' + (x && x.message || x), 'galat'); }
+    });
+  }
 }
 
 /**

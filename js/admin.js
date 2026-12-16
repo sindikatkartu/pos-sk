@@ -1793,7 +1793,7 @@ const Admin = (() => {
       case 'expired':   // PAKET 430.2
         judul = 'Mendekati expired · semua cabang';
         kolom = [{ judul: 'Produk', kunci: 'nama' }, { judul: 'SKU', kunci: 'sku' },
-                 { judul: 'Expired', render: r => `${esc(tglTampil(r.tgl_expired))}<div class="meta-kecil">${esc(r.sudah ? 'sudah expired' : r.sisa_hari + ' hari lagi')}</div>` },
+                 { judul: 'Expired', render: r => `${esc(tglTampil(r.tgl_expired))}<div class="meta-kecil ket-tetap${r.sudah ? ' teks-bahaya' : ''}">${esc(r.sudah ? 'sudah expired' : r.sisa_hari + ' hari lagi')}</div>` },
                  { judul: 'Perkiraan sisa', angka: true, render: r => esc('±' + r.sisa) },
                  { judul: 'Stok', kunci: 'stok', angka: true }];
         baris = (d.expired && d.expired.baris) || [];
@@ -6361,7 +6361,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       ${tabel([
         { judul: 'SKU', kunci: 'sku' },
         { judul: 'Nama', kunci: 'nama' },
-        { judul: 'Expired', render: (r) => `${esc(tglTampil(r.tgl_expired))}<div class="meta-kecil${r.sudah ? ' teks-bahaya' : ''}">${esc(r.sudah ? 'sudah expired' : r.sisa_hari + ' hari lagi')}</div>` },
+        { judul: 'Expired', render: (r) => `${esc(tglTampil(r.tgl_expired))}<div class="meta-kecil ket-tetap${r.sudah ? ' teks-bahaya' : ''}">${esc(r.sudah ? 'sudah expired' : r.sisa_hari + ' hari lagi')}</div>` },
         { judul: 'Perkiraan sisa', angka: true, render: (r) => esc('±' + r.sisa) },
         { judul: 'Stok', angka: true, kunci: 'stok' }
       ].concat(kolomNilaiExpired(rows)), rows, { kosong: (x.jumlah_produk ? 'Tidak ada barang yang mendekati expired' : 'Belum ada produk bertanda "Punya tanggal expired"'),
@@ -17487,9 +17487,10 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
   /* ---------- PAKET 17.2 (ADR-0680) → 18.1 (ADR-0682): rincian per barang kiriman internal ----------
      Pindah dari app.js (PAKET 18.1): hanya layar Kiriman Internal yang memakainya. Dibaca dari muatan apiKirimanInternal: `rinci` hanya dikirim server bagi
      lihat_harga_modal; tidak datang = tabelnya tidak digambar. Nilai modal dan Total SELALU dari hpp_total
-     (sumber jurnal 1-1910); modal satuan hanya tampilan, dibulatkan ke rupiah — qty 0 → sel kosong. */
+     (sumber jurnal 1-1910); modal satuan hanya tampilan (modalSatuan, PAKET 432.2: bulat tanpa desimal,
+     selainnya dua desimal) — qty 0 → sel kosong. */
   const rinciKi = (d) => (d && Array.isArray(d.rinci) && d.rinci.length ? d.rinci : null);
-  const modalSatuanKi = (x) => (Number(x.qty) > 0 ? Math.round((Number(x.hpp_total) || 0) / Number(x.qty)) : null);
+  const modalSatuanKi = (x) => modalSatuan(x.hpp_total, x.qty);
   const jumlahRinciKi = (r) => r.reduce((a, x) => a + (Number(x.hpp_total) || 0), 0);
   /** Tabel rincian. `kertas` = dokumen A4 (table.isi, tanpa peran HP). Nomor dokumen + tanggal ditulis sekali
    *  di baris pertama tiap dokumen; di HP tiap barang jadi kartu ringkas yang menyebut dokumennya (.ki-ulang). */
@@ -17507,7 +17508,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       return `<tr${atr ? ' ' + atr : ''}><td data-l="Dokumen">${dok}</td>
         <td data-l="Barang">${namaDulu(x.nama, x.nama_saat)}<div class="meta-kecil">${esc(x.sku)}</div></td>
         <td class="${n}" data-l="Qty">${qtySatuan(x.qty, x.satuan)}</td>
-        <td class="${n}" data-l="Modal satuan">${ms === null ? '' : rp(ms)}</td>
+        <td class="${n}" data-l="Modal satuan">${ms === null ? '' : rpModal(ms)}</td>
         <td class="${n}" data-l="Nilai modal">${rp(x.hpp_total)}</td></tr>`;
     }).join('');
     const n = kertas ? 'n' : 'angka';
@@ -17630,7 +17631,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     if (!r) return bar + '<p class="petunjuk">Tidak ada kiriman internal di bulan ini.</p>';
     /* #rinciKi: aturan HP Paket 17.2 (kartu per barang, "nomor · tanggal", Total sebaris) menempel di sini. */
     return bar + `${barisKet([bolehIzin('penjualan', 'lihat') ? 'klik baris untuk membuka notanya' : ''], 'kiriman')}
-      <p class="petunjuk petunjuk-tentang">Tiap baris dicatat di Accurate unit ecer sebagai Penyesuaian Persediaan, lawannya akun R/K Grosir. Modal satuan = nilai modal dibagi jumlah.</p>
+      <p class="petunjuk petunjuk-tentang">Catat tiap kiriman di Accurate unit ecer memakai modal satuan dari tabel ini, bukan modal rata-rata yang diisikan Accurate. Nilai totalnya masuk akun R/K Grosir. Buka kirimannya untuk menyalin rinciannya.</p>
       <div id="rinciKi"><div class="gulir-x">${tabelRinciKi(r, false, ketKi(d))}</div></div>`;
   }
   function htmlMutasiKi(bb) {
