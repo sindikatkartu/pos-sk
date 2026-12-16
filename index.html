@@ -441,6 +441,7 @@
     <section class="layar" id="layarTransfer"><div id="isiTransfer"></div></section>
     <section class="layar" id="layarPermintaan"><div id="isiPermintaan"></div></section>
     <section class="layar" id="layarOpname"><div id="isiOpname"></div></section>
+    <section class="layar" id="layarRusak"><div id="isiRusak"></div></section>
     <section class="layar" id="layarReturbeli"><div id="isiReturbeli"></div></section>
     <section class="layar" id="layarArsip"><div id="isiArsip"></div></section>
     <section class="layar" id="layarPembelian">
@@ -776,11 +777,13 @@
          ditanyakan saat ada laporan masalah; kalau hanya terselip kecil di kaki
          sidebar, ia terlewat justru saat paling dibutuhkan. -->
     <section class="layar" id="layarTentang">
+      <!-- PAKET 430.10: rupa Pengaturan Sistem (.set-baris). Kartu Waktu permintaan (#kartuWaktu) dan Catatan
+           rilis (#kartuRilis) disisipkan app.js sesudah kartu ini. -->
       <div class="petak-tunggal">
-        <div class="kartu">
-          <h3>SINDIKAT KARTU</h3>
-          <div id="isiTentang"></div>
-        </div>
+        <section class="kartu set-grup set-baris" id="kartuTentang">
+          <div class="set-kepala"><div><b>SINDIKAT KARTU</b><span>Aplikasi kasir dan back office. Sebutkan isi kartu ini saat melaporkan masalah.</span></div></div>
+          <div class="petak petak-form" id="isiTentang"></div>
+        </section>
       </div>
     </section>
 
@@ -1259,87 +1262,54 @@
 
     <section class="layar" id="layarPengaturan">
       <div class="petak">
-        <div class="kartu" data-tab-isi="printer">
-          <h3>Printer</h3>
-          <p class="petunjuk">Printer struk yang dipakai perangkat ini dan cara mencetaknya. Pengaturan di sini hanya berlaku untuk perangkat ini.</p>
-          <p style="color:var(--teks-redup);font-size:var(--fs-13)" id="infoPrinter">Belum terhubung</p>
-          <div class="aksi">
-            <button class="tombol" id="btnHubungkanPrinter">Hubungkan printer Bluetooth</button>
-            <button class="tombol" id="btnUjiCetak">Uji cetak</button>
+        <!-- PAKET 430.10: rupa Pengaturan Sistem — kepala kartu, satu setelan satu baris (keterangan kiri, kendali
+             kanan), sakelar, tombol berikon, satuan DI DALAM kotak (.isian-satuan). Kelas bersama .set-baris
+             (app.css) meminjam aturan baris .st2 tanpa grid navigasi kirinya. Id yang dibaca app.js tetap. -->
+        <section class="kartu set-grup set-baris" data-tab-isi="printer">
+          <div class="set-kepala"><div><b>Printer struk</b><span>Printer Bluetooth yang dipakai perangkat ini untuk mencetak struk.</span></div></div>
+          <div class="petak petak-form">
+            <div class="grup"><label>Printer</label>
+              <span class="set-bantu">Tersimpan di perangkat ini sejak terakhir dihubungkan.</span>
+              <p class="set-baca"><b class="nilai-baca" id="infoPrinter">Belum terhubung</b></p></div>
+            <div class="grup set-panjang"><label>Sambungan</label>
+              <span class="set-bantu">Hubungkan ulang bila struk tidak keluar. Uji cetak mengeluarkan satu struk contoh.</span>
+              <div class="dua-tombol"><button type="button" class="tombol" id="btnHubungkanPrinter"><svg class="ikon-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7 10 10-5 5V2l5 5L7 17"/></svg><span>Hubungkan</span></button><button type="button" class="tombol" id="btnUjiCetak"><svg class="ikon-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6"/><rect x="6" y="14" width="12" height="8" rx="1"/></svg><span>Uji cetak</span></button></div></div>
+            <!-- Ekor struk: setelan PER PERANGKAT — satu toko bisa memakai dua printer berbeda, yang satu berpisau.
+                 Perintah potong ESC/POS selalu memajukan kertas lebih dulu; printer tanpa pisau tetap memuntahkan
+                 kertas kosong. Lihat print.js, EKOR_BAWAAN. -->
+            <label class="cek kartu-cek set-cek"><input type="checkbox" class="sakelar" id="setPrinterPotong"><span><b>Printer ini punya pisau pemotong</b><em>Matikan bila kertas keluar panjang dan kosong di bawah struk — tandanya printer ini tidak berpisau.</em></span></label>
+            <div class="grup"><label for="setPrinterUmpan">Baris kosong di ujung struk</label>
+              <span class="set-bantu">Kertas kosong yang didorong keluar sesudah struk selesai, sebelum dipotong. 0 sampai 6 baris; satu baris setinggi satu baris tulisan struk.</span>
+              <div class="isian-satuan"><input type="number" id="setPrinterUmpan" min="0" max="6" step="1"><span>baris</span></div></div>
           </div>
+        </section>
 
-          <!-- Ekor struk. Setelan PER PERANGKAT, bukan setting global: satu toko
-               bisa memakai dua printer berbeda di dua meja, dan yang satu punya
-               pisau sementara yang lain tidak. Perintah potong ESC/POS selalu
-               MEMAJUKAN kertas ke posisi pisau lebih dulu — printer tanpa pisau
-               tetap memuntahkan 2-3 cm kertas kosong lalu tidak memotong apa pun.
-               Lihat print.js, bagian EKOR_BAWAAN. -->
-          <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--garis-halus)">
-            <label style="display:flex;align-items:center;gap:8px;font-size:var(--fs-13)">
-              <input type="checkbox" id="setPrinterPotong" style="width:auto;margin:0">
-              Printer ini punya pisau pemotong
-            </label>
-            <p style="color:var(--teks-redup);font-size:var(--fs-12);margin:6px 0 10px">
-              Matikan bila kertas keluar panjang dan kosong di bawah struk —
-              itu tandanya printer ini tidak berpisau.
-            </p>
-            <label style="font-size:var(--fs-13);color:var(--teks-redup)">Baris kosong di ujung struk</label>
-            <input type="number" id="setPrinterUmpan" min="0" max="6" step="1" style="max-width:90px">
-          </div>
-        </div>
-
-        <!-- Kertas LABEL — bukan "printer label".
-             Printer labelnya (SATO CG408TT) tidak dihubungkan dari sini sama
-             sekali: ia colok USB dan dikenali Windows sebagai printer biasa,
-             jadi yang memilih printernya adalah dialog cetak. Yang TIDAK
-             diketahui Windows adalah bentuk kertasnya — berapa lebar satu
-             stiker dan berapa stiker per baris — dan itulah yang diatur di sini.
-             Kartu ini pernah berisi tombol "Hubungkan printer label" untuk jalur
-             Bluetooth+TSPL; jalur itu dibuang di v1.81.0 karena CG408TT tidak
-             punya Bluetooth dan tidak berbahasa TSPL. -->
-        <div class="kartu" data-tab-isi="label">
-          <h3>Kertas label</h3>
-          <p style="color:var(--teks-redup);font-size:var(--fs-13)">
-            Label dicetak lewat dialog cetak ke driver printer label. Ukuran di
-            bawah harus sama dengan ukuran kertas di driver.</p>
-
-          <!-- Empat kolom berlabel, bukan satu baris `bar-alat`. Di HP `bar-alat`
-               runtuh jadi satu kolom dan barisnya berubah jadi tumpukan
-               33 / 15 / 2 / 3 — angka tanpa nama yang harus ditebak. -->
-          <div class="petak-mini" style="margin-top:6px">
-            <div class="grup" style="margin:0">
-              <label>Lebar (mm)</label>
-              <input type="number" id="setLabelLebar" min="10" max="100" step="1">
+        <!-- Kertas LABEL — bukan "printer label". Printer labelnya (SATO CG408TT) colok USB dan dipilih di dialog
+             cetak Windows; yang diatur di sini bentuk KERTASNYA. Dua kartu dalam satu tab: ukuran kertas (harus
+             sama dengan driver) dan isi stiker (boleh dicoba-coba; disimpan sebagai profil, bagian 332). -->
+        <div class="set-tumpuk" data-tab-isi="label">
+          <section class="kartu set-grup set-baris">
+            <div class="set-kepala"><div><b>Ukuran kertas label</b><span>Label dicetak lewat dialog cetak ke driver printer label. Keempat ukuran ini harus sama dengan ukuran kertas di driver.</span></div></div>
+            <div class="petak petak-form">
+            <div class="grup"><label for="setLabelLebar">Lebar stiker</label>
+              <div class="isian-satuan"><input type="number" id="setLabelLebar" min="10" max="100" step="1"><span>mm</span></div></div>
+            <div class="grup"><label for="setLabelTinggi">Tinggi stiker</label>
+              <div class="isian-satuan"><input type="number" id="setLabelTinggi" min="10" max="100" step="1"><span>mm</span></div></div>
+            <div class="grup"><label for="setLabelJarak">Jarak antar stiker</label>
+              <span class="set-bantu">Celah kosong di antara dua stiker.</span>
+              <div class="isian-satuan"><input type="number" id="setLabelJarak" min="0" max="10" step="1"><span>mm</span></div></div>
+            <div class="grup"><label for="setLabelKolom">Stiker per baris</label>
+              <span class="set-bantu">Jumlah stiker berdampingan dalam satu baris gulungan. Paling banyak 3.</span>
+              <div class="isian-satuan"><input type="number" id="setLabelKolom" min="1" max="3" step="1"><span>stiker</span></div></div>
+              <p class="set-catatan" id="infoLabelMuat"></p>
             </div>
-            <div class="grup" style="margin:0">
-              <label>Tinggi (mm)</label>
-              <input type="number" id="setLabelTinggi" min="10" max="100" step="1">
-            </div>
-            <div class="grup" style="margin:0">
-              <label>Jarak (mm)</label>
-              <input type="number" id="setLabelJarak" min="0" max="10" step="1">
-            </div>
-            <div class="grup" style="margin:0">
-              <label>Per baris</label>
-              <!-- Maksimal 3: roll yang dipakai toko ini "3 line". -->
-              <input type="number" id="setLabelKolom" min="1" max="3" step="1">
-            </div>
-          </div>
-          <p style="color:var(--teks-redup);font-size:var(--fs-12);margin:6px 0 0" id="infoLabelMuat"></p>
-
-          <!-- Ukuran tulisan & tinggi barcode. Sengaja dipisah dari empat kolom di
-               atas: yang di atas HARUS sama dengan kertas di driver printer, yang
-               di sini urusan keterbacaan dan boleh dicoba-coba. -->
-          <!-- PROFIL ISI STIKER (bagian 332). Yang disimpan sebagai profil hanya
-               empat setelan ISI di bawahnya; ukuran kertas di atas tetap satu set
-               per perangkat. Dua kendali setengah lebar: pilih profil, dan
-               tindakannya — nama tindakannya terbaca tanpa menebak. Keranjang
-               stiker di menu Produk hanya MEMILIH profil. -->
-          <div class="saring-baris" style="margin-top:14px">
-            <div class="kendali-tetap"><label for="setLabelProfil">Profil isi stiker</label>
-              <select id="setLabelProfil" class="kendali-tetap"></select></div>
-            <div class="kendali-tetap"><label for="setLabelProfilAksi">Tindakan profil</label>
-              <select id="setLabelProfilAksi" class="kendali-tetap">
+          </section>
+          <section class="kartu set-grup set-baris">
+            <div class="set-kepala"><div><b>Isi stiker</b><span>Ukuran tulisan dan barcode. Boleh dicoba-coba — lihat contoh di bawah sebelum mencetak banyak.</span></div></div>
+            <div class="petak petak-form">
+            <div class="grup set-panjang"><label for="setLabelProfil">Profil isi stiker</label>
+              <span class="set-bantu" id="infoLabelProfil"></span>
+              <div class="dua-tombol"><select id="setLabelProfil" aria-label="Profil isi stiker"></select><select id="setLabelProfilAksi" aria-label="Tindakan profil">
                 <option value="">Pilih tindakan…</option>
                 <option value="simpan">Simpan ke profil ini</option>
                 <option value="baru">Simpan sebagai profil baru…</option>
@@ -1347,96 +1317,58 @@
                 <option value="nama">Ganti nama…</option>
                 <option value="hapus">Hapus profil ini</option>
                 <option value="naik" hidden disabled>Berlakukan di semua perangkat</option>
-              </select></div>
-          </div>
-          <p style="color:var(--teks-redup);font-size:var(--fs-12);margin:6px 0 0" id="infoLabelProfil"></p>
-
-          <div class="petak-mini" style="margin-top:8px">
-            <div class="grup" style="margin:0">
-              <label>Huruf nomor (mm)</label>
-              <input type="number" id="setLabelHurufKode" min="1.2" max="8" step="0.1">
-            </div>
-            <div class="grup" style="margin:0">
-              <label>Huruf nama (mm)</label>
-              <input type="number" id="setLabelHurufNama" min="1.2" max="8" step="0.1">
-            </div>
-            <div class="grup" style="margin:0">
-              <label>Tinggi barcode (mm)</label>
-              <input type="number" id="setLabelTinggiBar" min="0" max="60" step="0.5">
-            </div>
-            <div class="grup" style="margin:0">
-              <label>Baris nama</label>
+              </select></div></div>
+            <div class="grup"><label for="setLabelHurufKode">Huruf nomor SKU</label>
+              <span class="set-bantu">Tinggi huruf nomor di atas barcode.</span>
+              <div class="isian-satuan"><input type="number" id="setLabelHurufKode" min="1.2" max="8" step="0.1"><span>mm</span></div></div>
+            <div class="grup"><label for="setLabelHurufNama">Huruf nama barang</label>
+              <div class="isian-satuan"><input type="number" id="setLabelHurufNama" min="1.2" max="8" step="0.1"><span>mm</span></div></div>
+            <div class="grup"><label for="setLabelTinggiBar">Tinggi barcode</label>
+              <span class="set-bantu">0 = otomatis: batangnya mengambil seluruh sisa tinggi stiker sesudah tulisan.</span>
+              <div class="isian-satuan"><input type="number" id="setLabelTinggiBar" min="0" max="60" step="0.5"><span>mm</span></div></div>
+            <div class="grup"><label for="setLabelBarisNama">Baris nama</label>
+              <span class="set-bantu">Nama yang pendek tetap satu baris.</span>
               <select id="setLabelBarisNama">
                 <option value="1">1 baris</option>
                 <option value="2">2 baris</option>
                 <option value="3">3 baris</option>
-              </select>
+              </select></div>
+            <div class="grup"><label>Nomor SKU</label>
+              <select id="setLabelTebalKode" hidden><option value="1">Tebal</option><option value="0">Normal</option></select>
+              <div class="segmen" data-segmen-label="setLabelTebalKode"><button type="button" data-nilai="1"><span>Tebal</span></button><button type="button" data-nilai="0"><span>Normal</span></button></div></div>
+            <div class="grup"><label>Nama barang</label>
+              <select id="setLabelTebalNama" hidden><option value="1">Tebal</option><option value="0">Normal</option></select>
+              <div class="segmen" data-segmen-label="setLabelTebalNama"><button type="button" data-nilai="1"><span>Tebal</span></button><button type="button" data-nilai="0"><span>Normal</span></button></div></div>
+            <div class="grup"><label for="setLabelMarginAtas">Margin atas</label>
+              <span class="set-bantu">Menurunkan barcode dari tepi atas stiker; barcodenya memendek sebanyak itu. Bawaan 1 mm.</span>
+              <div class="isian-satuan"><input type="number" id="setLabelMarginAtas" min="0" max="5" step="0.1"><span>mm</span></div></div>
+            <div class="grup"><label for="setLabelMarginBawah">Margin bawah</label>
+              <span class="set-bantu">Bawaan 0,8 mm.</span>
+              <div class="isian-satuan"><input type="number" id="setLabelMarginBawah" min="0" max="5" step="0.1"><span>mm</span></div></div>
+            <div class="grup"><label>Contoh hasil cetak</label>
+              <span class="set-bantu">Berubah saat isian di atas diubah.</span>
+              <div class="contoh-label"><div id="pratinjauLabelSetel" class="pratinjau-label"></div><button type="button" class="tombol" id="btnUjiLabel"><svg class="ikon-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6"/><rect x="6" y="14" width="12" height="8" rx="1"/></svg><span>Uji cetak satu baris</span></button></div></div>
             </div>
-            <!-- Tebal/normal (bagian 393): dua kotak, bukan satu — lima kotak
-                 meninggalkan satu kotak yatim di baris terakhir. -->
-            <div class="grup" style="margin:0">
-              <label for="setLabelTebalKode">Nomor SKU</label>
-              <select id="setLabelTebalKode">
-                <option value="1">Tebal</option>
-                <option value="0">Normal</option>
-              </select>
-            </div>
-            <div class="grup" style="margin:0">
-              <label for="setLabelTebalNama">Nama barang</label>
-              <select id="setLabelTebalNama">
-                <option value="1">Tebal</option>
-                <option value="0">Normal</option>
-              </select>
-            </div>
-            <!-- Margin atas & bawah (bagian 395): bawaan 1 dan 0,8 mm. -->
-            <div class="grup" style="margin:0">
-              <label for="setLabelMarginAtas">Margin atas (mm)</label>
-              <input type="number" id="setLabelMarginAtas" min="0" max="5" step="0.1">
-            </div>
-            <div class="grup" style="margin:0">
-              <label for="setLabelMarginBawah">Margin bawah (mm)</label>
-              <input type="number" id="setLabelMarginBawah" min="0" max="5" step="0.1">
-            </div>
-          </div>
-          <p style="color:var(--teks-redup);font-size:var(--fs-12);margin:6px 0 0">
-            Tinggi barcode <strong>0</strong> berarti otomatis — batangnya mengambil
-            seluruh sisa ruang sesudah tulisan. Semuanya berebut tinggi stiker yang
-            sama: huruf yang dibesarkan dan baris nama yang ditambah memendekkan
-            barcodenya. Nama yang pendek tetap satu baris. <strong>Nomor SKU</strong> dan
-            <strong>Nama barang</strong> bisa dicetak tebal atau normal — ikut tersimpan di
-            profil. <strong>Margin atas</strong> menurunkan barcode dari tepi atas stiker
-            (barcodenya memendek sebanyak itu); bawaan 1 mm atas, 0,8 mm bawah. Lihat akibatnya pada
-            contoh di bawah sebelum mencetak seratus lembar.</p>
-
-          <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--garis-halus)">
-            <label style="font-size:var(--fs-13);color:var(--teks-redup)">Contoh hasil cetak</label>
-            <!-- Pratinjau dibungkus div biasa: `.pratinjau-label` itu
-                 inline-block (supaya kotaknya sepas gambarnya), dan tanpa
-                 pembungkus ini tombol di bawahnya naik ke sampingnya. -->
-            <div><div id="pratinjauLabelSetel" class="pratinjau-label" style="margin-top:6px"></div></div>
-            <button class="tombol sunyi" id="btnUjiLabel" style="margin-top:8px">Uji cetak satu baris</button>
-          </div>
+          </section>
         </div>
 
-        <!-- "Perangkat ini" DIGABUNG ke kartu ini, bukan berdiri sendiri.
-             Isinya satu baris — kode dan nama perangkat — dan sebagai kartu
-             keempat ia selalu turun sendirian ke baris kedua petak tiga kolom,
-             selebar sepertiga dengan dua pertiga kosong di sebelahnya. Tiga
-             kartu tidak pernah menyisakan satu yang sendirian di lebar mana pun.
-             Isinya memang sedomain: keterangan perangkat, di sebelah tombol
-             sinkronisasi perangkat itu. -->
-        <div class="kartu" data-tab-isi="data">
-          <h3>Data &amp; sinkronisasi</h3>
-          <p style="color:var(--teks-redup);font-size:var(--fs-13)" id="infoData"></p>
-          <div class="aksi">
-            <button class="tombol" id="btnTarikMaster">Tarik ulang data master</button>
-            <button class="tombol" id="btnKirimSekarang">Kirim antrian sekarang</button>
+        <section class="kartu set-grup set-baris" data-tab-isi="data">
+          <div class="set-kepala"><div><b>Data &amp; sinkronisasi</b><span>Salinan data di perangkat ini, dan dokumen yang belum terkirim ke server.</span></div></div>
+          <div class="petak petak-form" id="infoData">
+            <div class="grup"><label>Data master</label>
+              <span class="set-bantu">Produk, harga, pelanggan, dan petugas. Ditarik otomatis; tarik ulang bila harga di kasir belum berubah.</span>
+              <p class="set-baca"><b class="nilai-baca" id="infoDataMaster">—</b><button type="button" class="tombol kecil" id="btnTarikMaster"><svg class="ikon-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg><span>Tarik ulang</span></button></p></div>
+            <div class="grup"><label>Stok</label>
+              <span class="set-bantu">Angka stok terakhir yang diterima dari server.</span>
+              <p class="set-baca"><b class="nilai-baca" id="infoDataStok">—</b></p></div>
+            <div class="grup"><label>Antrean kirim</label>
+              <span class="set-bantu">Nota dan dokumen yang dibuat saat internet putus, menunggu dikirim.</span>
+              <p class="set-baca"><span class="lencana hijau" id="infoDataAntre">Kosong</span><button type="button" class="tombol kecil" id="btnKirimSekarang"><svg class="ikon-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"/><path d="m21.854 2.147-10.94 10.939"/></svg><span>Kirim sekarang</span></button></p></div>
+            <div class="grup"><label>Perangkat ini</label>
+              <span class="set-bantu">Kode perangkat tercetak di nomor nota.</span>
+              <p class="set-baca"><b class="nilai-baca" id="infoPerangkat">—</b></p></div>
           </div>
-          <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--garis-halus)">
-            <label style="font-size:var(--fs-13);color:var(--teks-redup)">Perangkat ini</label>
-            <p style="color:var(--teks-redup);font-size:var(--fs-13);margin:4px 0 0" id="infoPerangkat"></p>
-          </div>
-        </div>
+        </section>
 
       </div>
     </section>

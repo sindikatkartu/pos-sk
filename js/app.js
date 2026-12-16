@@ -275,7 +275,7 @@ async function konfirmasiJamShift(kini) {
    yang menggambar layarnya, bukan soal siapa yang mengerjakannya (Pulsa dan
    Stok berbendera backoffice, tetapi wilayahnya toko). */
 const WILAYAH = {
-  toko:   ['kasir', 'riwayat', 'shift', 'pulsa', 'retur', 'pembatalan', 'stok', 'transfer', 'permintaan', 'opname'],
+  toko:   ['kasir', 'riwayat', 'shift', 'pulsa', 'retur', 'pembatalan', 'stok', 'transfer', 'permintaan', 'opname', 'rusak'],
   kantor: ['produk', 'pembelian', 'returbeli', 'kas', 'kiriman', 'piutang', 'utang', 'gaji', 'absen', 'pelanggan', 'supplier', 'petugas',
            'laporan', 'keuangan', 'poin', 'coa', 'jurnal', 'aset', 'accurate', 'konsolidasi',
            'pengguna', 'peran', 'perangkat', 'cabang', 'sistem', 'audit', 'arsip',
@@ -320,7 +320,7 @@ const MENU = [
      satu hak putusnya; Owner (`*`) selalu. Perangkat tidak disebut: hanya
      Owner yang memutusnya, bukan pemegang user·setujui (bagian 163). */
   { id: 'persetujuan', label: 'Persetujuan', grup: 'Ringkasan', izin: ['void', 'setujui'],
-    izinAtau: [['void', 'setujui'], ['setting', 'ubah'], ['pembelian', 'setujui']], admin: true, backoffice: true },
+    izinAtau: [['void', 'setujui'], ['setting', 'ubah'], ['pembelian', 'setujui'], ['rusak', 'setujui']], admin: true, backoffice: true },
   /* `lihatSaja`: peran mode lihat cukup punya kasir·lihat (Head Admin, bagian 257). */
   { id: 'kasir',      label: 'Kasir',      grup: 'Penjualan',  izin: ['kasir', 'buat'], lihatSaja: ['kasir', 'lihat'] },
   /* "Nota Shift Ini", bukan "Riwayat": isinya hanya nota shift berjalan — riwayat
@@ -377,6 +377,8 @@ const MENU = [
   // pada `.buat` akan menyembunyikan seluruh daftar pekerjaannya.
   { id: 'permintaan', label: 'Permintaan Barang', grup: 'Persediaan', izin: ['permintaan', 'lihat'],        admin: true, backoffice: true },
   { id: 'opname',     label: 'Stok Opname', grup: 'Persediaan', izin: ['opname', 'buat'],             admin: true, backoffice: true },
+  /* Barang Rusak (PAKET 430.2): TANPA backoffice — Kasir mengajukan dari HP, seperti Void Nota. */
+  { id: 'rusak',      label: 'Barang Rusak', grup: 'Persediaan', izin: ['rusak', 'lihat'],           admin: true },
   /* Modul Produksi voucher/perdana (bagian 445): bertanda modul seperti Pulsa. */
   { id: 'produksi',   label: 'Produksi',   grup: 'Persediaan', izin: ['produksi', 'lihat'],          admin: true, backoffice: true, modul: true },
   { id: 'pembelian',  label: 'Pembelian',  grup: 'Persediaan', izin: ['pembelian', 'lihat'],         admin: true, backoffice: true },
@@ -2003,20 +2005,36 @@ function pasangPenandaSibuk() {
 function gambarTentang() {
   const el = $('#isiTentang');
   if (!el) return;
+  const pr = APP_STATE.perangkat || {};
+  /* PAKET 430.10: baris rupa Pengaturan Sistem (label + keterangan kiri, nilai tebal kanan).
+     "Masuk sebagai" memakai NAMA peran (namanya bisa diganti Owner), bukan kodenya — kode
+     OWNER/HEAD_ADMIN tetap dipakai gerbang Catatan rilis di bawah. */
   const baris = [
-    ['Versi aplikasi', 'v' + CONFIG.VERSI],
+    ['Versi aplikasi', '', 'v' + CONFIG.VERSI],
     // namaCabang jatuh kembali ke kodenya sendiri bila daftar cabang belum tersinkron;
     // tanpa penjagaan ini barisnya terbaca "SK01 · SK01".
-    ['Cabang aktif', (APP_STATE.cabang || '—') +
+    ['Cabang aktif', '', (APP_STATE.cabang || '—') +
       (APP_STATE.namaCabang && APP_STATE.namaCabang !== APP_STATE.cabang
         ? ' · ' + APP_STATE.namaCabang : '')],
-    ['Masuk sebagai', (APP_STATE.user?.nama || '—') + ' (' + (APP_STATE.user?.peran || '—') + ')'],
-    ['Perangkat', APP_STATE.perangkat?.kode || '—'],
-    ['Versi data lokal', 'v' + CONFIG.DB_VERSI]
+    ['Masuk sebagai', '', (APP_STATE.user?.nama || '—') + ' · ' +
+      (APP_STATE.user?.nama_peran || APP_STATE.user?.peran || '—')],
+    ['Perangkat', 'Kode perangkat tercetak di nomor nota.', (pr.kode || '—') + (pr.nama ? ' · ' + pr.nama : '')],
+    ['Versi data lokal', 'Bentuk penyimpanan data di perangkat ini.', String(CONFIG.DB_VERSI)]
   ];
-  el.innerHTML = baris.map(([k, v]) =>
-    `<div class="baris-tentang"><span>${esc(k)}</span><strong>${esc(v)}</strong></div>`).join('')
-    + tabelWaktu();
+  el.innerHTML = baris.map(([k, b, v]) =>
+    `<div class="grup"><label>${esc(k)}</label>${b ? `<span class="set-bantu">${esc(b)}</span>` : ''}` +
+    `<p class="set-baca"><b class="nilai-baca">${esc(v)}</b></p></div>`).join('');
+  /* Kartu Waktu permintaan berdiri sendiri sesudah kartu utama; tidak digambar selama kosong. */
+  $('#kartuWaktu')?.remove();
+  const tw = tabelWaktu();
+  if (tw) {
+    const k = document.createElement('section');
+    k.className = 'kartu set-grup set-baris';
+    k.id = 'kartuWaktu';
+    k.innerHTML = '<div class="set-kepala"><div><b>Waktu permintaan</b><span>Sejak halaman ini terakhir dimuat. ' +
+      'Server = lama Apps Script mengerjakannya; perjalanan = sisanya, bolak-balik lewat internet.</span></div></div>' + tw;
+    $('#kartuTentang')?.after(k);
+  }
   gambarCatatanRilis();
 }
 
@@ -2046,10 +2064,11 @@ async function gambarCatatanRilis() {
   const satu = (r, i) => `<div class="rilis-versi"${i >= TAMPIL ? ' hidden' : ''}>
       <div class="rilis-kepala"><strong>v${esc(r.versi)}</strong><span>${r.tanggal ? esc(tglTampil(r.tanggal)) : ''}</span></div>
       <ul>${(r.isi || []).map((t) => `<li>${esc(t)}</li>`).join('')}</ul></div>`;
-  const k = document.createElement('div');
-  k.className = 'kartu';
+  const k = document.createElement('section');
+  k.className = 'kartu set-grup set-baris';
   k.id = 'kartuRilis';
-  k.innerHTML = '<h3>Catatan rilis</h3>' + d.map(satu).join('')
+  k.innerHTML = '<div class="set-kepala"><div><b>Catatan rilis</b><span>Yang berubah di tiap versi, terbaru di atas.</span></div></div>'
+    + d.map(satu).join('')
     + (d.length > TAMPIL ? `<button type="button" class="rilis-semua">Lihat semua (${d.length} versi)</button>` : '');
   const semua = k.querySelector('.rilis-semua');
   if (semua) semua.addEventListener('click', () => {
@@ -2080,8 +2099,9 @@ async function gambarCatatanRilis() {
 function tabelWaktu() {
   const r = (API.ringkasanWaktu ? API.ringkasanWaktu() : []) || [];
   if (!r.length) return '';
-  const ms = (v) => v === null || v === undefined ? '—' :
-    (v >= 1000 ? desimalTampil(v / 1000, 1) + ' d' : Math.round(v) + ' md');
+  /* PAKET 430.10: satuan ditulis penuh — "6,0 d" / "900 md" terbaca seperti singkatan rahasia.
+     Di bawah sedetik tetap satu angka di belakang koma: 900 md → "0,9 detik". */
+  const ms = (v) => v === null || v === undefined ? '—' : desimalTampil(v / 1000, 1) + ' detik';
 
   /**
    * Kolom yang tidak menambah apa pun DIBUANG, bukan dikecilkan.
@@ -2104,10 +2124,10 @@ function tabelWaktu() {
 
   const kolom = [
     { judul: 'Aksi', isi: (x) => esc(x.aksi) },
-    { judul: 'n', angka: true, isi: (x) => x.n },
+    { judul: 'Kali', angka: true, isi: (x) => x.n },
     { judul: 'Tengah', angka: true, isi: (x) => esc(ms(x.total)) },
     { judul: 'Server', angka: true, isi: (x) => esc(ms(x.server)) },
-    { judul: 'Jalan', angka: true, isi: (x) => esc(ms(x.jalan)) }
+    { judul: 'Perjalanan', angka: true, isi: (x) => esc(ms(x.jalan)) }
   ];
   if (adaTerburuk) kolom.push({ judul: 'Terburuk', angka: true, isi: (x) => esc(ms(x.terburuk)) });
   if (adaGagal) kolom.push({ judul: 'Gagal', angka: true, isi: (x) => x.galat || '' });
@@ -2118,10 +2138,8 @@ function tabelWaktu() {
      terlihat di HP hanya deretan angka telanjang tanpa satu pun keterangan —
      dan itulah keadaan tabel ini sejak v1.116.0. Aturannya sudah tertulis di
      app.css: jangan pasang salah satunya tanpa yang lain. */
-  return `<h3 style="margin-top:22px">Waktu permintaan</h3>
-    <p class="petunjuk">Sejak halaman ini terakhir dimuat. <strong>Server</strong> = lama Apps Script
-    mengerjakannya; <strong>jalan</strong> = sisanya, yaitu perjalanan bolak-balik.</p>
-    <div class="gulir-x"><table class="tabel-kecepatan"><thead><tr>${kolom.map(k =>
+  /* Judul dan penjelasannya di kepala kartu #kartuWaktu (gambarTentang). */
+  return `<div class="gulir-x"><table class="tabel-kecepatan"><thead><tr>${kolom.map(k =>
       `<th class="${k.angka ? 'angka' : ''}">${esc(k.judul)}</th>`).join('')}</tr></thead>
       <tbody>${r.map(x => `<tr>${kolom.map(k =>
         `<td data-l="${esc(k.judul)}" class="${k.angka ? 'angka' : ''}">${k.isi(x)}</td>`).join('')
@@ -2201,7 +2219,7 @@ const ISTILAH_LAZIM = {
     Konsolidasi: 'Consolidation', Sistem: 'System', Akun: 'Account' },
   menu: { persetujuan: 'Approvals', riwayat: 'Shift Receipts', pulsa: 'Top-up', kas: 'Cash & Bank', kiriman: 'Inter-Unit',
     retur: 'Sales Return', pembatalan: 'Void Receipt', produk: 'Products', stok: 'Stock',
-    transfer: 'Stock Transfer', permintaan: 'Stock Request', opname: 'Stock Count', produksi: 'Production',
+    transfer: 'Stock Transfer', permintaan: 'Stock Request', opname: 'Stock Count', rusak: 'Damaged Goods', produksi: 'Production',
     pembelian: 'Purchases', returbeli: 'Purchase Return', pelanggan: 'Customers', petugas: 'Staff',
     absen: 'Attendance', gaji: 'Payroll', piutang: 'Receivables', utang: 'Payables',
     laporan: 'Sales Report', keuangan: 'Financial Statements', poin: 'Points & Performance',
@@ -4644,7 +4662,7 @@ const KirimWa = (() => {
     const tanpaCabang = (t) => (cabang ? String(t) : String(t)
       .replace(/[ \t]*[\u2014\u2013-][ \t]*\{cabang\}/g, '').replace(/\{cabang\}[ \t]*[\u2014\u2013-][ \t]*/g, ''));
     const kepala = isi(tanpaCabang(s.wa_draft_kepala === undefined ? KEPALA_BAWAAN : s.wa_draft_kepala), nilai);
-    const kaki = isi(tanpaCabang(s.wa_draft_kaki === undefined ? KAKI_BAWAAN : s.wa_draft_kaki), nilai);
+    const kaki = isi(tanpaCabang(buangTanggalKakiWa(s.wa_draft_kaki === undefined ? KAKI_BAWAAN : s.wa_draft_kaki)), nilai);
     return gabung([
       [kepala, (nilai.tanggal + ' ' + nilai.jam).trim(), d.pelanggan ? 'Pelanggan: ' + d.pelanggan : ''],
       barisBarang(d.baris),
@@ -8351,6 +8369,10 @@ async function tarikKerugian(par) {
   });
   kerja.push({ sumber: 'jual_periode', cabang: '*', janji: bagian('periode') });
   kerja.push({ sumber: 'jual_setahun', cabang: '*', janji: bagian('setahun') });
+  /* Barang Rusak yang DISETUJUI (PAKET 430.2): dijurnal 5-1300 seperti barang rusak dari retur.
+     Peran tanpa izin modulnya tidak memanggil — dan itu DITULIS di catatan, bukan terbaca nol. */
+  const bacaRusakMenu = bolehIzin('rusak', 'lihat') || bolehIzin('rusak', 'setujui');
+  if (bacaRusakMenu) kerja.push({ sumber: 'barang_rusak', cabang: '*', janji: API.daftarRusak({ status: 'DISETUJUI' }) });
 
   const jawab = await Promise.allSettled(kerja.map(k => k.janji));
   const masalah = [];
@@ -8404,6 +8426,21 @@ async function tarikKerugian(par) {
   });
   rusak.sort((a, b) => b.hpp_total - a.hpp_total);
 
+  /* ---- 1c. Barang rusak dari menu Barang Rusak (PAKET 430.2) ----
+     Tanggalnya = tanggal DISETUJUI (tanggal jurnalnya); diajukan saja belum mengubah buku. */
+  const rusakMenu = [];
+  const dalamDaftar = new Set(daftar.map(String));
+  punya('barang_rusak').forEach(k => {
+    (k.nilai || []).forEach(x => {
+      const t = String(x.waktu_putus || '').slice(0, 10);
+      if (String(x.status) !== 'DISETUJUI' || t < par.dari || t > par.sampai || !dalamDaftar.has(String(x.cabang))) return;
+      if (x.nilai === null || x.nilai === undefined) hppDisembunyikan = true;
+      rusakMenu.push({ cabang: String(x.cabang), uuid: x.uuid, no_dokumen: x.no, tanggal: t, sku: x.sku,
+        nama_produk: x.nama, qty: Number(x.qty) || 0, hpp_total: Number(x.nilai) || 0, alasan: x.alasan_teks });
+    });
+  });
+  rusakMenu.sort((a, b) => b.hpp_total - a.hpp_total);
+
   /* ---- 2. Stok yang tidak bergerak ---- */
   const jp = punya('jual_periode')[0], js = punya('jual_setahun')[0];
   /* TANPA daftar "apa yang terjual", bagian ini TIDAK digambar sama sekali.
@@ -8442,7 +8479,7 @@ async function tarikKerugian(par) {
 
   return {
     dari: par.dari, sampai: par.sampai, cabang: daftar,
-    opname, rusak, diam,
+    opname, rusak, rusak_menu: rusakMenu, rusak_menu_dibaca: bacaRusakMenu, diam,
     bisa_diam: bisaDiam, punya_setahun: !!js,
     /* Sejak kapan penjualan BENAR-BENAR tercatat di jendela setahun itu, dan
        dari mana jendelanya mulai. Selisih keduanya yang menentukan apakah
@@ -8492,21 +8529,28 @@ function ufukKerugian(d) {
 /* ---------- Angka: satu hitungan untuk layar DAN kertas ---------- */
 
 function angkaKerugianLaporan(d) {
-  const op = d.opname || [], rs = d.rusak || [];
+  const op = d.opname || [], rs = d.rusak || [], rm = d.rusak_menu || [];
   const kurang = op.reduce((a, o) => a + (Number(o.nilai_kurang) || 0), 0);
   const lebih  = op.reduce((a, o) => a + (Number(o.nilai_lebih) || 0), 0);
-  const nRusak = rs.reduce((a, r) => a + (Number(r.hpp_total) || 0), 0);
+  const nRetur = rs.reduce((a, r) => a + (Number(r.hpp_total) || 0), 0);
+  const nMenu = rm.reduce((a, r) => a + (Number(r.hpp_total) || 0), 0);
+  const nRusak = nRetur + nMenu;
   const keOp = keBagian('Susut stok opname', true), keRusak = keBagian('Barang rusak dari retur', true);
+  const keMenu = keBagian('Barang rusak dari menu Barang Rusak', true);
   return [
     { label: 'Susut opname', nilai: rp(kurang),
       ekor: '5-1200 · ' + op.length + ' dokumen diposting', atribut: keOp },
     { label: 'Barang lebih', nilai: rp(lebih), ekor: 'mengurangi susut', atribut: keOp },
     { label: 'Barang rusak', nilai: rp(nRusak),
-      ekor: '5-1300 · ' + rs.length + ' baris retur', atribut: keRusak },
+      ekor: '5-1300 · ' + rs.length + ' baris retur · ' + rm.length + ' pengajuan', atribut: atributAsalAngka({ ket: 'Akun 5-1300, pada harga modal, dari dua tabel di bawah.',
+        judul: 'Barang rusak',
+        baris: [{ label: 'Dari retur', nilai: nRetur, atribut: keRusak }, { label: 'Dari menu Barang Rusak', nilai: nMenu, atribut: keMenu }],
+        total: { label: 'Barang rusak', nilai: nRusak } }) },
     { label: 'Kerugian bersih', nilai: rp((kurang - lebih) + nRusak),
-      ekor: 'pada harga modal', atribut: atributAsalAngka({ ket: 'Pada harga modal, dari dua tabel di bawah.', judul: 'Kerugian bersih',
+      ekor: 'pada harga modal', atribut: atributAsalAngka({ ket: 'Pada harga modal, dari tiga tabel di bawah.', judul: 'Kerugian bersih',
         baris: [{ label: 'Susut opname', nilai: kurang, atribut: keOp }, { label: '(−) Barang lebih', nilai: -lebih, atribut: keOp },
-                { label: 'Barang rusak', nilai: nRusak, atribut: keRusak }], total: { label: 'Kerugian bersih', nilai: (kurang - lebih) + nRusak } }) }
+                { label: 'Barang rusak dari retur', nilai: nRetur, atribut: keRusak },
+                { label: 'Barang rusak dari menu Barang Rusak', nilai: nMenu, atribut: keMenu }], total: { label: 'Kerugian bersih', nilai: (kurang - lebih) + nRusak } }) }
   ];
 }
 
@@ -8548,8 +8592,12 @@ function catatanMasalahKerugian(d) {
     b.push('Daftar retur menyentuh batas ' + KR_BATAS_RETUR +
            ' dokumen per cabang pada rentang ini.');
   }
+  if (d.rusak_menu_dibaca === false) {
+    b.push('Peran Anda tidak punya izin menu Barang Rusak, jadi barang rusak yang disetujui lewat menu itu ' +
+           'belum ikut terhitung di sini.');
+  }
   if (d.hpp_disembunyikan) {
-    b.push('Harga modal baris retur tidak dikirim server untuk peran Anda, jadi ' +
+    b.push('Harga modal baris retur atau pengajuan barang rusak tidak dikirim server untuk peran Anda, jadi ' +
            'nilai barang rusak terbaca nol. Itu batas hak akses, bukan angka sebenarnya.');
   }
   if (!b.length) return '';
@@ -8619,6 +8667,10 @@ function gambarLapKerugian(w, d) {
     ${lapTabel('Barang rusak dari retur · akun 5-1300 Barang Rusak / Hilang', KOLOM_LAP.rusak(),
                d.rusak || [], 'Tidak ada barang rusak yang diretur pada rentang ini.',
                b => atributBukaNota(b.cabang, b.uuid_penjualan, b.uuid), petunjukNota('Klik baris untuk membuka nota asalnya.'))}
+    ${lapTabel('Barang rusak dari menu Barang Rusak · akun 5-1300 Barang Rusak / Hilang', KOLOM_LAP.rusak(),
+               d.rusak_menu || [], 'Tidak ada pengajuan barang rusak yang disetujui pada rentang ini.',
+               b => b.uuid ? atributSumber('rusak', 'Buka pengajuan barang rusak ' + b.no_dokumen, 'dokumen', { jenis: 'BARANG_RUSAK', uuid: b.uuid, cabang: b.cabang }) : '',
+               bolehIzin('rusak', 'lihat') ? PETUNJUK_KLIK_BARIS('Klik baris untuk membuka pengajuannya.') : '')}
     ${catatanRisikoKerugian(d)}
     ${petakAngka(angkaRisikoLaporan(d), 'petak-4 petak-rapat')}
     ${d.bisa_diam
@@ -8734,6 +8786,8 @@ const isiCetakKerugian = (d) => kotakCetakLaporan(angkaKerugianLaporan(d)) +
                       d.opname || [], 'Tidak ada stok opname yang diposting pada rentang ini.') +
     tabelCetakLaporan('Barang rusak dari retur · akun 5-1300 Barang Rusak / Hilang', KOLOM_LAP.rusak(),
                       d.rusak || [], 'Tidak ada barang rusak yang diretur pada rentang ini.') +
+    tabelCetakLaporan('Barang rusak dari menu Barang Rusak · akun 5-1300 Barang Rusak / Hilang', KOLOM_LAP.rusak(),
+                      d.rusak_menu || [], 'Tidak ada pengajuan barang rusak yang disetujui pada rentang ini.') +
     catatanRisikoKerugian(d) + kotakCetakLaporan(angkaRisikoLaporan(d)) +
     (d.bisa_diam
       ? tabelCetakLaporan('Stok yang tidak terjual pada periode ini', KOLOM_LAP.diamStok(d),
@@ -9190,7 +9244,8 @@ function bukaBukuBesar(kode, periode, cabang) {
 const DOKUMEN_SUMBER = { NOTA: ['penjualan', 'Buka nota', 'nota'], PEMBELIAN: ['pembelian', 'Buka pembelian', 'pembelian'],
   TRANSFER: ['transfer', 'Buka transfer', 'transfer'], OPNAME: ['opname', 'Buka stok opname', 'opname'],
   RETUR_BELI: ['pembelian', 'Buka retur beli', 'retur'], PRODUKSI: ['produksi', 'Buka produksi', 'tampil'],
-  KAS: ['kas', 'Buka dokumen kas', 'tampil'], SHIFT: ['shift', 'Buka laporan shift', 'tampil'] };
+  KAS: ['kas', 'Buka dokumen kas', 'tampil'], SHIFT: ['shift', 'Buka laporan shift', 'tampil'],
+  BARANG_RUSAK: ['rusak', 'Buka pengajuan barang rusak', 'tampil'] };   // PAKET 430.2
 /** d: { jenis, uuid, cabang, retur?, tanggal? } */
 function bukaDokumenSumber(d) {
   const j = DOKUMEN_SUMBER[d.jenis];
@@ -9228,7 +9283,7 @@ const SUMBER_JURNAL = { PENJUALAN: 'Nota', POS: 'Nota', VOID: 'Void nota', PEMBE
   PENYESUAIAN: 'Penyesuaian', PENYUSUTAN: 'Penyusutan', PEROLEHAN_ASET: 'Aset masuk',
   LEPAS_ASET: 'Aset keluar', TUTUP_TAHUN: 'Tutup tahun', PULSA: 'Pulsa',
   PRODUKSI: 'Produksi', PRODUKSI_BATAL: 'Batal produksi', INJECT: 'Isi saldo inject', INJECT_COCOK: 'Cocokkan saldo inject', INJECT_BONUS: 'Redeem bonus inject',
-  PRODUKSI_TERIMA: 'Terima produksi' };
+  PRODUKSI_TERIMA: 'Terima produksi', BARANG_RUSAK: 'Barang rusak' };
 
 /**
  * Jurnal sebuah dokumen (Paket 2 butir 2.6 B11): satu jurnal → langsung rinciannya; beberapa (jurnal +
@@ -9947,14 +10002,20 @@ async function perbaruiInfoData() {
   const umur = await Sync.umurDataJam();
   const tertahan = await DB.outboxJumlah();
   const stokWaktu = await DB.kvGet('stok_diperbarui', null);
-  $('#infoData').innerHTML =
-    `Data master: ${umur === Infinity ? 'belum pernah' : desimalTampil(umur, 1) + ' jam lalu'}<br>
-     Stok: ${esc(waktuTampil(stokWaktu))}<br>
-     Antrian kirim: <strong>${tertahan}</strong> dokumen`;
-  $('#infoPerangkat').innerHTML =
-    `Kode: <strong>${esc(APP_STATE.perangkat?.kode || '—')}</strong><br>${esc(APP_STATE.perangkat?.nama || '')}`;
+  /* PAKET 430.10: umur data master dalam KATA ("5 menit lalu"), bukan "0,0 jam lalu". */
+  const isi = (sel, t) => { const e = $(sel); if (e) e.textContent = t; };
+  isi('#infoDataMaster', umur === Infinity || !isFinite(umur) ? 'belum pernah'
+    : (umurKata(new Date(Date.now() - umur * 3600000).toISOString()) || 'barusan'));
+  isi('#infoDataStok', waktuTampil(stokWaktu).replace(/ (\d\d:\d\d):\d\d$/, ' $1'));
+  const antre = $('#infoDataAntre');
+  if (antre) {
+    antre.textContent = tertahan ? tertahan + ' dokumen' : 'Kosong';
+    antre.className = 'lencana ' + (tertahan ? 'kuning' : 'hijau');
+  }
+  const pk = APP_STATE.perangkat || {};
+  isi('#infoPerangkat', (pk.kode || '—') + (pk.nama ? ' · ' + pk.nama : ''));
   const pr = await DB.kvGet('printer_nama', null);
-  $('#infoPrinter').textContent = pr ? 'Tersimpan: ' + pr : 'Belum terhubung';
+  isi('#infoPrinter', pr || 'Belum terhubung');
   /* Setelan ekor struk dibaca lewat Struk.bacaEkor(), BUKAN dibaca ulang dari
      IndexedDB di sini. Dua pembaca dengan dua nilai bawaan berbeda berarti layar
      bisa menampilkan "berpisau" untuk printer yang sedang dicetaki tanpa potong,
@@ -9997,7 +10058,7 @@ async function gambarProfilLabel() {
      Yang lain tetap MEMILIH profil dan boleh mencoba setelan di perangkatnya;
      dropdown tindakannya disembunyikan, bukan dimatikan diam-diam. */
   const boleh = typeof Label.bolehUbahProfil !== 'function' || Label.bolehUbahProfil();
-  $('#setLabelProfilAksi')?.closest('.kendali-tetap')?.classList.toggle('sembunyi', !boleh);
+  $('#setLabelProfilAksi')?.classList.toggle('sembunyi', !boleh);
   /* Bagian 349: selama daftar profil belum pernah naik ke server (p.server
      palsu), profilnya hanya ada di perangkat ini. Kartu dulu tetap menulis
      "berlaku di semua perangkat" — 6 Okt 2026 dua profil Owner ternyata tidak
@@ -10022,6 +10083,20 @@ async function gambarProfilLabel() {
   }
 }
 
+/* PAKET 430.10: Nomor SKU / Nama barang memakai kendali bersegmen Tebal · Normal. Nilainya tetap
+   disimpan di <select hidden> yang sama (id lama, dibaca simpanUkuranLabel); segmen hanya cerminnya. */
+function segmenLabelIkut() {
+  document.querySelectorAll('[data-segmen-label]').forEach((g) => {
+    const sel = document.getElementById(g.dataset.segmenLabel);
+    if (!sel) return;
+    g.querySelectorAll('button[data-nilai]').forEach((b) => {
+      const pas = b.dataset.nilai === sel.value;
+      b.classList.toggle('pas', pas);
+      b.setAttribute('aria-pressed', pas ? 'true' : 'false');
+    });
+  });
+}
+
 async function perbaruiInfoLabel() {
   if (typeof Label === 'undefined' || !$('#setLabelLebar')) return;
   const u = await Label.ukuran();
@@ -10037,6 +10112,7 @@ async function perbaruiInfoLabel() {
   if ($('#setLabelTebalNama')) $('#setLabelTebalNama').value = u.tebal_nama === false ? '0' : '1';
   if ($('#setLabelMarginAtas')) $('#setLabelMarginAtas').value = u.margin_atas_mm;
   if ($('#setLabelMarginBawah')) $('#setLabelMarginBawah').value = u.margin_bawah_mm;
+  segmenLabelIkut();
   await gambarProfilLabel();
   /* Contoh hasil cetak digambar dari fungsi yang SAMA dengan yang mencetak.
      Pratinjau yang punya penggambar sendiri adalah pratinjau yang suatu hari
@@ -10066,7 +10142,7 @@ async function perbaruiInfoLabel() {
        lebih pendek dari yang perlu, atau lebih panjang dari yang bisa dicetak. */
     const s = simbolData(tersedia);
     $('#infoLabelMuat').textContent =
-      `Ruang barcode ${desimalTampil(tersedia, 0)}mm. Muat: ${s * 2} digit bila angka semua · ` +
+      `Ruang barcode ${desimalTampil(tersedia, 0)} mm. Muat ${s * 2} digit bila angka semua · ` +
       `2 huruf + ${Math.max(0, (s - 3) * 2)} digit · ${s} karakter bila huruf semua.`;
   }
 }
@@ -11377,6 +11453,15 @@ function pasangEvent() {
   /* Profil isi stiker (bagian 332). Memilih profil memasang isinya ke setelan
      perangkat ini; tindakannya lewat dropdown kedua, yang selalu kembali ke
      "Pilih tindakan…" supaya tindakan yang sama bisa dipilih lagi. */
+  document.querySelectorAll('[data-segmen-label]').forEach((g) => g.addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-nilai]');
+    const sel = document.getElementById(g.dataset.segmenLabel);
+    if (!b || !sel || sel.value === b.dataset.nilai) return;
+    sel.value = b.dataset.nilai;
+    segmenLabelIkut();
+    sel.dispatchEvent(new Event('change', { bubbles: true }));
+  }));
+
   $('#setLabelProfil')?.addEventListener('change', async (e) => {
     try {
       await Label.pilihProfil(e.target.value);

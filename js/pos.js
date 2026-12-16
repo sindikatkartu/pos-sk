@@ -142,7 +142,7 @@ const Keranjang = (() => {
     const bruto = baris.reduce((a, b) => a + b.qty * b.harga_satuan, 0);
     const diskonItem = baris.reduce((a, b) => a + (b.diskon || 0), 0);
     const netto = bruto - diskonItem - diskonNota;
-    const ppn = APP_STATE.pkp ? Math.round(netto * APP_STATE.tarifPpn / 100) : 0;
+    const ppn = hitungPpnNota(netto, APP_STATE.pkp, APP_STATE.tarifPpn);
     return {
       bruto: Math.round(bruto),
       diskon_item: Math.round(diskonItem),
@@ -518,6 +518,30 @@ function keTanggalCetak(html) {
  * waktu, karena keduanya tidak pernah dibaca manusia dan hanya memanjangkan
  * lajur tabel.
  */
+/**
+ * Umur dalam KATA, bukan tanggal (pindah dari admin.js, PAKET 430.10).
+ *
+ * "2026-09-07T23:21" menuntut orang menghitung sendiri sebelum bisa
+ * memutuskan. "9 hari lalu" menjawab pertanyaannya langsung — dan pertanyaan
+ * yang sedang dijawab orang di layar Perangkat selalu sama: masih dipakai
+ * atau sudah bisa dibuang? Dipakai juga untuk umur data master di Akun ›
+ * Perangkat & Printer (dulu "0,0 jam lalu").
+ */
+function umurKata(iso) {
+  if (!iso) return '';
+  const t = new Date(String(iso).replace(' ', 'T')).getTime();
+  if (!isFinite(t)) return '';
+  const menit = Math.floor((Date.now() - t) / 60000);
+  if (menit < 1) return 'barusan';
+  if (menit < 60) return menit + ' menit lalu';
+  const jam = Math.floor(menit / 60);
+  if (jam < 24) return jam + ' jam lalu';
+  const hari = Math.floor(jam / 24);
+  if (hari < 31) return hari + ' hari lalu';
+  const bulan = Math.floor(hari / 30);
+  return bulan + ' bulan lalu';
+}
+
 function waktuTampil(v) {
   const s = String(v == null ? '' : v).trim();
   if (!s) return '—';
@@ -553,6 +577,11 @@ function jamTampil(v) {
  * id_perangkat: dua penyimpanan jarang hilang bersamaan, dan kalau keduanya
  * hilang perangkatnya mendapat kode baru, jadi nomornya tetap tidak kembar.
  */
+/** PPN satu nota (PAKET 430.8): satu penghitung untuk Keranjang dan nota contoh pratinjau struk. */
+function hitungPpnNota(netto, pkp, tarif) {
+  return pkp ? Math.round(netto * (Number(tarif) || 0) / 100) : 0;
+}
+
 async function nomorNotaBerikutnya(prefixCabang, kodePerangkat, seri) {
   const d = new Date();
   const ym = String(d.getFullYear()).slice(-2) + String(d.getMonth() + 1).padStart(2, '0');
@@ -1261,6 +1290,13 @@ function urutMetode(a, b) {
  * berubah sampai pemilik mengubahnya. Kunci berisi "" = tidak ditulis. JSON rusak = cadangan. Di pos.js, bukan
  * print.js: draft WhatsApp memakainya juga, dan modul cetak diganti tiruan di panggung uji (lihat barisBayar).
  */
+/* PAKET 430.3: "({tanggal})" di kaki draft WhatsApp grosir dibuang di SATU tempat. Benih lama (sebelum 429.12)
+   memuatnya, dan setelan toko masih berisi benih itu apa adanya. Dipakai penyusun pesan (KirimWa.teksDraft) DAN
+   pembaca form Pengaturan Sistem (uraiWaDraft) — pratinjau = pesan yang dikirim untuk setelan yang sama. */
+function buangTanggalKakiWa(t) {
+  return String(t == null ? '' : t).replace(/[ \t]*\(\{tanggal\}\)/g, '');
+}
+
 function namaCabangStruk(nilai, kode, cadangan) {
   let o = {};
   try { o = JSON.parse(String(nilai || '') || '{}') || {}; } catch (e) { o = {}; }
@@ -2191,6 +2227,8 @@ var IKON_SUMBER = {
   transfer  : 'arrow-left-right',
   permintaan: 'file-text',
   opname    : 'clipboard-list',
+  /* Barang Rusak (PAKET 430.2): kotak barang dengan tanda kurang — stok yang dikeluarkan. */
+  rusak     : 'package-minus',
   pembelian : 'truck',
   returbeli : 'package-x',
   pelanggan : 'contact',
@@ -2258,6 +2296,9 @@ var IKON_SUMBER = {
   impor     : 'upload',
   jalankan  : 'play',
   cetak     : 'printer',
+  /* PAKET 430.10: Hubungkan printer dan Kirim sekarang (antrean offline) di Akun › Perangkat & Printer. */
+  bluetooth : 'bluetooth',
+  kirim_antre: 'send',
   bayar     : 'banknote-arrow-up',
   nonaktif  : 'circle-slash',
   /* Aset yang dijual, dihibahkan, atau dibuang KELUAR dari buku — pintu
@@ -2329,6 +2370,7 @@ var IKON = {
      dan bukan panah (itu Transfer) — ketiganya duduk berurutan di grup
      Persediaan, dan di 18px ketiganya harus bisa dibedakan sekali lihat. */
   permintaan: '<path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/>',
+  rusak     : '<path d="M12 22V12"/><path d="M16 17h6"/><path d="M21 13V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.729l7 4a2 2 0 0 0 2 .001l1.675-.955"/><path d="M3.29 7 12 12l8.71-5"/><path d="m7.5 4.27 8.997 5.148"/>',
   opname    : '<rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M12 11h4"/><path d="M12 16h4"/><path d="M8 11h.01"/><path d="M8 16h.01"/>',
   /* Pembelian: truk — barang datang dari supplier. */
   pembelian : '<path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/>',
@@ -2413,6 +2455,8 @@ var IKON = {
      hidup di index.html dengan jalur yang BERBEDA — dua printer yang
      goresannya tidak sama di dua layar. Sekarang kamus ini yang jadi
      sumber keduanya, dan salinan di index.html dijaga uji. */
+  bluetooth : '<path d="m7 7 10 10-5 5V2l5 5L7 17"/>',
+  kirim_antre: '<path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"/><path d="m21.854 2.147-10.94 10.939"/>',
   cetak     : '<path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6"/><rect x="6" y="14" width="12" height="8" rx="1"/>',
   bayar     : '<path d="M12 18H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5"/><path d="M18 12h.01"/><path d="M19 22v-6"/><path d="m22 19-3-3-3 3"/><path d="M6 12h.01"/><circle cx="12" cy="12" r="2"/>',
   /* Nonaktifkan produk: lingkaran bergaris miring. SENGAJA bukan
@@ -2677,7 +2721,7 @@ function lencanaTabHtml(menu, tab) {
 
 // Ekspor untuk pengujian di Node
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { Harga, tanggalLokal, tanggalTambahHari, tglTampil, tglCetak, keTanggalCetak, waktuTampil, jamTampil,
+  module.exports = { Harga, tanggalLokal, tanggalTambahHari, tglTampil, tglCetak, keTanggalCetak, waktuTampil, jamTampil, umurKata,
                      angkaDari, ribuan, susunPeranNota, resolvePenjualPemasang,
                      urutNama, urutkanOleh, angkaUrut, desimalTampil, rangkaBaris,
                      tokenProduk, cocokProduk, cariProduk, teksProduk,

@@ -1,10 +1,19 @@
 [
   {
+    "versi": "1.430.0",
+    "tanggal": "2026-12-16",
+    "isi": [
+      "Menu baru Barang Rusak: kasir melaporkan barang rusak atau expired dari HP dengan foto, lalu disetujui di Persetujuan; laporan Kerugian persediaan ikut menghitungnya.",
+      "Produk bisa ditandai \"Punya tanggal expired\": tanggalnya wajib diisi saat pembelian, dan barang yang mendekati expired diperingatkan di Dashboard dan Stok.",
+      "Akun › Perangkat & Printer dan Tentang memakai tampilan Pengaturan Sistem; kartu Kas masuk dan isian bersatuan dirapikan."
+    ]
+  },
+  {
     "versi": "1.429.0",
     "tanggal": "2026-12-15",
     "isi": [
       "Pulsa, Gaji, Antar Unit, Laporan per pelanggan, Absensi, Konsolidasi, dan layar lain lebih ringkas; di HP tombol Cetak pindah ke menu ⋮.",
-      "Akun › Tentang memuat catatan rilis ini; struk kini bisa diberi pembuka per cabang dan mencantumkan jumlah barang, dan pesan WhatsApp draft grosir diatur lewat isian biasa — keduanya dengan pratinjau di Pengaturan Sistem.",
+      "Akun › Tentang memuat catatan rilis ini; struk kini bisa diberi pembuka dan nama cabang sendiri per cabang serta mencantumkan jumlah barang, dan pesan WhatsApp draft grosir diatur lewat isian biasa — keduanya dengan pratinjau di Pengaturan Sistem.",
       "Pindah tab kini beranimasi halus, dengan garis hijau di bawah tab yang dibuka; berkas lama yang tidak terpakai dibersihkan."
     ]
   },

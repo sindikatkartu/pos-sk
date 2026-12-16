@@ -2832,8 +2832,24 @@ a.mini-tautan:focus-visible { outline: 2px solid var(--utama); outline-offset: 2
 /* Kesehatan stok selebar dua kolom di petak lama (bagian 294) — empat kotak
    angkanya tidak muat di sepertiga lebar. Di HP petaknya satu kolom. */
 #petakDashLama > #wadahStokDash { grid-column: span 2; }
+/* Mendekati expired (PAKET 430.2): kartu ketujuh petak ini, selebar petak supaya tidak ada sel kosong
+   di barisnya. Dua daftarnya berdampingan (.dua-dash), bertumpuk di HP. */
+#petakDashLama > #kartuExpired { grid-column: 1 / -1; }
+#kartuExpired .meta-kecil { margin: 6px 0 0; }
+/* Lencana ringkasnya hanya untuk kepala kartu terlipat di HP (disalin ke .ringkas-lipat). */
+#kartuExpired .isi-dash > .ringkas-dash { display: none; }
 @media (max-width: 560px) { #petakDashLama > #wadahStokDash { grid-column: auto; } .kartu-cab h4 .seg { margin-left: 0; width: 100%; } }
 .isi-cab { min-width: 0; }
+
+/* ==================== BARANG RUSAK & TANGGAL EXPIRED (PAKET 430.2) ==================== */
+.rusak-jumlah { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.rusak-ambil { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.rusak-ambil img { width: 120px; height: 90px; object-fit: cover; border-radius: var(--radius); border: 1px solid var(--garis); }
+.rusak-foto { margin-bottom: 12px; min-height: 60px; }
+.rusak-foto img { display: block; max-width: 100%; max-height: 320px; border-radius: var(--radius); border: 1px solid var(--garis); }
+.exp-blok { margin: 0 0 10px; padding: 8px 12px 10px 28px; }
+.exp-blok label { display: block; font-size: var(--fs-11); color: var(--teks-redup); margin-bottom: 4px; }
+.teks-bahaya { color: var(--bahaya); }
 .petak-cab { display: grid; gap: var(--irama); align-items: stretch; }
 .petak-cab-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .petak-cab-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -2908,23 +2924,37 @@ a.mini-tautan:focus-visible { outline: 2px solid var(--utama); outline-offset: 2
 }
 .jh-sumbu .jh-nama { color: var(--teks-redup); font-size: var(--fs-11); font-weight: 600; justify-content: center; padding-bottom: 0; }
 .jh-jam { display: grid; font-size: var(--fs-11); color: var(--teks-redup); text-align: center; font-variant-numeric: tabular-nums; }
-.bar100-cab { display: grid; grid-template-columns: 52px minmax(0, 1fr) 52px; gap: 8px; align-items: center; font-size: var(--fs-12); margin-top: 6px; }
-.bar100-cab .isi { display: flex; height: 12px; border-radius: 6px; overflow: hidden; gap: 2px; background: var(--garis-halus); }
-.bar100-cab .isi span { height: 100%; }
-.bar100-cab .nil { text-align: right; color: var(--teks-redup); font-variant-numeric: tabular-nums; white-space: nowrap; }
-/* KAS MASUK TANPA DONAT (bagian 516): angka total, satu batang tebal, legenda
-   sebaris per metode (nama · persen · nominal). Donat dan baris Total dulu
-   menggambar angka yang sama dua kali. */
-.kas-ringkas { display: flex; flex-direction: column; gap: 8px; margin-bottom: 4px; min-width: 0; }
+/* KAS MASUK PER CABANG — DUA TEPI (PAKET 430.11, dikunci pemilik 15 Des 2026: "Kunci versi ini").
+   Semua yang di kiri (nama cabang, kotak warna, batang) mulai di SATU garis kiri; semua angka dan ujung
+   lintasan batang berakhir di SATU garis kanan. Satu bentuk batang di semua lebar: ringkasan 10 px r5,
+   cabang 8 px r4, celah antar metode 2 px; kotak warna 8 px r2. Dulu tiga bentuk batang (18/16/12 px),
+   dua ukuran kotak, huruf 12 dan 13 bercampur — "terkesan jaraknya berantakan". */
+.bar100-cab { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "nama nil" "isi isi" "rinci rinci";
+  column-gap: 12px; row-gap: 6px; align-items: center; font-size: var(--fs-13); padding: 10px 0;
+  border-top: 1px solid var(--garis-halus); }
+.bar100-cab > strong { grid-area: nama; font-weight: 600; color: var(--teks); }
+.bar100-cab > .nil { grid-area: nil; text-align: right; color: var(--teks); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* Lintasan selebar kolom; isinya SEPANJANG NOMINAL (cabang terbesar penuh — pemilik 15 Des 2026,
+   "A · Sepanjang nominal"; dulu 100 % sehingga 80 rb sama panjang dengan 2,1 jt). */
+.bar100-cab > .isi { grid-area: isi; display: flex; height: 8px; border-radius: 4px; overflow: hidden; gap: 2px; background: var(--garis-halus); }
+.bar100-cab > .isi > span { height: 100%; }
+.bar100-cab > .isi > span:last-child { border-radius: 0 4px 4px 0; }
+.bar100-cab > .rinci { grid-area: rinci; }
+/* KAS MASUK TANPA DONAT (bagian 516): angka total, satu batang, lalu metode bayar sebagai TABEL KECIL
+   (kotak · nama · persen · nominal) — persen dan nominal tiap metode lurus di bawah satu sama lain.
+   Donat dan baris Total dulu menggambar angka yang sama dua kali. */
+.kas-ringkas { display: flex; flex-direction: column; gap: 10px; margin-bottom: 8px; min-width: 0; }
 .kas-angka { display: flex; flex-direction: column; }
 .kas-angka small { color: var(--teks-redup); font-size: var(--fs-12); }
-.kas-ringkas > .isi { display: flex; height: 18px; border-radius: 6px; overflow: hidden; gap: 2px; background: var(--garis-halus); }
+.kas-ringkas > .isi { display: flex; height: 10px; border-radius: 5px; overflow: hidden; gap: 2px; background: var(--garis-halus); }
 .kas-ringkas > .isi span { height: 100%; }
-.kas-ringkas .leg-cab { justify-content: flex-start; gap: 4px 14px; }
-.kas-ringkas .leg-cab > span { color: var(--teks); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.kas-ringkas .leg-cab > span b { font-weight: 600; }
-.kas-ringkas .leg-cab > span small { color: var(--teks-redup); font-size: inherit; }
-/* Rincian metode per cabang: hanya di atas 1100 px (lihat di bawah). */
+.kas-ringkas .leg-cab { display: grid; grid-template-columns: 8px minmax(0, 1fr) auto auto; column-gap: 8px; row-gap: 6px;
+  align-items: center; justify-content: stretch; font-size: var(--fs-13); }
+.kas-ringkas .leg-cab > span { display: contents; color: var(--teks); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.kas-ringkas .leg-cab > span b { font-weight: 600; text-align: right; }
+.kas-ringkas .leg-cab > span small { color: var(--teks-redup); font-size: inherit; text-align: right; min-width: 92px; }
+.kas-ringkas .leg-cab i, .bar100-cab .rinci i { width: 8px; height: 8px; border-radius: 2px; flex: none; }
+/* Rincian metode per cabang: hanya di atas 1100 px, dan hanya untuk cabang dengan 2+ metode (lihat kartuKasCab). */
 .bar100-cab .rinci { display: none; }
 /* JAM RAMAI & KAS MASUK MENGISI TINGGI KARTUNYA (bagian 336) — PC & tablet saja.
    Ketiga kartu sebaris sama tinggi (grid stretch) dan yang menentukan tingginya
@@ -2936,38 +2966,29 @@ a.mini-tautan:focus-visible { outline: 2px solid var(--utama); outline-offset: 2
      (ADR-0635) — tinggi kartu PC/tablet tidak berubah. */
   #cabJam .jh:not(.jh-sumbu) { flex: 1 1 0; min-height: 44px; align-items: stretch; }
   #cabJam .jh-baris { height: 100%; }
-  #cabKas .kas-ringkas .leg-cab { font-size: var(--fs-13); }
-  #cabKas .bar100-cab { grid-template-columns: 58px minmax(0, 1fr) 62px; gap: 10px; font-size: var(--fs-13); }
-  #cabKas .bar100-cab .isi { height: 16px; border-radius: 8px; }
 }
-/* Tiga kolom: kartu Kas sempit dan tinggi — tiap baris cabang mengambil bagian
-   tinggi yang sama, dan ruang di bawah batangnya diisi rincian metode
-   (bagian 516; tingginya dikunci kartu Tren, bagian 336). */
+/* Tiga kolom: kartu Kas sempit dan tinggi — baris cabang sama tinggi membagi sisa tinggi kartu (tingginya
+   dikunci kartu Tren, bagian 336), isinya di tengah kotaknya, tanpa padding; garis tipis di tepi atas tiap
+   baris memisahkannya (PAKET 430.11 — menggantikan margin 14 px antar cabang, titipan N). Sama tinggi
+   sungguhan (min-height 0, seperti mock yang dikunci): baris cabang ber-rincian tidak mencuri tinggi baris
+   lain. Rincian yang tertimpa batang berikutnya (potret bagian 528) dijaga uji-dash-cabang. */
 @media (min-width: 1101px) {
-  #cabKas .kas-ringkas { flex: none; margin-bottom: 16px; }
-  /* flex 1 0 auto (dulu 1 1 0 + min-height 30): baris boleh TUMBUH membagi sisa
-     tinggi, tetapi tidak boleh menyusut di bawah isinya — batang + rincian
-     metode butuh ±38 px, dan dengan 30 px rinciannya tertimpa batang cabang
-     berikutnya (tayang sejak bagian 516, ditemukan di potret bagian 528). */
-  #cabKas .isi-cab > .bar100-cab { flex: 1 0 auto; margin-top: 0; min-height: 30px; align-content: center; row-gap: 4px; }
-  /* Jarak ANTAR cabang (titipan N, pemilik 22 Nov 2026: "terlalu berdekatan jadi terlihat
-     kurang rapih"). Rincian metode sebuah cabang berjarak 0 px dari batang cabang
-     BERIKUTNYA tapi 4 px dari batangnya sendiri — terbaca milik cabang di bawahnya.
-     Kartunya bertambah tinggi ±50 px; Tren dan Jam ramai sebaris ikut, dan grafik Tren
-     dua-panel dinaikkan mengisi ruangnya (isiCabTren). Dijaga uji-tren-tab. */
-  /* margin, bukan padding: bantalan ikut dihitung sebagai tinggi baris, dan saat kartu
-     diregang baris pertama jadi 14 px lebih pendek dari yang lain (uji-dash-cabang). */
-  #cabKas .isi-cab > .bar100-cab + .bar100-cab { margin-top: 14px; }
-  #cabKas .bar100-cab .rinci { display: flex; flex-wrap: wrap; gap: 0 12px; grid-column: 2 / 4; font-size: var(--fs-12);
+  #cabKas .kas-ringkas { flex: none; margin-bottom: 10px; }
+  #cabKas .isi-cab > .bar100-cab { flex: 1 0 0; min-height: min-content; align-content: center; padding: 6px 0; }
+  #cabKas .bar100-cab .rinci { display: flex; flex-wrap: wrap; gap: 0 14px; margin-top: -1px; font-size: var(--fs-12);
     color: var(--teks-redup); font-variant-numeric: tabular-nums; }
   #cabKas .bar100-cab .rinci span { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
-  #cabKas .bar100-cab .rinci i { width: 8px; height: 8px; border-radius: 2px; flex: none; }
 }
-/* Dua kolom: kartu Kas selebar layar di baris sendiri — donat kiri, batang kanan. */
+/* Dua kolom (ADR-0516): kartu Kas selebar layar di baris sendiri — ringkasan kiri, daftar cabang kanan,
+   keduanya rata atas. */
 @media (min-width: 621px) and (max-width: 1100px) {
-  #cabKas .isi-cab { display: grid; grid-template-columns: minmax(240px, 36%) minmax(0, 1fr); column-gap: 24px; align-content: center; }
-  #cabKas .kas-ringkas { grid-column: 1; grid-row: 1 / span 6; margin: 0; align-self: center; }
-  #cabKas .isi-cab > .bar100-cab { grid-column: 2; margin-top: 10px; }
+  #cabKas .isi-cab { display: grid; grid-template-columns: minmax(240px, 36%) minmax(0, 1fr); column-gap: 32px; align-content: start; }
+  #cabKas .kas-ringkas { grid-column: 1; grid-row: 1 / span 6; margin: 0; align-self: start; }
+  #cabKas .isi-cab > .bar100-cab { grid-column: 2; padding: 8px 0; }
+  #cabKas .kas-ringkas + .bar100-cab { border-top: 0; padding-top: 0; }
+}
+@media (max-width: 620px) {
+  #cabKas .isi-cab > .bar100-cab:last-child { padding-bottom: 0; }
 }
 .petak-piutang { display: grid; grid-template-columns: minmax(0, 1.2fr) repeat(3, minmax(0, 1fr)); font-size: var(--fs-12); font-variant-numeric: tabular-nums; }
 .petak-piutang > span { padding: 6px 4px; border-bottom: 1px solid var(--garis-halus); text-align: right; white-space: nowrap; }
@@ -5824,35 +5845,50 @@ label.cek input.sakelar:focus-visible { outline: none; box-shadow: var(--cincin)
 .st2-isi[hidden] { display: none; }
 .st2-kembali { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 8px 0 0; border: 0;
   background: transparent; box-shadow: none; color: var(--teks-redup); font: inherit; font-size: var(--fs-14); cursor: pointer; }
-.st2 .set-kepala { margin: 0; padding: 18px 0 14px; }
-.st2 .set-kepala .ikon-svg { display: none; }
-.st2 .set-kepala b { font-size: var(--fs-19); font-weight: 700; letter-spacing: -.01em; text-transform: none; }
-.st2 .set-kepala span { font-size: var(--fs-14); margin-top: 4px; }
+:is(.st2, .set-baris) .set-kepala { margin: 0; padding: 18px 0 14px; }
+:is(.st2, .set-baris) .set-kepala .ikon-svg { display: none; }
+:is(.st2, .set-baris) .set-kepala b { font-size: var(--fs-19); font-weight: 700; letter-spacing: -.01em; text-transform: none; }
+:is(.st2, .set-baris) .set-kepala span { font-size: var(--fs-14); margin-top: 4px; }
 /* Baris setelan. `.petak-form` jadi daftar baris, bukan kisi kolom. */
-.st2 .petak.petak-form { display: block; margin: 0; }
-.st2 .petak-form > input[type=hidden] { display: none; }
-.st2 .petak-form > .grup, .st2 .petak-form > .set-cek {
+:is(.st2, .set-baris) .petak.petak-form { display: block; margin: 0; }
+:is(.st2, .set-baris) .petak-form > input[type=hidden] { display: none; }
+:is(.st2, .set-baris) .petak-form > .grup, :is(.st2, .set-baris) .petak-form > .set-cek {
   display: grid; grid-template-columns: minmax(0, 1fr) 320px; column-gap: 24px; row-gap: 2px; align-items: center;
   margin: 0; padding: 14px 0; border-top: 1px solid var(--garis); }
-.st2 .petak-form > .grup > label { grid-column: 1; grid-row: 1; margin: 0; font-size: var(--fs-15); font-weight: 600; color: var(--teks); }
-.st2 .petak-form > .grup > .set-bantu { grid-column: 1; grid-row: 2; margin: 0; font-size: var(--fs-13); line-height: 1.45; max-width: 60ch; }
-.st2 .petak-form > .grup > :where(:not(label):not(.set-bantu):not([type=hidden])) { grid-column: 2; grid-row: 1 / span 2; min-width: 0; margin: 0; }
-.st2 .petak-form > .grup > input:not([type=hidden]), .st2 .petak-form > .grup > select,
-.st2 .petak-form > .grup > .isian-satuan { width: 100%; }
-.st2 .petak-form > .grup > .segmen { justify-self: end; max-width: 100%; }
-.st2 .petak-form > .grup > .set-baca { justify-content: flex-end; }
+:is(.st2, .set-baris) .petak-form > .grup > label { grid-column: 1; grid-row: 1; margin: 0; font-size: var(--fs-15); font-weight: 600; color: var(--teks); }
+:is(.st2, .set-baris) .petak-form > .grup > .set-bantu { grid-column: 1; grid-row: 2; margin: 0; font-size: var(--fs-13); line-height: 1.45; max-width: 60ch; }
+:is(.st2, .set-baris) .petak-form > .grup > :where(:not(label):not(.set-bantu):not([type=hidden])) { grid-column: 2; grid-row: 1 / span 2; min-width: 0; margin: 0; }
+:is(.st2, .set-baris) .petak-form > .grup > input:not([type=hidden]), :is(.st2, .set-baris) .petak-form > .grup > select,
+:is(.st2, .set-baris) .petak-form > .grup > .isian-satuan { width: 100%; }
+:is(.st2, .set-baris) .petak-form > .grup > .segmen { justify-self: end; max-width: 100%; }
+:is(.st2, .set-baris) .petak-form > .grup > .set-baca { justify-content: flex-end; }
 /* Kendali lebar (pesan WhatsApp, teks berjalan, daftar centang): turun ke bawah keterangannya, selebar penuh. */
-.st2 .petak-form > .grup:is(.set-panjang, .set-centang, .set-pesan-jalan) { grid-template-columns: minmax(0, 1fr); row-gap: 8px; }
-.st2 .petak-form > .grup:is(.set-panjang, .set-centang, .set-pesan-jalan) > * { grid-column: 1; grid-row: auto; order: 2; }
-.st2 .petak-form > .grup:is(.set-panjang, .set-centang, .set-pesan-jalan) > label { order: 0; }
-.st2 .petak-form > .grup:is(.set-panjang, .set-centang, .set-pesan-jalan) > .set-bantu { order: 1; }
+:is(.st2, .set-baris) .petak-form > .grup:is(.set-panjang, .set-centang, .set-pesan-jalan) { grid-template-columns: minmax(0, 1fr); row-gap: 8px; }
+:is(.st2, .set-baris) .petak-form > .grup:is(.set-panjang, .set-centang, .set-pesan-jalan) > * { grid-column: 1; grid-row: auto; order: 2; }
+:is(.st2, .set-baris) .petak-form > .grup:is(.set-panjang, .set-centang, .set-pesan-jalan) > label { order: 0; }
+:is(.st2, .set-baris) .petak-form > .grup:is(.set-panjang, .set-centang, .set-pesan-jalan) > .set-bantu { order: 1; }
 /* Sakelar: baris polos, sakelarnya di kanan — tanpa kartu bertepi. */
-.st2 .petak-form > label.set-cek { grid-template-columns: minmax(0, 1fr) auto; border-width: 1px 0 0; border-radius: 0;
+:is(.st2, .set-baris) .petak-form > label.set-cek { grid-template-columns: minmax(0, 1fr) auto; border-width: 1px 0 0; border-radius: 0;
   background: none; box-shadow: none; cursor: pointer; }
-.st2 .petak-form > .set-cek > span { grid-column: 1; grid-row: 1; }
-.st2 .petak-form > .set-cek > span b { font-size: var(--fs-15); }
-.st2 .petak-form > .set-cek > span em { font-size: var(--fs-13); line-height: 1.45; }
-.st2 .petak-form > .set-cek > input { grid-column: 2; grid-row: 1; justify-self: end; }
+:is(.st2, .set-baris) .petak-form > .set-cek > span { grid-column: 1; grid-row: 1; }
+:is(.st2, .set-baris) .petak-form > .set-cek > span b { font-size: var(--fs-15); }
+:is(.st2, .set-baris) .petak-form > .set-cek > span em { font-size: var(--fs-13); line-height: 1.45; }
+:is(.st2, .set-baris) .petak-form > .set-cek > input { grid-column: 2; grid-row: 1; justify-self: end; }
+/* PAKET 430.10: Akun › Perangkat & Printer dan Akun › Tentang memakai baris setelan di atas lewat
+   `.set-baris` (dipasang pada kartunya), tanpa grid navigasi kiri `.st2`. Kartunya selebar tab, bukan 720 px. */
+.kartu.set-baris { margin: 0; padding: 4px 24px 8px; }
+.set-tumpuk { display: flex; flex-direction: column; gap: var(--irama); }   /* irama antar kartu (uji-ruang kategori 6) */
+.petak > .tab-jendela > .tab-badan > [data-tab-isi]:is(.set-baris, .set-tumpuk) { max-width: none; }
+#layarTentang .petak-tunggal { max-width: 820px; }
+:is(.st2, .set-baris) .petak-form > .grup > .dua-tombol { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; max-width: 328px; }
+.dua-tombol > .tombol, .dua-tombol > select { margin: 0; width: 100%; min-width: 0; }
+.dua-tombol > .tombol { justify-content: center; }
+.set-baca .tombol { margin: 0; }
+.set-catatan { margin: 12px 0 0; padding: 10px 12px; border-radius: var(--radius); background: var(--panel-2);
+  font-size: var(--fs-13); color: var(--teks-2); }
+.set-catatan:empty { display: none; }
+.nilai-baca { font-size: var(--fs-14); font-weight: 600; color: var(--teks); text-align: right; font-variant-numeric: tabular-nums; }
+.contoh-label { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
 /* Bilah simpan melayang: muncul hanya saat ada perubahan, menempel di dasar layar. Warnanya kebalikan
    panel (--teks sebagai latar) supaya terbaca sebagai bilah, di tema terang maupun gelap. */
 .set-kaki { position: sticky; bottom: 12px; z-index: 5; display: flex; flex-direction: row; align-items: center; gap: 12px;
@@ -5873,17 +5909,19 @@ label.cek input.sakelar:focus-visible { outline: none; box-shadow: var(--cincin)
   .st2-nav button.pas:hover { background: var(--panel-2); }
   .st2[data-hal="daftar"] .st2-wadah, .st2[data-hal="rinci"] .st2-nav { display: none; }
   .set-kaki { margin-left: 0; }
-  .st2 .petak-form > .grup, .st2 .petak-form > .set-cek { grid-template-columns: minmax(0, 1fr) 160px; column-gap: 12px; }
+  :is(.st2, .set-baris) .petak-form > .grup, :is(.st2, .set-baris) .petak-form > .set-cek { grid-template-columns: minmax(0, 1fr) 160px; column-gap: 12px; }
 }
 @media (max-width: 620px) {
-  .st2-isi { padding: 0 16px 4px; }
-  .st2 .petak-form > .grup { grid-template-columns: minmax(0, 1fr); row-gap: 6px; }
-  .st2 .petak-form > .grup > * { grid-column: 1; grid-row: auto; order: 2; }
-  .st2 .petak-form > .grup > label { order: 0; }
-  .st2 .petak-form > .grup > .set-bantu { order: 1; }
-  .st2 .petak-form > .grup > .segmen { justify-self: start; }
-  .st2 .petak-form > .grup > .set-baca { justify-content: flex-start; }
-  .st2 .petak-form > label.set-cek { grid-template-columns: minmax(0, 1fr) auto; }
+  .st2-isi, .kartu.set-baris { padding: 0 16px 4px; }
+  :is(.st2, .set-baris) .petak-form > .grup { grid-template-columns: minmax(0, 1fr); row-gap: 6px; }
+  :is(.st2, .set-baris) .petak-form > .grup > * { grid-column: 1; grid-row: auto; order: 2; }
+  :is(.st2, .set-baris) .petak-form > .grup > label { order: 0; }
+  :is(.st2, .set-baris) .petak-form > .grup > .set-bantu { order: 1; }
+  :is(.st2, .set-baris) .petak-form > .grup > .segmen { justify-self: start; }
+  :is(.st2, .set-baris) .petak-form > .grup > .set-baca { justify-content: flex-start; }
+  :is(.st2, .set-baris) .petak-form > label.set-cek { grid-template-columns: minmax(0, 1fr) auto; }
+  .set-baris .nilai-baca { text-align: left; }
+  .contoh-label { align-items: flex-start; }
   .set-kaki { padding: 8px 8px 8px 14px; gap: 8px; }
 }
 

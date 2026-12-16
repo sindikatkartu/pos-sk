@@ -81,8 +81,10 @@ const Struk = (() => {
      * dipatah paksa per L karakter — itu satu-satunya pilihan yang tersisa, dan
      * jauh lebih baik daripada dibuang diam-diam.
      */
+    /* PAKET 430.4: teks masukan dijadikan ASCII SEBELUM ditata — "…" (1 huruf) jadi "..." (3 huruf) sesudah baris
+       dua kolom dihitung dulu menurunkan nominalnya ke baris berikutnya. selesai() tetap sebagai pengaman. */
     const bungkus = (t) => {
-      const teks = String(t == null ? '' : t);
+      const teks = keAscii(t);
       if (teks.length <= L) return [teks];
       const hasil = [];
       let kini = '';
@@ -106,7 +108,7 @@ const Struk = (() => {
     /* Teks berbaris baru (pembuka, penutup): dipecah per baris DULU, lalu tiap baris dipotong dan ditengahkan —
        bungkus() memisah di spasi mana pun dan menelan baris baru. Baris kosong di tengah tetap kosong. */
     const tengahPerBaris = (t) => {
-      const b = String(t == null ? '' : t).split(/\r?\n/).map((x) => x.trim());
+      const b = String(t == null ? '' : t).split(/\r?\n/).map((x) => keAscii(x).trim());
       while (b.length && !b[0]) b.shift();
       while (b.length && !b[b.length - 1]) b.pop();
       return b.flatMap((x) => (x ? tengah(x) : ['']));
@@ -131,6 +133,7 @@ const Struk = (() => {
      * dipatah printer di tengah nama.
      */
     const duaKolom = (kiri, kanan) => {
+      kiri = keAscii(kiri); kanan = keAscii(kanan);
       const sisa = L - kiri.length - kanan.length;
       if (sisa > 0) return [kiri + ' '.repeat(sisa) + kanan];
       if (kanan.length + 2 <= L) return [kiri.substring(0, L - kanan.length - 1) + ' ' + kanan];

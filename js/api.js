@@ -142,6 +142,7 @@ const API = (() => {
     'cari_pembelian', 'data_grafik', 'ukuran_berkas', 'daftar_opname', 'detail_opname',
     'shift_belum_setor', 'arus_kas', 'filter_opname', 'daftar_retur', 'pantau_retur', 'cari_nota', 'daftar_perangkat',
     'daftar_minta_void', 'daftar_lini', 'keadaan_pulsa_pos', 'daftar_sumber_pulsa',
+    'daftar_rusak', 'foto_rusak', 'daftar_expired',
     'shift_pulsa_aktif', 'daftar_shift_pulsa', 'riwayat_koreksi_shift_pulsa', 'foto_pulsa',
     'rincian_shift_pulsa', 'saldo_pulsa_cabang', 'ringkasan_konsolidasi', 'accurate_periode',
     'daftar_jurnal_manual', 'daftar_koreksi', 'buku_besar', 'daftar_akun_bergerak', 'rincian_jurnal', 'jurnal_dokumen', 'rincian_nota',
@@ -297,6 +298,9 @@ const API = (() => {
        Justru inilah aksi yang paling perlu diulang otomatis: 404 di tengah
        persetujuan meninggalkan admin menebak apakah notanya jadi batal. */
     'ajukan_void', 'putus_minta_void', 'tarik_minta_void',
+    /* PAKET 430.2: pengajuan berkunci uuid, putusan menjawab "duplikat", isian expired
+       hanya menulis tanggal yang berbeda — ketiganya aman diulang; tiga lainnya bacaan. */
+    'ajukan_rusak', 'putus_rusak', 'isi_expired_pembelian', 'daftar_rusak', 'foto_rusak', 'daftar_expired',
     /* bagian 288: dua bacaan, dan menarik pengajuan yang sudah ditarik hanya
        memulangkan keadaannya — tidak menulis apa pun untuk kedua kalinya. */
     'cek_diskon', 'batal_diskon',
@@ -737,6 +741,13 @@ let _pernahJawab = false;
     daftarMintaVoid: (d, o) => panggil('daftar_minta_void', d || {}, o || {}),
     putusMintaVoid:  (d) => panggil('putus_minta_void', d),
     tarikMintaVoid:  (d) => panggil('tarik_minta_void', d),
+    /* Barang rusak & tanggal expired (PAKET 430.2). Pengajuan membawa foto base64. */
+    ajukanRusak:     (d) => panggil('ajukan_rusak', d, { timeout: 120000 }),
+    daftarRusak:     (d) => panggil('daftar_rusak', d || {}),
+    putusRusak:      (d) => panggil('putus_rusak', d, { timeout: 60000 }),
+    fotoRusak:       (d) => panggil('foto_rusak', d, { timeout: 60000 }),
+    isiExpiredPembelian: (d) => panggil('isi_expired_pembelian', d),
+    daftarExpired:   (d, o) => panggil('daftar_expired', d || {}, { timeout: 90000, ...o }),
 
     stokTerkini:     (d, o) => panggil('stok_terkini', d, { timeout: 60000, ...o }),
     kartuStok:       (d) => panggil('kartu_stok', d),
