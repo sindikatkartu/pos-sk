@@ -2570,6 +2570,9 @@ const Admin = (() => {
           ${pk.petugas ? kartuPetugasDash(pk.petugas) : `<div class="kartu rapat kartu-dash" id="kartuPetugas" aria-busy="true">
             <h4>Petugas</h4><div class="isi-dash">${rangkaBaris(4, ['80%', '62%', '74%', '56%'])}</div></div>`}
           ${rangkaKartuStok('wadahStokDash')}
+          ${/* PAKET 435.1: selebar petak, tepat di bawah Kesehatan stok (mock 435-a). */
+            bolehIzin('pembelian', 'lihat') ? `<div class="kartu rapat kartu-dash" id="kartuBermasalah" aria-busy="true">
+            <h4>Barang bermasalah</h4><div class="isi-dash">${rangkaBaris(4, ['80%', '62%', '74%', '56%'])}</div></div>` : ''}
           ${/* PAKET 430.2: selebar petak (satu baris penuh) — kartunya yang ketujuh di petak ini, dan
                 kartu sepertiga di baris sendirian meninggalkan dua sel kosong (uji-ruang kategori 3). */
             bolehIzin('stok', 'lihat') ? `<div class="kartu rapat kartu-dash" id="kartuExpired" aria-busy="true">
@@ -2591,6 +2594,7 @@ const Admin = (() => {
          mengunci layar yang sudah selesai. */
       muatDashboardMonitor(tiket);
       muatKartuExpired(tiket);   // PAKET 430.2
+      muatKartuBermasalah(tiket);   // PAKET 435.1
 
       /* Bagian berat. Kalau server (lama) sudah mengirimnya, langsung diisi;
          kalau tidak, ditarik di LATAR — layar sudah bisa dibaca, dan mengunci
@@ -2690,6 +2694,48 @@ const Admin = (() => {
       </div>
       <p class="meta-kecil">Sisa diperkirakan dari pembelian terakhir (FIFO) untuk seluruh toko, bukan per cabang.</p>${galatExpired(x)}`,
       { tabel: 'expired', kaki: String(baris.length), id: 'kartuExpired' });
+  }
+  /* PAKET 435.1 (mock 435-a): "Barang bermasalah · semua cabang" — Rusak bulan ini (saldo bersih 5-1300 dari
+     JURNAL bulan berjalan + jumlah kejadian), klaim di supplier, dan lima yang paling lama di supplier.
+     Tidak bergantung periode: hasil ≤ 120 dtk dipakai ulang (pola kartu expired); yang menyebut cabang gagal
+     tidak disimpan. */
+  let _bermasalahDash = null;
+  async function muatKartuBermasalah(tiket) {
+    if (!$('#kartuBermasalah')) return;
+    let x;
+    const segar = _bermasalahDash && Date.now() - _bermasalahDash.t < 120000;
+    try {
+      x = segar ? _bermasalahDash.x : await API.ringkasKlaim({}, { latar: true });
+      if (!segar) _bermasalahDash = x && !(x.gagal && x.gagal.length) ? { x, t: Date.now() } : null;
+    } catch (e) {
+      if (tiket !== tiketDash) return;
+      const k = $('#kartuBermasalah');
+      if (k) k.outerHTML = kartuDaftarDash('Barang bermasalah', '', '<div class="dr-kosong">Tidak tersedia (' + esc(e.message) + ')</div>', { id: 'kartuBermasalah' });
+      return;
+    }
+    if (tiket !== tiketDash) return;
+    const k = $('#kartuBermasalah');
+    if (!k || !x) return;
+    const ds = x.di_supplier || {}, jam = x.dihitung ? ' · per ' + String(x.dihitung).slice(11, 16) : '';
+    const bukaKlaim = bolehLayar('returbeli'), bukaRugi = bolehLayar('keuangan') && typeof bolehTabKerugian === 'function' && bolehTabKerugian();   /* app.js; tidak ada di halaman rupa */
+    /* Ringkasan untuk kepala kartu TERLIPAT di HP (lipatKartuDash menyalinnya); di isi disembunyikan CSS. */
+    const ringkas = (x.rusak ? lencanaDash('Rusak ' + rpTeks(x.rusak), 'merah') : '') +
+      (ds.jumlah ? lencanaDash(ds.jumlah + ' klaim di supplier', 'kuning') : '');
+    k.outerHTML = '<div class="kartu rapat kartu-dash" id="kartuBermasalah">' +
+      '<h4>Barang bermasalah <span class="sub">· semua cabang' + esc(jam) + '</span></h4>' +
+      '<div class="isi-dash"><div class="ringkas-dash">' + ringkas + '</div><div class="dua-dash">' +
+        '<div>' + petakMini(
+          kotakMini('Rusak bulan ini', x.rusak == null ? '—' : rp(x.rusak),
+            x.kejadian ? '<span class="delta turun">' + x.kejadian + ' kejadian</span>' : '',
+            bukaRugi ? { atribut: atributSumber('laporan_keuangan', 'Buka Kerugian persediaan', 'layar', { ke: 'keuangan', tab: 'kerugian' }) } : {}) +
+          kotakMini('Di supplier', ds.nilai == null ? String(ds.jumlah || 0) : rp(ds.nilai),
+            (ds.jumlah || 0) + ' klaim · ' + (ds.qty || 0) + ' pcs', bukaKlaim ? { atribut: 'data-buka-klaim-garansi' } : {})) +
+          '<p class="meta-kecil">Rusak: retur berkondisi rusak + menu Barang Rusak. Di supplier: klaim yang belum ada hasilnya.</p>' + galatExpired(x) + '</div>' +
+        '<div><div class="dr-judul">Paling lama di supplier</div>' +
+          barisDash((x.terlama || []).map((r) => [esc(r.nama), esc(r.hari + ' hari'), esc(r.cabang + ' · ' + r.nama_supplier)]), 'Tidak ada klaim di supplier', { peringkat: true }) +
+        '</div></div></div>' +
+      (bukaKlaim ? '<div class="kaki-dash"><button type="button" class="tabel-tautan" data-buka-klaim-garansi>Buka klaim garansi · ' +
+        ((ds.jumlah || 0) + (x.belum_diserahkan || 0)) + '</button></div>' : '') + '</div>';
   }
   /** Kartu "Kesehatan stok" — dipisah supaya bisa digambar belakangan. */
   function kartuStokDash(st, cap, id) {
@@ -6421,7 +6467,8 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     TRANSFER_KELUAR: 'TRANSFER', TRANSFER_MASUK: 'TRANSFER', TRANSFER_BATAL: 'TRANSFER', OPNAME: 'OPNAME', RETUR_BELI: 'RETUR_BELI',
     PRODUKSI_PAKAI: 'PRODUKSI', PRODUKSI_GAGAL: 'PRODUKSI', PRODUKSI_HASIL: 'PRODUKSI', PRODUKSI_BATAL: 'PRODUKSI', PRODUKSI_KEMBALI: 'PRODUKSI',
     /* PAKET 430.2: tipe sendiri — RUSAK milik retur jual dan membuka NOTA. */
-    BARANG_RUSAK: 'BARANG_RUSAK' };
+    BARANG_RUSAK: 'BARANG_RUSAK',
+    KLAIM_GANTI: 'KLAIM_GARANSI' };   // PAKET 435.1: barang pengganti dari supplier
   function atributMutasi(r, cab) {
     const jenis = DOK_MUTASI[String(r.tipe)];
     if (!jenis || !r.dokumen) return '';
@@ -6431,7 +6478,8 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
   const mundurHari = (t, n) => { const x = new Date(t + 'T00:00:00'); x.setDate(x.getDate() - n); return tanggalLokal(x); };
   /** Dokumen yang penampilnya dulu bergantung daftar layarnya (bagian 549): diambil sendiri, lalu penampil yang sama. */
   async function bukaDokumenLuar(d) {
-    const JUDUL = { TRANSFER: 'Transfer', RETUR_BELI: 'Retur beli', PRODUKSI: 'Produksi', KAS: 'Dokumen kas', BARANG_RUSAK: 'Barang rusak' };
+    const JUDUL = { TRANSFER: 'Transfer', RETUR_BELI: 'Retur beli', PRODUKSI: 'Produksi', KAS: 'Dokumen kas', BARANG_RUSAK: 'Barang rusak',
+      KLAIM_GARANSI: 'Klaim garansi' };
     const masih = bukaMemuat(JUDUL[d.jenis], 'luar-' + d.jenis);
     const tak = (t) => masih() && bukaDokumen(JUDUL[d.jenis], `<div class="pesan galat">${esc(t)}</div>`);
     try {
@@ -6439,6 +6487,11 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
         const r = ((await API.daftarRusak({ uuid: d.uuid })) || []).find((x) => x.uuid === d.uuid);
         if (!masih()) return;
         return r ? tampilRusak(r) : tak('Pengajuan barang rusak tidak ditemukan, atau bukan untuk cabang Anda.');
+      }
+      if (d.jenis === 'KLAIM_GARANSI') {   // PAKET 435.1
+        const k = ((await API.daftarKlaim({ uuid: d.uuid })) || []).find((x) => x.uuid === d.uuid);
+        if (!masih()) return;
+        return k ? tampilKlaim(k) : tak('Klaim garansi tidak ditemukan, atau bukan untuk cabang Anda.');
       }
       if (d.jenis === 'TRANSFER') {
         const t = (await API.daftarTransfer({ uuid: d.uuid })).find((x) => x.uuid === d.uuid);
@@ -9225,13 +9278,15 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     /* Gagal ditanya TIDAK sama dengan tidak punya. Sebabnya ditulis apa
        adanya, dan tabelnya tidak digambar sama sekali. */
     if (!rows) {
-      return `<div class="kartu laporan-sempit" data-tab-isi="meja">${kepala}
+      return `<div class="kartu isi-720" data-tab-isi="meja">${kepala}
         <div class="pesan galat">Daftar meja gagal ditarik${
           w._liniGagal ? ' — ' + esc(w._liniGagal) : ''}. Daftar cabang di atas tetap sahih.</div>
       </div>`;
     }
 
-    return `<div class="kartu laporan-sempit kartu-kerja ket-sebaris" data-tab-isi="meja">${kepala}
+    /* PAKET 435.2 butir 5: kartu memenuhi bingkai tab seperti Daftar cabang; batas 720 px pindah ke tabel
+       dan teks Tentang meja di dalamnya (isi-720), bukan di kartunya. */
+    return `<div class="kartu isi-720 kartu-kerja ket-sebaris" data-tab-isi="meja">${kepala}
       ${barisKet([], 'meja')}
       <div class="petunjuk petunjuk-tentang"><p>Cabang menjawab <strong>di mana</strong> sebuah nota lahir; meja
          menjawab <strong>divisi mana</strong> yang memilikinya. Satu toko bisa punya
@@ -9663,7 +9718,8 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
 
       ${t.gagal ? `<div class="kartu"><p class="pesan peringatan">Pertumbuhan tidak
          digambar: ${esc(t.gagal)}. Angka periode ini tetap benar.</p></div>` : `
-      <div class="petak-mini petak-uang">
+      ${/* PAKET 435.2 butir 3b: empat kotak = 4 kolom (2 di 621–900 px), tanpa kotak yatim. */''}
+      <div class="petak-mini petak-uang petak-empat">
         ${kotakTumbuh('Pendapatan', t.pendapatan)}
         ${kotakTumbuh('Laba kotor', t.laba_kotor)}
         ${kotakTumbuh('Laba bersih', t.laba_bersih)}
@@ -9682,7 +9738,8 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
              ', dan membandingkan bulan yang ber-Accurate dengan yang tidak akan melonjak tanpa ada yang berubah di toko'
          }.</p>`}
 
-      <div class="petak-mini petak-kpi">
+      ${/* PAKET 435.2 butir 3: .petak-empat, bukan mengubah .petak-kpi (Dashboard memakainya). */''}
+      <div class="petak-mini petak-kpi petak-empat">
         ${rasio('Margin laba kotor', pst(gab.laba_kotor, bersih), 'dari pendapatan', asalRasio('Margin laba kotor', gab.laba_kotor, 'Laba kotor'))}
         ${rasio('Margin laba bersih', pst(gab.laba_bersih, bersih), 'dari pendapatan', asalRasio('Margin laba bersih', gab.laba_bersih, 'Laba bersih'))}
         ${rasio('Beban thd pendapatan', pst(gab.beban_operasional, bersih), 'dari pendapatan', asalRasio('Beban thd pendapatan', gab.beban_operasional, 'Beban operasional'))}
@@ -9697,7 +9754,8 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       ${matriksKons('Laba Rugi', d.matriks && d.matriks.lr)}
       ${matriksKons('Neraca', ner, lencanaNer)}
 
-      <div class="kartu laporan-uang laporan-sempit">
+      ${/* PAKET 435.2 butir 2: kartu selebar tetangganya; tabelnya yang dibatasi 720 px (isi-720). */''}
+      <div class="kartu laporan-uang isi-720">
         <div class="bar-alat"><h3>Komposisi beban</h3>
           </div>
         <div class="gulir-x"><table class="matriks-kons"><thead><tr>
@@ -9876,8 +9934,10 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
   /* SATU kolom berkas untuk dua tombol, jenisnya dititipkan di elemennya.
      Dua kolom dengan dua id pernah dipakai dan bekerja, tapi berarti dua
      penangan, dua id, dan dua tempat yang bisa lupa diperbarui. */
+  /* PAKET 435.2 butir 1: tombol kendali 160 × 40 berikon, label bawaan "Upload berkas" (jenisnya sudah di
+     judul kartunya). */
   const tombolUnggahAcc = (jenis, label) =>
-    `<button class="tombol kecil" data-unggahacc="${jenis}">${esc(label || ('Upload ' + (jenis === 'NERACA' ? 'Neraca' : 'Laba Rugi')))}</button>`;
+    `<button class="tombol kendali-tetap" data-unggahacc="${jenis}">${ikonAksi('impor')}<span>${esc(label || 'Upload berkas')}</span></button>`;
 
   /* Berkas dikirim base64 TELANJANG, tanpa awalan "data:…;base64,". Awalan
      yang ikut terkirim membuat Utilities.base64Decode melempar, dan galatnya
@@ -10039,9 +10099,10 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
                         nilai: 'bulan', label: 'Periode' };
 
   const RINGKAS_ACC = {
-    LR: [['penjualan', 'Penjualan'], ['hpp', 'Beban pokok'], ['laba_kotor', 'Laba kotor'],
-         ['beban', 'Beban operasional'], ['laba_bersih', 'Laba bersih']],
-    NERACA: [['aset', 'Aset'], ['kewajiban', 'Liabilitas'], ['ekuitas', 'Ekuitas']]
+    /* Butir ketiga = baris tebal (PAKET 435.2: daftar nama ↔ angka, jumlah pokoknya ditebalkan). */
+    LR: [['penjualan', 'Penjualan'], ['hpp', 'Beban pokok'], ['laba_kotor', 'Laba kotor', 1],
+         ['beban', 'Beban operasional'], ['laba_bersih', 'Laba bersih', 1]],
+    NERACA: [['aset', 'Aset', 1], ['kewajiban', 'Liabilitas'], ['ekuitas', 'Ekuitas']]
   };
   const JUDUL_ACC = { LR: 'Laba Rugi', NERACA: 'Neraca' };
 
@@ -10083,8 +10144,10 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     const w = $('#hasilAcc');
     if (!w) return;
     const lap = d.laporan || {};
+    /* PAKET 435.2 butir 1 (Usulan A): Keadaan berkas selebar layar, di bawahnya Laba Rugi | Neraca —
+       sebaris sama tinggi bila wadahnya ≥ 1040 px (ADR-0407), selebihnya satu kolom (app.css .acc-grid). */
     w.innerHTML = kartuRiwayatAcc(d.riwayat, d.periode) +
-                  ['LR', 'NERACA'].map((j) => kartuAcc(j, lap[j])).join('');
+                  '<div class="acc-grid">' + ['LR', 'NERACA'].map((j) => kartuAcc(j, lap[j], d.periode)).join('') + '</div>';
   }
 
   /**
@@ -10106,24 +10169,38 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     const sel = (ada, berjalan) => ada ? '<span class="lencana hijau">ada</span>'
       : (berjalan ? '<span class="lencana abu">belum waktunya</span>'
                   : '<span class="lencana merah">belum</span>');
-    return `<div class="kartu laporan-sempit">
-      <h3 class="judul-tab">Keadaan berkas</h3>
-      <div class="gulir-x">
-        <table class="tabel">
+    const punya = (r, j) => (r.ada || []).indexOf(j) !== -1;
+    const waktu = (r) => [(r.berkas || {}).LR, (r.berkas || {}).NERACA]
+      .filter(Boolean).map((x) => String(x.diunggah)).sort().pop();
+    const dilihat = (r) => r.periode === kini ? selaPil() + '<span class="lencana">dilihat</span>' : '';
+    /* PAKET 435.2 butir 1 (Usulan A). Dua bentuk dari data yang SAMA, CSS yang memilih menurut lebar
+       wadahnya (@container 1040 px): MATRIKS — bulan jadi kolom, terlama di kiri; baris Laba Rugi,
+       Neraca, Terakhir di-upload — di layar lebar, dan DAFTAR per bulan (bentuk lama) di bawahnya.
+       Judulnya kini TAMPIL: dulu h3.judul-tab, yang disembunyikan CSS di luar bilah tab (cacat kode). */
+    const urut = riwayat.slice().reverse();
+    const kls = (r) => r.periode === kini ? ' class="dilihat"' : '';
+    const matriks = `<table class="tabel acc-matriks">
+          <thead><tr><th>Berkas</th>${urut.map((r) => `<th${kls(r)}>${esc(bulanTeks(r.periode))}${dilihat(r)}</th>`).join('')}</tr></thead>
+          <tbody>
+            <tr><td>Laba Rugi</td>${urut.map((r) => `<td${kls(r)}>${sel(punya(r, 'LR'), r.periode === BULAN_BERJALAN())}</td>`).join('')}</tr>
+            <tr><td>Neraca</td>${urut.map((r) => `<td${kls(r)}>${sel(punya(r, 'NERACA'), r.periode === BULAN_BERJALAN())}</td>`).join('')}</tr>
+            <tr><td>Terakhir di-upload</td>${urut.map((r) => `<td${kls(r)}>${waktu(r) ? esc(waktuTampil(waktu(r))) : '—'}</td>`).join('')}</tr>
+          </tbody>
+        </table>`;
+    return `<div class="kartu acc-keadaan">
+      <div class="bar-alat"><h3>Keadaan berkas <span class="sub">${riwayat.length} bulan terakhir</span></h3></div>
+      <div class="gulir-x acc-matriks-wadah">${matriks}</div>
+      <div class="gulir-x acc-daftar-wadah">
+        <table class="tabel acc-daftar">
           <thead><tr><th>Bulan</th><th>Laba Rugi</th><th>Neraca</th>
             <th>Terakhir di-upload</th></tr></thead>
           <tbody>${riwayat.map((r) => {
             const berjalan = r.periode === BULAN_BERJALAN();
-            const lr = (r.ada || []).indexOf('LR') !== -1;
-            const nr = (r.ada || []).indexOf('NERACA') !== -1;
-            const waktu = [(r.berkas || {}).LR, (r.berkas || {}).NERACA]
-              .filter(Boolean).map((x) => String(x.diunggah)).sort().pop();
             return `<tr>
-              <td data-l="Bulan">${esc(bulanTeks(r.periode))}${
-                r.periode === kini ? selaPil() + '<span class="lencana">dilihat</span>' : ''}</td>
-              <td data-l="Laba Rugi">${sel(lr, berjalan)}</td>
-              <td data-l="Neraca">${sel(nr, berjalan)}</td>
-              <td data-l="Terakhir di-upload">${waktu ? esc(waktuTampil(waktu)) : '—'}</td>
+              <td data-l="Bulan">${esc(bulanTeks(r.periode))}${dilihat(r)}</td>
+              <td data-l="Laba Rugi">${sel(punya(r, 'LR'), berjalan)}</td>
+              <td data-l="Neraca">${sel(punya(r, 'NERACA'), berjalan)}</td>
+              <td data-l="Terakhir di-upload">${waktu(r) ? esc(waktuTampil(waktu(r))) : '—'}</td>
             </tr>`; }).join('')}</tbody>
         </table>
       </div>
@@ -10144,31 +10221,42 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
               <td class="kanan" data-l="Nilai">${x.nilai === null ? '' : rp(x.nilai)}</td>
             </tr>`).join('');
 
-  function kartuAcc(jenis, lap) {
+  function kartuAcc(jenis, lap, periode) {
     const judul = JUDUL_ACC[jenis];
+    /* PAKET 435.2 butir 1: kartu kosong = judul + bulan, lencana di kanan, satu tombol Upload. Bulan berjalan
+       (atau sesudahnya) "belum waktunya", bukan merah — ekspor finalnya memang belum bisa dibuat. */
     if (!lap) {
-      return `<div class="kartu">
-        <h3>${esc(judul)}</h3>
-        <p class="petunjuk">Belum ada berkas ${esc(judul)} untuk periode ini.</p>
-        <div class="aksi">${tombolUnggahAcc(jenis)}</div>
+      const bulan = bulanTeks(periode);
+      const awal = String(periode || '') >= BULAN_BERJALAN();
+      return `<div class="kartu acc-k acc-kosong" data-acc="${jenis}">
+        <div class="bar-alat"><h3>${esc(judul)}${bulan ? ' <span class="sub">' + esc(bulan) + '</span>' : ''}</h3><div style="flex:1"></div>${
+          awal ? '<span class="lencana abu">belum waktunya</span>' : '<span class="lencana merah">belum ada</span>'}</div>
+        <p class="petunjuk">Belum ada berkas ${esc(judul)} untuk ${bulan ? esc(bulan) : 'periode ini'}.</p>
+        <div class="acc-kaki"><div class="aksi">${tombolUnggahAcc(jenis)}</div></div>
       </div>`;
     }
     const baris = lap.baris || [];
     /* Paket 2 butir 2.6 tahap 2 (sumber luar POS): angka ringkas dari berkas Accurate → rincian berkas yang
-       sama di bawahnya; bukan Buku besar POS. */
-    return `<div class="kartu" data-bagian="Accurate ${esc(jenis)}">
-      <h3>${esc(judul)} <span class="sub">${esc(lap.periode_teks || '')}</span></h3>
-      <div class="petak-mini petak-uang" data-kotak-gulir='[data-bagian="Accurate ${esc(jenis)}"] .gulir-x'>
-        ${RINGKAS_ACC[jenis].map(([k, l]) =>
-          miniKons(l, rpAtau(lap.ringkas ? lap.ringkas[k] : null), 'dari berkas')).join('')}
+       sama di bawahnya; bukan Buku besar POS. PAKET 435.2: kotak angka jadi DAFTAR nama ↔ angka (≤ 720 px,
+       lima kotak di kartu setengah lebar menyisakan kotak yatim); tiap barisnya tetap menggulir ke rinciannya
+       (dulu data-kotak-gulir di wadah kotaknya). */
+    const keRinci = atributGulir('rincian ' + judul, '[data-bagian="Accurate ' + jenis + '"] .acc-rinci .gulir-x');
+    return `<div class="kartu acc-k" data-acc="${jenis}" data-bagian="Accurate ${esc(jenis)}">
+      <div class="bar-alat"><h3>${esc(judul)} <span class="sub">${esc(lap.periode_teks || '')}</span></h3></div>
+      <dl class="daftar-rinci acc-ringkas">
+        ${RINGKAS_ACC[jenis].map(([k, l, tebal]) =>
+          `<div ${tebal ? keRinci.replace('class="baris-klik"', 'class="baris-klik tebal"') : keRinci}><dt>${esc(l)}</dt><dd>${
+            rpAtau(lap.ringkas ? lap.ringkas[k] : null)}</dd></div>`).join('')}
+      </dl>
+      <div class="acc-kaki">
+        <p class="petunjuk">${esc(lap.nama_berkas)} · ${esc(waktuTampil(lap.diunggah))} ·
+           oleh ${esc(lap.oleh)} · ${baris.length} baris</p>
+        <div class="aksi">
+          ${tombolUnggahAcc(jenis, 'Ganti berkas')}
+          <button class="tombol kendali-tetap" data-rinciacc="${jenis}">Lihat rinciannya</button>
+        </div>
       </div>
-      <p class="petunjuk">${esc(lap.nama_berkas)} · ${esc(waktuTampil(lap.diunggah))} ·
-         oleh ${esc(lap.oleh)} · ${baris.length} baris · ${esc(lap.usaha || '')}</p>
-      <div class="aksi">
-        ${tombolUnggahAcc(jenis, 'Ganti berkas')}
-        <button class="tombol kecil" data-rinciacc="${jenis}">Lihat rinciannya</button>
-      </div>
-      <div id="rinci${jenis}" hidden>
+      <div id="rinci${jenis}" class="acc-rinci" hidden>
         <div class="gulir-x">
           <table class="tabel">
             <thead><tr><th>Keterangan</th><th class="kanan">Nilai</th></tr></thead>
@@ -10214,7 +10302,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
         miniKons(lk.deposit_nama || 'Deposit pulsa', rp(lk.deposit_pulsa), 'di aplikasi pulsa', atributSumber('pulsa', 'Buka menu Pulsa', 'layar', { ke: 'pulsa' })),
         miniKons(lk.piutang_nama || 'Piutang usaha', rp(lk.piutang), 'belum tertagih', atributSumber('piutang', 'Buka layar Piutang', 'layar', { ke: 'piutang' })),
         miniKons(lk.utang_nama || 'Utang usaha', rp(lk.utang), 'belum dibayar', atributSumber('utang', 'Buka layar Utang', 'layar', { ke: 'utang' }))
-      ]).join('');
+      ]);
     const minus = (lk.negatif || []).length
       ? `<p class="pesan peringatan"><strong>Saldo kas di bawah nol.</strong>
          Uang tunai tidak bisa kurang dari nol, jadi yang hilang bukan
@@ -10224,14 +10312,30 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
          <strong>Kas</strong> (pilih <em>di luar laci</em> untuk uang yang tidak
          lewat laci toko), lalu periksa lagi di Uji Kebenaran.</p>`
       : '';
-    return `<div class="kartu">
+    /* PAKET 435.2 butir 6: kolom menurut lebar KARTU (kartu-likuid = wadah @container), dari daftar kolom
+       yang sah untuk jumlah kotaknya (bagiKotak). */
+    return `<div class="kartu kartu-likuid">
       <h3>Kas &amp; likuiditas</h3>
-      <div class="petak-mini petak-uang">${kotak}</div>
+      <div class="petak-mini petak-uang" data-bagi="${bagiKotak(kotak.length)}">${kotak.join('')}</div>
       <p class="petunjuk">Kas &amp; setara ${rp(lk.kas_setara)} · ditambah deposit dan
          piutang, dikurangi utang → <strong>posisi likuid ${rp(lk.posisi)}</strong>.
          Semuanya dibaca dari buku besar yang sudah dijurnal, bukan dihitung ulang.</p>
       ${minus}
     </div>`;
+  }
+
+  /**
+   * PAKET 435.2 butir 6 — jumlah kolom yang SAH untuk n kotak, untuk atribut data-bagi.
+   * Pembagi n (≥ 2): tidak ada tempat kosong. Untuk n PRIMA juga k ≥ 3 yang menyisakan TEPAT satu tempat
+   * kosong (pemilik: "Sisakan 1 tempat kosong") — tidak pernah satu kotak sendirian di baris terakhir.
+   * CSS (app.css, @container bagi) memilih yang TERBESAR yang muat dengan kotak ≥ 174 px; tidak ada yang
+   * muat → satu kolom. Paling banyak 8 kolom (aturan CSS-nya sampai 8).
+   */
+  function bagiKotak(n) {
+    const prima = n > 2 && Array.from({ length: n - 2 }, (_, i) => i + 2).every((d) => n % d);
+    const k = [];
+    for (let c = 2; c <= Math.min(n, 8); c++) if (n % c === 0 || (prima && c >= 3 && n % c === c - 1)) k.push(c);
+    return k.join(' ');
   }
 
   /* `atribut` (Paket 2 butir 2.6): kotak saldo → Buku besar akunnya, gabungan → asal angka, dsb. */
@@ -13136,7 +13240,8 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
           judul: 'Diskon · ' + x.nama, baris: n.slice(0, 30).map((y) => ({ label: y.no_nota, nilai: Number(y.diskon) || 0, atribut: atributBukaNota(y.cabang, y.uuid) })),
           total: { label: 'Total diskon', nilai: Number(x.diskon) || 0 } }); };
       w.innerHTML = `
-        <div class="petak petak-uang petak-rapat" data-kotak-gulir='[data-bagian="Nota berdiskon"]'>
+        ${/* PAKET 435.2 butir 4: tiga kotak = tiga kolom di atas 620 px (petak-tiga); HP tetap daftar. */''}
+        <div class="petak petak-uang petak-rapat petak-tiga" data-kotak-gulir='[data-bagian="Nota berdiskon"]'>
           <div class="kartu statistik"><div class="label">Nota berdiskon</div>
             <div class="nilai">${r.nota_berdiskon}</div>
             <div class="meta-kecil">dari ${r.jumlah_nota} nota</div></div>
@@ -15077,7 +15182,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     /* Data terakhir dulu (bagian 500): simpanan per cabang layar. */
     await muatTersimpan('#isiReturbeli', 'returbeli', 'daftar_returbeli', { cabang: cabangDari('returbeli') }, () => API.daftarReturBeli({ cabang: cabangDari('returbeli') }), (rows) => {
       $('#isiReturbeli').innerHTML = `
-        <div class="kartu kartu-kerja">
+        <div class="kartu kartu-kerja" data-tab-isi="riwayat">
           <div class="bar-alat">
             ${pilihCabangHtml('returbeli')}
             <div style="flex:1"></div>
@@ -15090,7 +15195,6 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
             Selisihnya muncul karena harga beli berubah sejak barang itu masuk, dan sengaja dibukukan
             ke Selisih Persediaan alih-alih disamakan paksa — kalau disamakan, nilai persediaan di buku
             besar tidak lagi cocok dengan kartu stok.</p>
-          <h3 class="judul-tab">Riwayat retur beli</h3>
           ${tabel([
             { judul: 'Tanggal', tgl: true, kunci: 'tanggal' },
             { judul: 'No dokumen', render: r => `${esc(r.no_dokumen)}<div class="meta-kecil">oleh ${orangTampil(r.nama_user, r.id_user)}</div>` },
@@ -15104,10 +15208,365 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
             { judul: 'Penyelesaian', render: r => `<span class="lencana">${
                 r.penyelesaian === 'POTONG_UTANG' ? 'potong utang' : 'uang kembali'}</span>` }
           ], rows, { kosong: 'Belum ada retur beli', dataAttr: r => atributSumber('pembelian', 'Rincian retur ' + r.no_dokumen, 'returbeli', { uuid: r.uuid }) })}
-        </div>`;
+        </div>
+        <div class="kartu kartu-kerja" data-tab-isi="klaim" id="kartuKlaim">${isiKartuKlaim()}</div>`;
       $('#isiReturbeli')._rows = rows;
+      /* PAKET 435.1: klaim garansi ke supplier sebagai tab kedua (mock 435-b). */
+      pasangTabKartu($('#isiReturbeli'), 'returbeli', { riwayat: 'Riwayat retur beli', klaim: 'Klaim garansi' });
     });
+    await muatKlaim();
   }
+
+  /* ==================== KLAIM GARANSI KE SUPPLIER (PAKET 435.1, mock 435-b/c/d) ====================
+     Barang yang diklaim SUDAH keluar dari stok dan kerugiannya SUDAH dijurnal (retur jual berkondisi rusak,
+     pengajuan Barang Rusak yang disetujui). Klaim dibuat dengan MEMILIH barangnya; stok dan jurnal baru
+     bergerak saat hasil dari supplier dicatat (32_KlaimGaransi.gs). Satu nomor KG per barang. */
+  const SARING_KLAIM = { cabang: '', status: '' };
+  let klaimRows = null, klaimGalat = '', klaimBuka = null, klaimEd = null, selesaiEd = null;
+  const STATUS_SARING_KLAIM = [['', 'Semua status'], ['AKTIF', 'Belum selesai'], ['BELUM', 'Belum diserahkan'],
+    ['DI_SUPPLIER', 'Di supplier'], ['SELESAI', 'Selesai']];
+  const cocokStatusKlaim = (k, s) => !s || (s === 'AKTIF' ? (k.status === 'BELUM' || k.status === 'DI_SUPPLIER') : k.status === s);
+  const LENCANA_HASIL_KLAIM = { DIGANTI: ['Diganti barang baru', 'hijau'], POTONG_UTANG: ['Potong utang', 'hijau'],
+    UANG_KEMBALI: ['Uang kembali', 'hijau'], DITOLAK: ['Ditolak', 'merah'] };
+  /* "Rusak", bukan "Barang Rusak" (pemilik 17 Des 2026, di semua lebar): nomor BR-<cabang>/<yymm>/<nnnn> muat sebaris
+     di HP seperti baris Retur jual. Nama menu "Barang Rusak" dan akun 5-1300 tidak ikut berubah. */
+  const asalKlaim = (k) => (k.sumber === 'RETUR' ? 'Retur jual ' : 'Rusak ') + (k.no_sumber || '');
+  const lencanaKlaim = (k) => k.status === 'BELUM' ? ['Belum diserahkan', '']
+    : k.status === 'DI_SUPPLIER' ? ['Di supplier' + (k.hari_di_supplier != null ? ' · ' + k.hari_di_supplier + ' hari' : ''), 'kuning']
+    : k.status === 'BATAL' ? ['Dibatalkan', ''] : (LENCANA_HASIL_KLAIM[k.hasil] || [k.hasil_teks || 'Selesai', 'hijau']);
+  const ketKlaim = (k) => k.status === 'BELUM' ? 'dibuat ' + tglTampil(k.tanggal)
+    : k.status === 'DI_SUPPLIER' ? 'diserahkan ' + tglTampil(k.tanggal_serah)
+    : k.status === 'BATAL' ? 'dibatalkan' : 'selesai ' + tglTampil(k.tanggal_selesai) + (k.keterangan ? ' · ' + k.keterangan : '');
+  const bolehModalKlaim = () => !!(APP_STATE.flag && APP_STATE.flag.lihat_harga_modal);
+  const klaimDari = (u) => (klaimRows || []).find((k) => k.uuid === u) || (klaimBuka && klaimBuka.uuid === u ? klaimBuka : null);
+  /** Cabang yang bisa dipilih: lintas cabang = semua; selain itu cabang sesi + cabang yang muncul di daftar. */
+  const cabangKlaim = (rows) => [...new Set([APP_STATE.cabang,
+    ...(APP_STATE.flag && APP_STATE.flag.akses_lintas_cabang ? (APP_STATE.daftarCabang || []) : []),
+    ...(rows || []).map((k) => k.cabang)].filter(Boolean))].sort(urutNama);
+
+  /** Isi kartu tab "Klaim garansi" — dari klaimRows yang sudah dimuat; saringan di klien (satu panggilan). */
+  function isiKartuKlaim() {
+    if (klaimGalat) return '<div class="pesan galat">Daftar klaim gagal dimuat — ' + esc(klaimGalat) + '</div>';
+    if (!klaimRows) return '<div aria-busy="true" aria-label="Memuat">' + rangkaBaris(5, ['80%', '62%', '72%', '54%', '66%']) + '</div>';
+    const buat = bolehIzin('pembelian', 'buat'), modal = bolehModalKlaim();
+    const diCabang = klaimRows.filter((k) => !SARING_KLAIM.cabang || k.cabang === SARING_KLAIM.cabang);
+    const tampil = diCabang.filter((k) => cocokStatusKlaim(k, SARING_KLAIM.status));
+    const belum = diCabang.filter((k) => k.status === 'BELUM').length, diSup = diCabang.filter((k) => k.status === 'DI_SUPPLIER');
+    const nilaiSup = diSup.reduce((a, k) => a + (Number(k.modal) || 0), 0);
+    const opsi = (xs, v) => xs.map(([n, t]) => '<option value="' + esc(n) + '"' + (n === v ? ' selected' : '') + '>' + esc(t) + '</option>').join('');
+    const pil = (belum ? lencanaDash(belum + ' belum diserahkan', '') : '') +
+      (diSup.length ? lencanaDash(diSup.length + ' di supplier' + (modal ? ' · ' + rpTeks(nilaiSup) : ''), 'kuning') : '');
+    return '<div class="bar-alat">' +
+        '<select id="klaimCabang" class="kendali-tetap" aria-label="Cabang">' + opsi([['', 'Semua cabang']].concat(cabangKlaim(klaimRows).map((c) => [c, c])), SARING_KLAIM.cabang) + '</select>' +
+        '<select id="klaimStatus" class="kendali-tetap" aria-label="Status">' + opsi(STATUS_SARING_KLAIM, SARING_KLAIM.status) + '</select>' +
+        (buat ? '<div style="flex:1"></div>' + tombolTambah('btnKlaimBaru', 'Buat klaim') : '') + '</div>' +
+      barisKet([tampil.length ? 'klik baris untuk membuka rinciannya' : '']) +
+      (pil ? '<div class="pil-klaim">' + pil + '</div>' : '') +
+      tabel([
+        /* Tanpa kolom Cabang (pemilik 17 Des 2026, "1 buang"): kodenya sudah terbaca di nomor KG-<cabang>/<yymm>/<nnnn>. */
+        { judul: 'No klaim', render: (k) => esc(k.no) + '<div class="meta-kecil">' + esc(tglTampil(k.tanggal)) + '</div>' },
+        { judul: 'Barang', render: (k) => esc(k.nama) + '<div class="meta-kecil">' + qtySatuan(k.qty, k.satuan) + ' · ' + esc(asalKlaim(k)) + '</div>' },
+        { judul: 'Supplier', kunci: 'nama_supplier' },
+        ...(modal ? [{ judul: 'Modal', angka: true, nilai: (k) => Number(k.modal) || 0, render: (k) => rp(k.modal) }] : []),
+        { judul: 'Status', render: (k) => { const l = lencanaKlaim(k); return lencanaDash(l[0], l[1]) + '<div class="meta-kecil">' + esc(ketKlaim(k)) + '</div>'; } },
+        { judul: '', render: (k) => aksiBaris('Kg' + idAman(k.uuid), 'baris-klaim', [
+            k.status === 'BELUM' && buat && { label: 'Serahkan ke supplier', ikon: IKON.kirim, atribut: 'data-serah-klaim="' + esc(k.uuid) + '"' },
+            k.status === 'DI_SUPPLIER' && buat && { gaya: 'utama', label: 'Selesaikan', ikon: IKON.setujui, atribut: 'data-selesai-klaim="' + esc(k.uuid) + '"' },
+            k.status === 'BELUM' && buat && { gaya: 'bahaya', label: 'Batalkan klaim', ikon: IKON.hapus, atribut: 'data-batal-klaim="' + esc(k.uuid) + '"' }
+          ]) }
+      ], tampil, { kosong: klaimRows.length ? 'Tidak ada klaim dengan saringan ini' : 'Belum ada klaim garansi',
+        dataAttr: (k) => atributSumber('pembelian', 'Rincian klaim ' + k.no, 'dokumen', { jenis: 'KLAIM_GARANSI', uuid: k.uuid, cabang: k.cabang }) });
+  }
+  async function muatKlaim() {
+    if (!$('#kartuKlaim')) return;
+    try { klaimRows = (await API.daftarKlaim({})) || []; klaimGalat = ''; }
+    catch (e) { klaimGalat = (e && e.message) || String(e); }
+    const k = $('#kartuKlaim');
+    if (k) k.innerHTML = isiKartuKlaim();
+  }
+
+  /** Barang · supplier · diserahkan · nilai modal — kepala rincian dan panel Selesaikan (mock 435-d). */
+  const rinciKlaimHtml = (k) => '<dl class="daftar-rinci">' +
+    '<div><dt>Barang</dt><dd>' + esc(k.nama) + ' · ' + qtySatuan(k.qty, k.satuan) + '<div class="meta-kecil">' + esc(asalKlaim(k)) + '</div></dd></div>' +
+    '<div><dt>Supplier</dt><dd>' + esc(k.nama_supplier) + '</dd></div>' +
+    (k.tanggal_serah ? '<div><dt>Diserahkan</dt><dd>' + esc(tglTampil(k.tanggal_serah) +
+      (k.hari_di_supplier != null ? ' · ' + k.hari_di_supplier + ' hari di supplier' : '')) + '</dd></div>' : '') +
+    (k.modal != null ? '<div><dt>Nilai modal</dt><dd>' + rp(k.modal) + '</dd></div>' : '') + '</dl>';
+
+  /** Rincian satu klaim (klik baris, kartu stok, jurnal) — tindakannya di kaki sesuai statusnya. */
+  function tampilKlaim(k) {
+    klaimBuka = k;
+    const buat = bolehIzin('pembelian', 'buat'), l = lencanaKlaim(k);
+    const baris = (dt, dd) => '<div><dt>' + esc(dt) + '</dt><dd>' + dd + '</dd></div>';
+    const isi = '<dl class="daftar-rinci">' +
+      baris('No klaim', esc(k.no) + '<div class="meta-kecil">' + esc(tglTampil(k.tanggal) + ' · cabang ' + k.cabang) + '</div>') +
+      baris('Status', lencanaDash(l[0], l[1]) + '<div class="meta-kecil">' + esc(ketKlaim(k)) + '</div>') + '</dl>' +
+      rinciKlaimHtml(k) +
+      ((k.status === 'SELESAI' || k.keterangan || k.nama_pembuat) ? '<dl class="daftar-rinci">' +
+        (k.status === 'SELESAI' && k.nilai_supplier != null && k.hasil !== 'DITOLAK' ? baris('Nilai dari supplier', rp(k.nilai_supplier)) : '') +
+        (k.keterangan ? baris('Keterangan', esc(k.keterangan)) : '') +
+        (k.nama_pembuat ? baris('Dibuat oleh', esc(k.nama_pembuat) + '<div class="meta-kecil">' + esc(waktuTampil(k.waktu_buat)) + '</div>') : '') + '</dl>' : '');
+    const aksi = !buat ? '' : k.status === 'BELUM'
+      ? '<button class="tombol bahaya" data-batal-klaim="' + esc(k.uuid) + '">' + ikonAlat('hapus') + '<span>Batalkan klaim</span></button>' +
+        '<button class="tombol utama" data-serah-klaim="' + esc(k.uuid) + '">' + ikonAlat('kirim') + '<span>Serahkan ke supplier</span></button>'
+      : k.status === 'DI_SUPPLIER'
+        ? '<button class="tombol utama" data-selesai-klaim="' + esc(k.uuid) + '">' + ikonAlat('setujui') + '<span>Selesaikan</span></button>' : '';
+    bukaDokumen('Klaim ' + k.no, isi, '<button class="tombol" data-tutup="1">' + ikonAlat('batal') + '<span>Tutup</span></button>' + aksi);
+  }
+
+  /* ---- panel Buat klaim (mock 435-c) ---- */
+  async function formKlaim() {
+    const masih = bukaMemuatPanel('Buat klaim garansi');
+    let sup;
+    try { sup = (await API.daftarSupplier()) || []; }
+    catch (e) { if (masih()) tutupModal(); return toast('Daftar supplier tidak bisa dimuat — ' + ((e && e.message) || e), 'galat'); }
+    if (!masih()) return;
+    const cabang = SARING_KLAIM.cabang || APP_STATE.cabang;
+    klaimEd = { cabang, sumber: null, serah: false };
+    bukaPanel('Buat klaim garansi',
+      '<p class="petunjuk">Stok dan jurnal <strong>belum berubah</strong> saat klaim dibuat. Jurnal baru dibuat ketika hasil dari supplier dicatat.</p>' +
+      '<div class="grup"><label for="kgCabang">Cabang</label><select id="kgCabang" class="kendali-tetap">' +
+        cabangKlaim(klaimRows).map((c) => '<option value="' + esc(c) + '"' + (c === cabang ? ' selected' : '') + '>' + esc(c) + '</option>').join('') + '</select></div>' +
+      '<div class="grup"><label for="kgSupplier">Supplier</label><select id="kgSupplier">' +
+        urutkanOleh(sup.filter((s) => s.aktif), (s) => s.nama).map((s) => '<option value="' + esc(s.kode) + '">' + esc(s.nama || s.kode) + '</option>').join('') + '</select></div>' +
+      '<div class="grup"><label id="kgJudulBarang">Barang rusak ' + esc(cabang) + ' yang belum diklaim</label><div id="kgBarang"></div></div>' +
+      '<div class="grup"><label>Diserahkan ke supplier</label><div class="segmen" role="group" aria-label="Diserahkan ke supplier">' +
+        '<button type="button" class="pas" data-kg-serah="0" aria-pressed="true">Belum</button>' +
+        '<button type="button" data-kg-serah="1" aria-pressed="false">Hari ini</button></div></div>' +
+      '<div class="grup"><label for="kgKet">Keterangan</label><input type="text" id="kgKet" placeholder="mis. nomor tanda terima supplier"></div>' +
+      '<p class="petunjuk" style="margin:0" id="kgRingkas"></p><div id="pesanKlaim"></div>',
+      '<button class="tombol" data-tutup="1">' + ikonAlat('batal') + '<span>Batal</span></button>' +
+      '<button class="tombol utama" id="btnSimpanKlaim">' + ikonAlat('simpan') + '<span>Simpan klaim</span></button>');
+    await formKlaimBarang();
+  }
+  async function formKlaimBarang() {
+    const w = $('#kgBarang');
+    if (!w || !klaimEd) return;
+    const cabang = klaimEd.cabang;
+    klaimEd.sumber = null;
+    $('#kgJudulBarang').textContent = 'Barang rusak ' + cabang + ' yang belum diklaim';
+    w.innerHTML = '<div aria-busy="true" aria-label="Memuat">' + rangkaBaris(3, ['80%', '62%', '72%']) + '</div>';
+    hitungKlaimDipilih();
+    let rows;
+    try { rows = (await API.sumberKlaim({ cabang })) || []; }
+    catch (e) { if (klaimEd && klaimEd.cabang === cabang && $('#kgBarang')) $('#kgBarang').innerHTML = '<div class="pesan galat">' + esc((e && e.message) || e) + '</div>'; return; }
+    if (!klaimEd || klaimEd.cabang !== cabang || !$('#kgBarang')) return;   /* cabangnya sudah diganti lagi */
+    /* Nomor acuan per barang dibuat saat daftarnya dimuat: Simpan yang diulang mengirim nomor yang sama,
+       dan server menjawab "duplikat" — tidak menggandakan. */
+    rows.forEach((b) => { b._uuid = crypto.randomUUID ? crypto.randomUUID() : 'KG' + Date.now() + Math.random().toString(36).slice(2); });
+    klaimEd.sumber = rows;
+    $('#kgBarang').innerHTML = rows.length ? rows.map((b, i) =>
+      '<label class="cek kartu-cek" style="margin:0 0 8px"><input type="checkbox" data-kg-pilih="' + i + '">' +
+        '<span style="flex:1;min-width:0">' + esc(b.nama) + ' · ' + qtySatuan(b.qty, b.satuan) + '<div class="meta-kecil">' +
+          esc(asalKlaim(b) + (b.alasan === 'EXPIRED' ? ' · expired' : '') + ' · ' + tglTampil(b.tanggal_sumber)) + '</div></span>' +
+        (b.modal != null ? '<span style="white-space:nowrap">' + rp(b.modal) + '</span>' : '') + '</label>').join('')
+      : '<p class="petunjuk" style="margin:0">Tidak ada barang rusak di cabang ini yang belum diklaim.</p>';
+    hitungKlaimDipilih();
+  }
+  function hitungKlaimDipilih() {
+    const r = $('#kgRingkas');
+    if (!r || !klaimEd) return;
+    const pilih = [...document.querySelectorAll('[data-kg-pilih]:checked')].map((c) => (klaimEd.sumber || [])[Number(c.dataset.kgPilih)]).filter(Boolean);
+    const modal = pilih.reduce((a, b) => a + (Number(b.modal) || 0), 0);
+    r.innerHTML = pilih.length ? '<strong>' + pilih.length + ' barang dipilih' + (bolehModalKlaim() ? ' · modal ' + esc(rpTeks(modal)) : '') + '</strong>' +
+      ' — jadi ' + pilih.length + ' nomor klaim' : '';
+  }
+  async function simpanKlaim(btn) {
+    if (!klaimEd || !klaimEd.sumber) return;
+    const pilih = [...document.querySelectorAll('[data-kg-pilih]:checked')].map((c) => klaimEd.sumber[Number(c.dataset.kgPilih)]).filter(Boolean);
+    if (!pilih.length) return toast('Pilih minimal satu barang.', 'galat');
+    const kodeSup = nilai('kgSupplier');
+    if (!kodeSup) return toast('Pilih suppliernya.', 'galat');
+    btn.disabled = true;
+    try {
+      const r = await API.buatKlaim({ cabang: klaimEd.cabang, kode_supplier: kodeSup, serah: klaimEd.serah, keterangan: nilai('kgKet'),
+        barang: pilih.map((b) => ({ uuid: b._uuid, sumber: b.sumber, uuid_sumber: b.uuid_sumber, baris_sumber: b.baris_sumber })) });
+      const no = ((r && r.klaim) || []).map((k) => k.no).filter(Boolean);
+      klaimEd = null;
+      tutupModal();
+      toast(no.length + ' klaim dibuat: ' + no.join(', ') + '.', 'sukses');
+      await muatKlaim();
+    } catch (x) {
+      const p = $('#pesanKlaim');
+      if (p) p.innerHTML = '<div class="pesan galat">' + esc(x.message) +
+        (Array.isArray(x.detail) ? '<ul style="margin:8px 0 0 16px">' + x.detail.map((g) => '<li>' + esc(g) + '</li>').join('') + '</ul>' : '') + '</div>';
+      btn.disabled = false;
+    }
+  }
+
+  async function serahKlaim(u) {
+    const k = klaimDari(u);
+    if (!k) return;
+    if (!(await tanya('Serahkan ke supplier?',
+          '<p class="petunjuk">' + esc(k.no + ' · ' + k.nama + ' → ' + k.nama_supplier) + '. Tanggal serah dicatat hari ini; stok dan jurnal tidak berubah.</p>',
+          { ya: 'Serahkan' }))) return;
+    try {
+      await API.serahKlaim({ uuid: u });
+      tutupModal();
+      toast('Klaim ' + k.no + ' diserahkan ke supplier.', 'sukses');
+      await muatKlaim();
+    } catch (e) { toast(e.message, 'galat'); }
+  }
+  async function batalKlaim(u) {
+    const k = klaimDari(u);
+    if (!k) return;
+    if (!(await tanya('Batalkan klaim?',
+          '<p class="petunjuk">' + esc(k.no + ' · ' + k.nama) + '. Barangnya kembali bisa diklaim; stok dan jurnal tidak berubah.</p>',
+          { ya: 'Batalkan klaim', jenis: 'bahaya' }))) return;
+    try {
+      await API.batalKlaim({ uuid: u });
+      tutupModal();
+      toast('Klaim ' + k.no + ' dibatalkan.', 'sukses');
+      await muatKlaim();
+    } catch (e) { toast(e.message, 'galat'); }
+  }
+
+  /* ---- panel Selesaikan (mock 435-d) ---- */
+  const PILIHAN_HASIL_KLAIM = [
+    ['DIGANTI', 'Diganti barang baru', (k) => 'stok cabang kembali ' + qtySatuan(k.qty, k.satuan) + ' dengan modal asal'],
+    ['POTONG_UTANG', 'Potong utang', () => 'utang ke supplier ini berkurang'],
+    ['UANG_KEMBALI', 'Uang kembali', () => 'uang masuk ke kas atau bank yang dipilih'],
+    ['DITOLAK', 'Ditolak', () => 'tetap tercatat rugi, tanpa jurnal baru']];   /* ket = HTML (qtySatuan) */
+  const AKUN_METODE_KLAIM = { tunai: '1-1100 Kas di Tangan', transfer_bca: '1-1201 Bank BCA', transfer_bni: '1-1202 Bank BNI',
+    transfer_bri: '1-1203 Bank BRI', transfer_mandiri: '1-1204 Bank Mandiri' };
+  function formSelesaiKlaim(u) {
+    const k = klaimDari(u);
+    if (!k) return;
+    selesaiEd = { k, utang: null };
+    bukaPanel('Selesaikan klaim ' + k.no, rinciKlaimHtml(k) +
+      '<div class="grup" style="margin-top:16px"><label>Hasil dari supplier</label>' +
+        PILIHAN_HASIL_KLAIM.map(([v, t, ket]) => '<label class="cek kartu-cek" style="margin:0 0 6px;padding:10px 14px">' +
+          '<input type="radio" name="hasilKlaim" value="' + v + '"><span>' + esc(t) + '<div class="meta-kecil">' + ket(k) + '</div></span></label>').join('') + '</div>' +
+      '<div id="kgSelesaiIsi"></div><div id="pesanSelesaiKlaim"></div>',
+      '<button class="tombol" data-tutup="1">' + ikonAlat('batal') + '<span>Batal</span></button>' +
+      '<button class="tombol utama" id="btnSimpanSelesaiKlaim">' + ikonAlat('simpan') + '<span>Simpan hasil</span></button>');
+  }
+  const hasilKlaimDipilih = () => (document.querySelector('[name="hasilKlaim"]:checked') || {}).value || '';
+  const nilaiKlaimDiisi = () => Number(String(nilai('kgNilai') || '').replace(/\D/g, '')) || 0;
+  async function gambarHasilKlaim() {
+    const w = $('#kgSelesaiIsi');
+    if (!w || !selesaiEd) return;
+    const k = selesaiEd.k, hasil = hasilKlaimDipilih(), modal = Number(k.modal) || 0;
+    const kotakNilai = '<div class="grup"><label for="kgNilai">Nilai yang diakui supplier</label>' +
+      '<input type="text" inputmode="numeric" class="uang kendali-tetap" id="kgNilai" value="' + (k.modal != null ? ribuan(modal) : '') + '">' +
+      '<p class="petunjuk" style="margin:4px 0 0">Lebih dari modal → selisihnya masuk Pendapatan Lain-lain.</p></div>';
+    if (hasil === 'POTONG_UTANG') {
+      w.innerHTML = '<div class="grup"><label for="kgUtang">Utang yang dipotong</label><div id="kgUtangWadah">' + rangkaBaris(1, ['70%']) + '</div></div>' +
+        kotakNilai + '<div id="kgJurnal"></div>';
+      gambarJurnalKlaim();
+      if (!selesaiEd.utang) {
+        try { selesaiEd.utang = (await API.utangKlaim({ cabang: k.cabang, kode_supplier: k.kode_supplier })) || []; }
+        catch (e) { const uw = $('#kgUtangWadah'); if (uw) uw.innerHTML = '<div class="pesan galat">' + esc(e.message) + '</div>'; return; }
+      }
+      const uw = $('#kgUtangWadah');
+      if (!uw || hasilKlaimDipilih() !== 'POTONG_UTANG') return;
+      uw.innerHTML = selesaiEd.utang.length
+        ? '<select id="kgUtang">' + selesaiEd.utang.map((x) => '<option value="' + esc(x.uuid) + '">' +
+            esc((x.no || 'Tanpa nomor') + ' · ' + tglTampil(x.tanggal) + ' · sisa ' + rpTeks(x.sisa)) + '</option>').join('') + '</select>'
+        : '<div class="pesan info">Tidak ada utang ke ' + esc(k.nama_supplier) + ' di cabang ' + esc(k.cabang) + ' yang belum lunas — pilih Uang kembali.</div>';
+      return;
+    }
+    if (hasil === 'UANG_KEMBALI') {
+      w.innerHTML = '<div class="grup"><label for="kgMetode">Masuk ke</label><select id="kgMetode" class="kendali-tetap">' + opsiMetodeUang(false) + '</select></div>' +
+        kotakNilai + '<div id="kgJurnal"></div>';
+      return gambarJurnalKlaim();
+    }
+    w.innerHTML = hasil ? '<div id="kgJurnal"></div>' : '';
+    gambarJurnalKlaim();
+  }
+  /** Pratinjau jurnal — rumusnya sama dengan _jurnalKlaim di server: 5-1300 dipulihkan paling banyak sebesar modal. */
+  function gambarJurnalKlaim() {
+    const w = $('#kgJurnal');
+    if (!w || !selesaiEd) return;
+    const k = selesaiEd.k, hasil = hasilKlaimDipilih(), modal = Number(k.modal) || 0;
+    if (hasil === 'DITOLAK') {
+      w.innerHTML = '<div class="grup"><label>Jurnal yang akan dibuat</label><p class="petunjuk" style="margin:0">Tanpa jurnal — kerugian' +
+        (k.modal != null ? ' ' + esc(rpTeks(modal)) : '') + ' tetap tercatat di 5-1300 Barang Rusak / Hilang.</p></div>';
+      return;
+    }
+    const n = hasil === 'DIGANTI' ? modal : nilaiKlaimDiisi();
+    const debit = hasil === 'DIGANTI' ? '1-1400 Persediaan Barang Dagang' : hasil === 'POTONG_UTANG' ? '2-1100 Utang Usaha'
+      : (AKUN_METODE_KLAIM[nilai('kgMetode')] || 'Kas / bank');
+    if (k.modal == null) { w.innerHTML = ''; return; }   /* tanpa lihat_harga_modal: nilai modal tidak diketahui klien */
+    const pulih = Math.min(n, modal), lebih = n - pulih;
+    const baris = (dt, v) => '<div><dt>' + esc(dt) + '</dt><dd>' + rp(v) + '</dd></div>';
+    w.innerHTML = '<div class="grup"><label>Jurnal yang akan dibuat</label><dl class="daftar-rinci">' +
+      baris('Debit · ' + debit, n) + baris('Kredit · 5-1300 Barang Rusak / Hilang', pulih) +
+      (lebih > 0 ? baris('Kredit · 7-1100 Pendapatan Lain-lain', lebih) : '') + '</dl></div>';
+  }
+  async function simpanSelesaiKlaim(btn) {
+    if (!selesaiEd) return;
+    const k = selesaiEd.k, hasil = hasilKlaimDipilih();
+    if (!hasil) return toast('Pilih hasil dari supplier.', 'galat');
+    const p = { uuid: k.uuid, hasil };
+    if (hasil === 'POTONG_UTANG' || hasil === 'UANG_KEMBALI') {
+      p.nilai = nilaiKlaimDiisi();
+      if (!(p.nilai > 0)) return toast('Isi nilai yang diakui supplier.', 'galat');
+    }
+    if (hasil === 'POTONG_UTANG') { p.uuid_utang = nilai('kgUtang'); if (!p.uuid_utang) return toast('Pilih utang yang dipotong.', 'galat'); }
+    if (hasil === 'UANG_KEMBALI') p.metode = nilai('kgMetode');
+    const teks = (PILIHAN_HASIL_KLAIM.find((x) => x[0] === hasil) || [])[1];
+    if (!(await tanya('Simpan hasil klaim?',
+          '<p class="petunjuk">' + esc(k.no + ' · ' + teks) + (hasil === 'DITOLAK' ? ' — tanpa jurnal.' : ' — jurnalnya dicatat sekarang.') +
+          ' Hasil klaim tidak bisa diubah dari layar.</p>', { ya: 'Simpan hasil' }))) return;
+    btn.disabled = true;
+    try {
+      await API.selesaiKlaim(p);
+      selesaiEd = null;
+      tutupModal();
+      toast('Klaim ' + k.no + ' selesai: ' + teks + '.', 'sukses');
+      if (hasil === 'DIGANTI') await Sync.tarikStok();
+      await muatKlaim();
+    } catch (x) {
+      const w = $('#pesanSelesaiKlaim');
+      if (w) w.innerHTML = '<div class="pesan galat">' + esc(x.message) + '</div>';
+      btn.disabled = false;
+    }
+  }
+  /** Dashboard → Retur Beli › Klaim garansi. */
+  function bukaTabKlaim() {
+    _tabKartuTerakhir.returbeli = 'klaim';   /* pasangTabKartu (pos.js) membuka tab yang diingat */
+    bukaLayar('returbeli');
+  }
+
+  /* Pendengar klaim. Tindakan di dalam baris diperiksa sebelum klik barisnya (atributSumber, pendengar umum). */
+  document.addEventListener('click', (e) => {
+    const t = e.target;
+    if (!t.closest || document.body.classList.contains('tunggu')) return;
+    if (t.closest('#btnKlaimBaru')) return void formKlaim();
+    const a = (q) => t.closest('[' + q + ']')?.getAttribute(q);
+    let u;
+    if ((u = a('data-serah-klaim'))) return void serahKlaim(u);
+    if ((u = a('data-batal-klaim'))) return void batalKlaim(u);
+    if ((u = a('data-selesai-klaim'))) return void formSelesaiKlaim(u);
+    if (t.closest('[data-buka-klaim-garansi]')) return void bukaTabKlaim();
+    const seg = t.closest('[data-kg-serah]');
+    if (seg && klaimEd) {
+      klaimEd.serah = seg.dataset.kgSerah === '1';
+      seg.parentElement.querySelectorAll('[data-kg-serah]').forEach((b) => {
+        const ya = b === seg; b.classList.toggle('pas', ya); b.setAttribute('aria-pressed', String(ya));
+      });
+      return;
+    }
+    const s = t.closest('#btnSimpanKlaim');
+    if (s) return void simpanKlaim(s);
+    const s2 = t.closest('#btnSimpanSelesaiKlaim');
+    if (s2) return void simpanSelesaiKlaim(s2);
+  });
+  document.addEventListener('change', (e) => {
+    const t = e.target;
+    if (t.id === 'klaimCabang' || t.id === 'klaimStatus') {
+      SARING_KLAIM[t.id === 'klaimCabang' ? 'cabang' : 'status'] = t.value;
+      const k = $('#kartuKlaim');
+      if (k) k.innerHTML = isiKartuKlaim();
+      return;
+    }
+    if (t.id === 'kgCabang' && klaimEd) { klaimEd.cabang = t.value; return void formKlaimBarang(); }
+    if (t.dataset && t.dataset.kgPilih !== undefined) return void hitungKlaimDipilih();
+    if (t.name === 'hasilKlaim') return void gambarHasilKlaim();
+    if (t.id === 'kgMetode' || t.id === 'kgUtang') return void gambarJurnalKlaim();
+  });
+  document.addEventListener('input', (e) => { if (e.target.id === 'kgNilai') gambarJurnalKlaim(); });
 
   function formReturBeli() {
     lepasUuidDokumen('retur_beli');  // dokumen BARU — lihat uuidDokumen()
@@ -17061,10 +17520,12 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       </div>${pengajuanKas}`;
       return;
     }
+    const saldoTampil = saldo.filter((x) => tampilAkunKas(x.kode, x.jumlah));
     w.innerHTML = `
-      <div class="petak-mini petak-uang petak-empat petak-rapat">
+      ${/* PAKET 435.2 butir 6: kolom = pembagi terbesar jumlah kotak yang muat di #hasilKas (@container bagi). */''}
+      <div class="petak-mini petak-uang petak-rapat" data-bagi="${bagiKotak(saldoTampil.length)}">
         ${/* Paket 2 butir 2.6 tahap 3: kotak saldo → Buku besar akunnya, bulan akhir periode, cabang layar. */
-          saldo.filter((x) => tampilAkunKas(x.kode, x.jumlah)).map((x) => miniKons(x.nama, rp(x.jumlah), ketAkunKas(x.kode),
+          saldoTampil.map((x) => miniKons(x.nama, rp(x.jumlah), ketAkunKas(x.kode),
             atributBukaAkun(x.kode, String(nilai('kasSampai') || tanggalLokal()).slice(0, 7), cabangKas || '*'))).join('')}
       </div>
       <p class="petunjuk">Saldo di atas dibaca dari buku besar yang sudah dijurnal

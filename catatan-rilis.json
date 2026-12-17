@@ -1,5 +1,14 @@
 [
   {
+    "versi": "1.432.0",
+    "tanggal": "2026-12-17",
+    "isi": [
+      "Klaim garansi ke supplier: barang dari retur jual atau Barang Rusak bisa diklaim di Retur Beli › Klaim garansi, dipantau sampai ada hasilnya, dan Dashboard punya kartu Barang bermasalah.",
+      "Laporan keuangan lebih rapi: tepi kanan kartu sejajar, jumlah kolom kotak angka selalu membagi habis, dan di tablet saldo Kas & Bank tampil sebagai daftar.",
+      "\"Rp\" di baris total kembali ukuran biasa, dan setiap kolom cari punya tombol × untuk menghapus pencarian."
+    ]
+  },
+  {
     "versi": "1.431.0",
     "tanggal": "2026-12-16",
     "isi": [

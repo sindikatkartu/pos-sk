@@ -2337,7 +2337,9 @@ var IKON_SUMBER = {
   salin     : 'copy',
   /* PAKET 22.1: panah baris tab yang tidak muat (perangkat ber-mouse). */
   tab_kiri  : 'chevron-left',
-  tab_kanan : 'chevron-right'
+  tab_kanan : 'chevron-right',
+  /* PAKET 435.4: tombol × "Hapus pencarian" di kolom cari. BUKAN `batal` (x polos = Batal/Tutup). */
+  hapus_cari: 'circle-x'
 };
 
 var IKON = {
@@ -2510,7 +2512,8 @@ var IKON = {
   neraca    : '<path d="M12 3v18"/><path d="m19 8 3 8a5 5 0 0 1-6 0zV7"/><path d="M3 7h1a17 17 0 0 0 8-2 17 17 0 0 0 8 2h1"/><path d="m5 8 3 8a5 5 0 0 1-6 0zV7"/><path d="M7 21h10"/>',
   salin     : '<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
   tab_kiri  : '<path d="m15 18-6-6 6-6"/>',
-  tab_kanan : '<path d="m9 18 6-6-6-6"/>'
+  tab_kanan : '<path d="m9 18 6-6-6-6"/>',
+  hapus_cari: '<circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/>'
 };
 /** SVG ikon. Kosong bila namanya tidak dikenal — bukan ikon acak. */
 function ikonAksi(nama) {
@@ -2518,6 +2521,101 @@ function ikonAksi(nama) {
     ? '<svg class="ikon-svg" viewBox="0 0 24 24" aria-hidden="true">' + IKON[nama] + '</svg>'
     : '';
 }
+
+/* ==================== TOMBOL × "HAPUS PENCARIAN" (PAKET 435.4) ====================
+ * Permintaan kasir lewat pemilik 16 Des 2026: teks di kolom cari bersih sekali sentuh.
+ * SATU penolong untuk semua kolom cari. Daftarnya HAPUS_CARI_SASARAN; uji-hapus-cari.mjs
+ * menyisir daftar ini, jadi kolom cari baru cukup ditambahkan di sini (dan rutenya di ujinya).
+ *
+ * Tampak/hilangnya × diatur CSS (input:placeholder-shown ~ .hapus-cari), BUKAN listener:
+ * #inpCari dikosongkan PROGRAM tanpa event sesudah barang masuk keranjang — listener tidak
+ * akan tahu, dan × tertinggal di kolom kosong. Karena itu setiap kolom di daftar WAJIB
+ * ber-placeholder; tanpa placeholder :placeholder-shown tidak pernah cocok.
+ *
+ * Kolom yang belum punya wadah dibungkus span.kotak-hapus saat digambar — satu pengamat
+ * (MutationObserver) untuk seluruh dokumen, jadi templat layar tidak disunting satu per satu.
+ * Lebar/flex/margin dari style sebaris kolom pindah ke pembungkus: kotaknya tidak bergeser. */
+var HAPUS_CARI_SASARAN = [
+  '#inpCariMenu', '#inpCari', '#cariNotaRiwayat', '#cariBantuan', '#cariPelanggan',
+  '#lapProdukCari', '#lapNotaCari', '#cariTabelDash', '#cariProduk', '#labCari', '.cari-prd',
+  '#cariStok', '#beliPindai', '#poCari', '#mitraCari', '#ajukanCari', '#opPindai', '#opCari',
+  '#voidCari', '#returCari', '#rbCari', '#coaCari', '#nbCari'
+];
+/* Wadah yang sudah ada dan memeluk kolomnya pas (kotaknya = kotak kolom): tidak dibungkus lagi.
+   .pilih-produk: isinya kolom, input tersembunyi, dan .hasil-prd ber-position fixed. */
+var HAPUS_CARI_WADAH = '.kotak-cari, .sisi-cari-kotak, .pilih-produk';
+/* Gaya sebaris yang menentukan LETAK kolom di barisnya — milik pembungkus sesudah dibungkus. */
+var HAPUS_CARI_GAYA = ['width', 'max-width', 'min-width', 'flex-grow', 'flex-shrink', 'flex-basis',
+  'margin-top', 'margin-right', 'margin-bottom', 'margin-left'];
+
+function pasangHapusCari(inp) {
+  if (!inp || inp.dataset.hapusCari || inp.type === 'hidden' || !inp.parentElement) return;
+  inp.dataset.hapusCari = '1';
+  if (!inp.parentElement.matches(HAPUS_CARI_WADAH)) {
+    const w = document.createElement('span');
+    w.className = 'kotak-hapus';
+    HAPUS_CARI_GAYA.forEach((k) => {
+      const v = inp.style.getPropertyValue(k);
+      if (v) { w.style.setProperty(k, v); inp.style.removeProperty(k); }
+    });
+    /* Memindah kolom di DOM melepas fokusnya. Kolom yang menggambar ulang dirinya sambil
+       diketik (#coaCari) dibungkus saat sedang fokus. moveBefore (Chromium 133+) memindah
+       tanpa melepas fokus; peramban lain: fokus dan kursornya dikembalikan. */
+    const fokus = document.activeElement === inp;
+    let a = null, b = null;
+    if (fokus) { try { a = inp.selectionStart; b = inp.selectionEnd; } catch (e) { /* jenis tanpa seleksi */ } }
+    inp.before(w);
+    let pindah = false;
+    if (typeof w.moveBefore === 'function') { try { w.moveBefore(inp, null); pindah = true; } catch (e) { /* jatuh ke append */ } }
+    if (!pindah) w.append(inp);
+    if (fokus && document.activeElement !== inp) {
+      inp.focus({ preventScroll: true });
+      if (a != null) { try { inp.setSelectionRange(a, b); } catch (e) { /* jenis tanpa seleksi */ } }
+    }
+  }
+  const t = document.createElement('button');
+  t.type = 'button';
+  t.className = 'hapus-cari';
+  /* Tidak ikut urutan Tab: keyboard sudah punya cara mengosongkan (pilih semua + hapus). */
+  t.tabIndex = -1;
+  t.setAttribute('aria-label', 'Hapus pencarian');
+  t.title = 'Hapus pencarian';
+  /* body.tunggu mengunci semua button; × tetap hidup selama kolomnya hidup (Kasir & menu samping).
+     Di back office ia ikut kunci kotak ketik (app.css, aturan MENYIMPAN bagian 433). */
+  t.setAttribute('data-pita-ok', '');
+  t.innerHTML = ikonAksi('hapus_cari');
+  inp.after(t);
+}
+
+function pasangPengamatHapusCari() {
+  const sel = HAPUS_CARI_SASARAN.join(',');
+  const sisir = (n) => {
+    if (n.nodeType !== 1) return;
+    if (n.matches(sel)) pasangHapusCari(n);
+    n.querySelectorAll(sel).forEach(pasangHapusCari);
+  };
+  sisir(document.body);
+  new MutationObserver((catatan) => {
+    for (const c of catatan) c.addedNodes.forEach(sisir);
+  }).observe(document.body, { childList: true, subtree: true });
+  /* Fokus TIDAK boleh pindah ke tombol: tanpa preventDefault kolom kehilangan fokus (blur
+     terukur 1), keyboard HP menutup lalu membuka lagi, dan scanner mengetik ke tempat lain. */
+  const tahan = (e) => { if (e.target.closest && e.target.closest('.hapus-cari')) e.preventDefault(); };
+  document.addEventListener('pointerdown', tahan, true);
+  document.addEventListener('mousedown', tahan, true);
+  document.addEventListener('click', (e) => {
+    const t = e.target.closest && e.target.closest('.hapus-cari');
+    const inp = t && t.parentElement && t.parentElement.querySelector('input[data-hapus-cari]');
+    if (!inp) return;
+    inp.value = '';
+    /* Penangan layar menggambar ulang daftarnya seperti kolom dikosongkan dengan tangan. */
+    inp.dispatchEvent(new Event('input', { bubbles: true }));
+    /* #coaCari menggambar ulang kolomnya sendiri pada event itu: fokuskan kolom yang BARU. */
+    const kini = inp.isConnected ? inp : (inp.id && document.getElementById(inp.id));
+    if (kini && document.activeElement !== kini) kini.focus();
+  });
+}
+if (typeof document !== 'undefined' && typeof MutationObserver !== 'undefined' && document.body) pasangPengamatHapusCari();
 
 /**
  * JENIS SHIFT SEBUAH AKUN — dibaca dari NAMANYA (bagian 284).
@@ -2726,7 +2824,7 @@ if (typeof module !== 'undefined' && module.exports) {
                      urutNama, urutkanOleh, angkaUrut, desimalTampil, rangkaBaris,
                      tokenProduk, cocokProduk, cariProduk, teksProduk,
                      timEfektifBaris, petugasUntukPeran, lencanaStok,
-                     labelTimBaris, IKON, IKON_SUMBER, ikonAksi, jenisShiftAkun, jamShiftCocok, sapaanJam,
+                     labelTimBaris, IKON, IKON_SUMBER, ikonAksi, HAPUS_CARI_SASARAN, jenisShiftAkun, jamShiftCocok, sapaanJam,
                      angkaTelepon, cocokPelanggan, daftarTokoGrosir, jenisToko, kodePelangganBaku,
                      JENIS_VOID, JENIS_RETUR, uraiAlasan, rakitAlasan,
                      BANK_SEMUA, bankAktif, akunBankAktif, metodeBankAktif, saringBankAktif, metodeCabang,

@@ -779,6 +779,10 @@ const LIPAT_KOLOM = [
      di kolom aksinya dan tabelnya 727/708 px di 768. Aturan 21.11 butir 3 (masih lebih lebar sesudah ⋮ → kolom
      pendamping dilipat) dengan pola yang disetujui untuk Prapesan, Absensi, dan Aset: Cabang ke bawah kolom utamanya. */
   ['~Cabang|Supplier|Jatuh tempo|Telat|Sisa', 'Cabang>Supplier'],
+  /* PAKET 435.1: klaim garansi — di tablet 768 kolom Supplier patah 2–3 baris (catatan sesi diskusi); diawasi
+     pemicu 200 px seperti Status Laporan Pulsa, lalu Supplier turun ke bawah kolom induknya. Kolom Cabang dibuang
+     (pemilik 17 Des 2026): kodenya terbaca di nomor klaim. */
+  ['~No klaim|Barang|Supplier|Status', 'Supplier>Barang', 'Supplier'],
   /* ---- PAKET 22 (disetujui pemilik 13 Des 2026; mock dan ukurannya di PAKET.md 22.6, 22.11, 22.12, 22.14) ----
      Urutan penting: kolomLipatTabel memakai entri PERTAMA yang cocok — entri ber-Cabang ditulis sebelum yang tanpa. */
   // 22.6 — tabel yang lebih lebar dari kartunya
@@ -1007,6 +1011,9 @@ const HP_PERAN = ['judul', 'nilai', 'ket', 'sisa', 'aksi', 'aksi-bawah', 'aksi-m
  * tiga kolom bulan terakhir. `aksi-bawah=_` = kolom aksi tanpa kepala turun ke bawah baris (R6).
  */
 const PERAN_HP = [
+  /* PAKET 435.1: klaim garansi (mock 435-b HP) — kolom Modal hanya untuk lihat_harga_modal. */
+  ['No klaim|Barang|Supplier|Modal|Status|', 'judul=Barang; nilai=Modal; ket=No klaim,Supplier,Status'],
+  ['No klaim|Barang|Supplier|Status|', 'judul=Barang; ket=No klaim,Supplier,Status'],
   /* PAKET 17.2: rincian kiriman internal — tiap barang satu kartu ringkas yang menyebut dokumennya. */
   ['Dokumen|Barang|Qty|Modal satuan|Nilai modal', 'judul=Barang; nilai=Nilai modal; ket=Dokumen,Qty,Modal satuan'],
   /* PAKET 432.2: rincian satu kiriman — kartu per barang. */
@@ -2251,6 +2258,7 @@ const ISTILAH_LAZIM = {
       'Transfer bank': 'Bank Transfer', 'Rekening koran': 'Bank Statement', Rekonsiliasi: 'Reconciliation',
       'Mutasi kas': 'Cash Movements' },
     pembelian: { 'Daftar pembelian': 'Purchase List', Prapesan: 'Pre-Order' },
+    returbeli: { 'Riwayat retur beli': 'Purchase Return History', 'Klaim garansi': 'Warranty Claims' },
     kiriman: { Pengiriman: 'Shipments', 'Mutasi Saldo': 'Balance Movements', Rekonsiliasi: 'Reconciliation' },
     utang: { 'Belum lunas': 'Unpaid', 'Riwayat pembayaran': 'Payment History' },
     jurnal: { 'Jurnal penyesuaian': 'Adjusting Entries', 'Daftar koreksi': 'Corrections', 'Status periode': 'Period Status' },
@@ -9260,7 +9268,8 @@ const DOKUMEN_SUMBER = { NOTA: ['penjualan', 'Buka nota', 'nota'], PEMBELIAN: ['
   TRANSFER: ['transfer', 'Buka transfer', 'transfer'], OPNAME: ['opname', 'Buka stok opname', 'opname'],
   RETUR_BELI: ['pembelian', 'Buka retur beli', 'retur'], PRODUKSI: ['produksi', 'Buka produksi', 'tampil'],
   KAS: ['kas', 'Buka dokumen kas', 'tampil'], SHIFT: ['shift', 'Buka laporan shift', 'tampil'],
-  BARANG_RUSAK: ['rusak', 'Buka pengajuan barang rusak', 'tampil'] };   // PAKET 430.2
+  BARANG_RUSAK: ['rusak', 'Buka pengajuan barang rusak', 'tampil'],   // PAKET 430.2
+  KLAIM_GARANSI: ['pembelian', 'Buka klaim garansi', 'retur'] };   // PAKET 435.1
 /** d: { jenis, uuid, cabang, retur?, tanggal? } */
 function bukaDokumenSumber(d) {
   const j = DOKUMEN_SUMBER[d.jenis];
@@ -9298,7 +9307,7 @@ const SUMBER_JURNAL = { PENJUALAN: 'Nota', POS: 'Nota', VOID: 'Void nota', PEMBE
   PENYESUAIAN: 'Penyesuaian', PENYUSUTAN: 'Penyusutan', PEROLEHAN_ASET: 'Aset masuk',
   LEPAS_ASET: 'Aset keluar', TUTUP_TAHUN: 'Tutup tahun', PULSA: 'Pulsa',
   PRODUKSI: 'Produksi', PRODUKSI_BATAL: 'Batal produksi', INJECT: 'Isi saldo inject', INJECT_COCOK: 'Cocokkan saldo inject', INJECT_BONUS: 'Redeem bonus inject',
-  PRODUKSI_TERIMA: 'Terima produksi', BARANG_RUSAK: 'Barang rusak' };
+  PRODUKSI_TERIMA: 'Terima produksi', BARANG_RUSAK: 'Barang rusak', KLAIM_GARANSI: 'Klaim garansi' };
 
 /**
  * Jurnal sebuah dokumen (Paket 2 butir 2.6 B11): satu jurnal → langsung rinciannya; beberapa (jurnal +
@@ -10483,9 +10492,9 @@ function pasangEvent() {
         e.stopPropagation();
         inp.value = ''; clearTimeout(tunda); cariBantuan('');
       });
-      /* `search` berbunyi saat tombol silang bawaan peramban ditekan. Tanpa ini
-         menekan silang mengosongkan kolomnya tapi meninggalkan halaman tersaring
-         — kotak kosong yang menyembunyikan 26 bagian. */
+      /* `search` berbunyi saat Enter ditekan di kolom type=search (silang bawaan peramban
+         disembunyikan sejak PAKET 435.4; × "Hapus pencarian" mengirim event input).
+         Tanpa ini Enter tidak langsung menyaring. */
       inp.addEventListener('search', () => { clearTimeout(tunda); cariBantuan(inp.value); });
     }
   }

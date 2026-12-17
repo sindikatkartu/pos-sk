@@ -143,6 +143,7 @@ const API = (() => {
     'shift_belum_setor', 'arus_kas', 'filter_opname', 'daftar_retur', 'pantau_retur', 'cari_nota', 'daftar_perangkat',
     'daftar_minta_void', 'daftar_lini', 'keadaan_pulsa_pos', 'daftar_sumber_pulsa',
     'daftar_rusak', 'foto_rusak', 'daftar_expired',
+    'daftar_klaim', 'sumber_klaim', 'ringkas_klaim', 'utang_klaim',   /* PAKET 435.1 — membaca saja */
     'shift_pulsa_aktif', 'daftar_shift_pulsa', 'riwayat_koreksi_shift_pulsa', 'foto_pulsa',
     'rincian_shift_pulsa', 'saldo_pulsa_cabang', 'ringkasan_konsolidasi', 'accurate_periode',
     'daftar_jurnal_manual', 'daftar_koreksi', 'buku_besar', 'daftar_akun_bergerak', 'rincian_jurnal', 'jurnal_dokumen', 'rincian_nota',
@@ -301,6 +302,10 @@ const API = (() => {
     /* PAKET 430.2: pengajuan berkunci uuid, putusan menjawab "duplikat", isian expired
        hanya menulis tanggal yang berbeda — ketiganya aman diulang; tiga lainnya bacaan. */
     'ajukan_rusak', 'putus_rusak', 'isi_expired_pembelian', 'daftar_rusak', 'foto_rusak', 'daftar_expired',
+    /* PAKET 435.1: klaim garansi — buat berkunci uuid per barang, serah/batal/selesai menjawab
+       "duplikat" bila keadaannya sudah tercapai, dan potong utang ditandai di baris klaimnya. */
+    'buat_klaim', 'serah_klaim', 'batal_klaim', 'selesai_klaim',
+    'daftar_klaim', 'sumber_klaim', 'ringkas_klaim', 'utang_klaim',
     /* bagian 288: dua bacaan, dan menarik pengajuan yang sudah ditarik hanya
        memulangkan keadaannya — tidak menulis apa pun untuk kedua kalinya. */
     'cek_diskon', 'batal_diskon',
@@ -748,6 +753,15 @@ let _pernahJawab = false;
     fotoRusak:       (d) => panggil('foto_rusak', d, { timeout: 60000 }),
     isiExpiredPembelian: (d) => panggil('isi_expired_pembelian', d),
     daftarExpired:   (d, o) => panggil('daftar_expired', d || {}, { timeout: 90000, ...o }),
+    /* Klaim garansi ke supplier (PAKET 435.1). */
+    daftarKlaim:     (d, o) => panggil('daftar_klaim', d || {}, { timeout: 60000, ...o }),
+    sumberKlaim:     (d) => panggil('sumber_klaim', d || {}, { timeout: 60000 }),
+    ringkasKlaim:    (d, o) => panggil('ringkas_klaim', d || {}, { timeout: 90000, ...o }),
+    utangKlaim:      (d) => panggil('utang_klaim', d || {}),
+    buatKlaim:       (d) => panggil('buat_klaim', d, { timeout: 60000 }),
+    serahKlaim:      (d) => panggil('serah_klaim', d),
+    batalKlaim:      (d) => panggil('batal_klaim', d),
+    selesaiKlaim:    (d) => panggil('selesai_klaim', d, { timeout: 60000 }),
 
     stokTerkini:     (d, o) => panggil('stok_terkini', d, { timeout: 60000, ...o }),
     kartuStok:       (d) => panggil('kartu_stok', d),
