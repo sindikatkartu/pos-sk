@@ -89,7 +89,8 @@ const rpTeks = (n) => CONFIG.MATA_UANG + ' ' +
  */
 const rpKalimat = (n) => {
   const x = Math.round(Number(n) || 0);
-  const t = CONFIG.MATA_UANG + ' ' + new Intl.NumberFormat(CONFIG.LOCALE).format(Math.abs(x));
+  /* PAKET 436.1 B6: spasi TAK-PUTUS — "Rp" tidak tertinggal sendirian di ujung baris, angkanya di baris berikut. */
+  const t = CONFIG.MATA_UANG + '\u00a0' + new Intl.NumberFormat(CONFIG.LOCALE).format(Math.abs(x));
   return x < 0 ? '(-' + t + ')' : t;
 };
 /**
@@ -1646,6 +1647,7 @@ function pasangPengawasTabel() {
   lipatPetunjuk(document.body);
   segarkanFilterHp(document.body);
   tukarTeksCariHp(document.body);
+  rapikanIsian(document.body);
   new MutationObserver((daftarUbah) => {
     for (const u of daftarUbah) for (const n of u.addedNodes) {
       rapikanTabel(n);
@@ -1656,6 +1658,7 @@ function pasangPengawasTabel() {
       segarkanFilterHp(n);
       tukarTeksCariHp(n);
       lipatKartuDash(n);
+      rapikanIsian(n);
     }
   }).observe(document.body, { childList: true, subtree: true });
   /* Paket 5 (HP ringkas): ⋮ unduh (5.6) dan ketuk baris ringkas (5.1). */
@@ -2208,7 +2211,8 @@ function kelompokMenu(daftar) {
    satu-satunya penyelamat adalah service worker yang mungkin belum terpasang
    pada kunjungan pertama. Hash tidak pernah sampai ke server sama sekali.  */
 /* `#/sistem/absensi`: bagian Pengaturan Sistem yang terbuka (PAKET 12.2) — id layarnya tetap potongan pertama. */
-const idDariHash = () => (String(location.hash).match(/^#\/([a-z0-9_-]+)(?:\/[a-z0-9_-]+)?$/i) || [])[1] || '';
+/* PAKET 436.1 B10: `#/laporan/laba-rugi?p=7` — tab (potongan kedua) dan periode (?p=) ikut diingat; lihat Alamat. */
+const idDariHash = () => (String(location.hash).match(/^#\/([a-z0-9_-]+)(?:\/[a-z0-9_-]+)?(?:\?[^#]*)?$/i) || [])[1] || '';
 
 /* Hash boleh datang dari LUAR — diketik, ditempel dari obrolan, atau tersimpan
    sebagai bookmark oleh orang yang perannya sejak itu diganti. `bukaLayar`
@@ -2328,7 +2332,7 @@ function pasangPanahTab(akar) {
         s.innerHTML = '<span>' + (arah === 'kiri' ? ikonAksi('tab_kiri') : ikonAksi('tab_kanan')) + '</span>';
         s.addEventListener('click', (e) => {
           e.stopPropagation();
-          bar.scrollBy({ left: (arah === 'kiri' ? -1 : 1) * bar.clientWidth * 0.8, behavior: 'smooth' });
+          bar.scrollBy({ left: (arah === 'kiri' ? -1 : 1) * bar.clientWidth * 0.8, behavior: gayaGulir() });
         });
         return s;
       };
@@ -2349,6 +2353,42 @@ function pasangPanahTab(akar) {
     segarkanPanahTab(bar);
   });
 }
+/** PAKET 436.1 B4 + B5 + translate: dijalankan pengamat global untuk tiap simpul yang ditambahkan.
+    B4 — label lepas (`<label>Teks</label>` lalu kolomnya) disambungkan ke kolomnya lewat for/id: ketuk label = kolom
+         difokus, pembaca layar mendapat nama kolom. Hanya bila kolomnya SATU-SATUNYA di pembungkus yang sama (atau
+         saudara tepat sesudahnya) — ragu = dibiarkan.
+    B5 — isian non-login tanpa autocomplete: autocomplete="off" + spellcheck="false" (saran isi-otomatis Chrome
+         Android menutupi isian; garis merah ejaan di nama barang/SKU). Isian yang sudah punya autocomplete (login,
+         PIN) tidak disentuh.
+    translate="no" — sel tabel, <code>, dan .kode-utuh/.kode-redup yang isinya satu kode (SKU, barcode, nomor nota): penerjemah peramban
+         tidak mengubah "SK01-SLW/2612/00071" atau "CHG-001". */
+let _idLabelOtomatis = 0;
+const KOLOM_ISIAN = 'input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]), select, textarea';
+const POLA_KODE_SEL = /^(?=.*\d)[A-Z0-9][A-Z0-9._\/-]{3,}$/;
+function rapikanIsian(n) {
+  if (!n || n.nodeType !== 1) return;
+  const semua = (sel) => (n.matches(sel) ? [n] : []).concat(Array.from(n.querySelectorAll(sel)));
+  for (const l of semua('label:not([for])')) {
+    if (l.querySelector('input, select, textarea')) continue;   // label membungkus kolomnya: sudah tersambung
+    let k = l.nextElementSibling && l.nextElementSibling.matches(KOLOM_ISIAN) ? l.nextElementSibling : null;
+    if (!k && l.parentElement) {
+      const kk = Array.from(l.parentElement.children).filter((c) => c.matches(KOLOM_ISIAN));
+      if (kk.length === 1) k = kk[0];
+    }
+    if (!k) continue;
+    if (!k.id) k.id = 'isianOtomatis' + (++_idLabelOtomatis);
+    l.htmlFor = k.id;
+  }
+  for (const i of semua('input[type=text], input[type=search], input[type=number], input[type=tel], input[type=email], input:not([type]), textarea')) {
+    if (i.hasAttribute('autocomplete')) continue;
+    i.setAttribute('autocomplete', 'off');
+    if (!i.hasAttribute('spellcheck')) i.setAttribute('spellcheck', 'false');
+  }
+  for (const c of semua('td, code, .kode-utuh, .kode-redup')) {
+    if (c.childElementCount || c.hasAttribute('translate')) continue;
+    if (POLA_KODE_SEL.test(c.textContent.trim())) c.setAttribute('translate', 'no');
+  }
+}
 function tulisJudulLayar() {
   const h = $('#judulLayar');
   if (!h) return;
@@ -2362,7 +2402,7 @@ function tulisJudulLayar() {
   if (h.dataset.jejak === kunci && h.childNodes.length) return;
   h.dataset.jejak = kunci;
   h.textContent = '';
-  if (!m) return;
+  if (!m) { document.title = 'SINDIKAT KARTU'; return; }
   const tambah = (kelas, teks, hias) => { const s = document.createElement('span'); s.className = kelas; s.textContent = teks; if (hias) s.setAttribute('aria-hidden', 'true'); h.appendChild(s); };
   /* Kasir dikecualikan (pemilik 22 Nov 2026): layar Kasir tidak diutak-atik, judulnya
      tetap "Kasir" saja di semua lebar — tanpa grup di depannya. Dijaga uji-judul-alamat. */
@@ -2376,6 +2416,8 @@ function tulisJudulLayar() {
      di bawah judul tiga bagian. */
   h.title = m.id === 'kasir' ? '' : [m.grup && (ISTILAH_LAZIM.grup[m.grup] || m.grup), ISTILAH_LAZIM.menu[m.id] || m.label,
     tab && istilahTab(m.id, tab)].filter(Boolean).join(' › ');
+  /* PAKET 436.1 B9: judul tab peramban ikut layar — di PC semua tab dulu bernama "SINDIKAT KARTU". */
+  document.title = (tab ? m.label + ' › ' + tab : m.label) + ' — SINDIKAT KARTU';
 }
 /* Huruf induk disamakan dengan bagian yang dibuka (ADR-0583), jadi di tablet tegak
    judul terpanjang tidak muat ("Laporan › Laporan Keuangan › Kerugian persediaan"
@@ -2391,7 +2433,7 @@ window.addEventListener('resize', () => ringkasJudulLayar(), { passive: true });
 let _jadwalJudulLayar = 0;
 const pengamatJudulLayar = typeof MutationObserver === 'function' ? new MutationObserver(() => {
   if (_jadwalJudulLayar) return;
-  _jadwalJudulLayar = requestAnimationFrame(() => { _jadwalJudulLayar = 0; tulisJudulLayar(); });
+  _jadwalJudulLayar = requestAnimationFrame(() => { _jadwalJudulLayar = 0; tulisJudulLayar(); Alamat.tulis(); });
 }) : null;
 
 /* ---------- Kelompok nav yang bisa dilipat --------------------------------
@@ -3345,6 +3387,108 @@ function pindahTitikTab(el) {
   (el && item.indexOf(el) !== -1 ? el : item[0]).tabIndex = 0;
 }
 
+/* ==================== ALAMAT: tab, periode, dan posisi gulir (PAKET 436.1 B10) ====================
+   Pemilik memilih "Terima" (16 Des 2026): tab dan saringan diingat di alamat halaman, posisi gulir pulih saat Back.
+   - Alamat DITULIS dengan replaceState (tidak menambah langkah riwayat): Back tetap pindah ke layar sebelumnya,
+     lalu layar itu dibuka kembali di tab, periode, dan posisi gulir terakhirnya.
+   - Tab ditulis hanya bila BUKAN tab pertama, periode hanya bila diganti orang — alamat bawaan tetap `#/kas`.
+   - Kasir, Pengaturan Sistem, dan Bantuan dilewati: Kasir tidak diutak-atik, dua lainnya punya bagiannya sendiri.
+   - Pulih: tab diklik dan periode dipilih SETELAH layarnya menggambar (ditunggu ≤ 8 dtk), gulir dipulihkan saat
+     isinya sudah cukup tinggi. Hanya untuk Back/Maju dan alamat yang dibuka langsung; klik menu = dari atas. */
+const Alamat = {
+  LEWATI: ['kasir', 'sistem', 'bantuan'],
+  gulir: {},           // hash → scrollTop terakhir layar itu
+  periodeDiubah: {},   // id layar → periode pernah diganti orang pada kunjungan ini
+  dariRiwayat: false,
+  _slug: (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, ''),
+  _layar: (id) => document.getElementById('layar' + id[0].toUpperCase() + id.slice(1)),
+  _tab(el) {
+    const tb = Array.from(el.querySelectorAll('.tab-modal')).find((t) => t.offsetParent !== null);
+    if (!tb) return null;
+    const tombol = Array.from(tb.querySelectorAll('button')).filter((b) => b.offsetParent !== null);
+    return { tombol, aktif: tombol.find((b) => b.classList.contains('aktif')) };
+  },
+  _periode: (el) => Array.from(el.querySelectorAll('select.periode-pilih')).find((s) => s.offsetParent !== null),
+  /** Tulis keadaan layar aktif ke alamat (tanpa langkah riwayat baru). */
+  tulis() {
+    const id = layarKini;
+    if (!id || Alamat.LEWATI.includes(id) || idDariHash() !== id) return;
+    const el = Alamat._layar(id);
+    if (!el) return;
+    let h = '#/' + id;
+    const t = Alamat._tab(el);
+    if (t && t.aktif && t.aktif !== t.tombol[0]) { const s = Alamat._slug(teksTab(t.aktif)); if (s) h += '/' + s; }
+    const p = Alamat._periode(el);
+    if (p && Alamat.periodeDiubah[id]) {
+      let v = p.value;
+      if (v === 'kustom') {
+        const r = Periode._kustom[p.id], d = r && document.getElementById(r.o.dari), s = r && r.o.sampai && document.getElementById(r.o.sampai);
+        v = d && s && d.value && s.value ? 'kustom.' + d.value + '.' + s.value : '';
+      }
+      if (v) h += '?p=' + encodeURIComponent(v);
+    }
+    if (location.hash !== h) history.replaceState(null, '', h);
+  },
+  /** Dipanggil bukaLayar SEBELUM layar berganti: posisi gulir layar lama disimpan atas alamatnya. */
+  simpan(idLama) {
+    if (!idLama || Alamat.LEWATI.includes(idLama)) return;
+    const el = Alamat._layar(idLama);
+    if (el) Alamat.gulir['#/' + idLama + (location.hash.startsWith('#/' + idLama) ? location.hash.slice(2 + idLama.length) : '')] = el.scrollTop;
+  },
+  /** Dipanggil bukaLayar SESUDAH layar dibuka: pulihkan tab/periode dari alamat, dan gulir bila datang dari riwayat. */
+  pulihkan(id) {
+    const dariRiwayat = Alamat.dariRiwayat;
+    Alamat.dariRiwayat = false;
+    Alamat.periodeDiubah[id] = false;
+    if (Alamat.LEWATI.includes(id)) return;
+    const hash = location.hash;
+    const m = hash.match(/^#\/[a-z0-9_-]+(?:\/([a-z0-9_-]+))?(?:\?p=([^&#]*))?$/i) || [];
+    let tab = m[1] || '', per = m[2] ? decodeURIComponent(m[2]) : '';
+    const gulir = dariRiwayat ? Alamat.gulir[hash] : null;
+    if (!tab && !per && !gulir) return;
+    const el = Alamat._layar(id);
+    if (!el) return;
+    const batas = Date.now() + 8000;
+    const langkah = () => {
+      if (layarKini !== id || Date.now() > batas) return true;
+      if (tab) {
+        const t = Alamat._tab(el);
+        const b = t && t.tombol.find((x) => Alamat._slug(teksTab(x)) === tab);
+        if (!b) return false;
+        if (!b.classList.contains('aktif')) b.click();
+        tab = '';
+        return false;   // tunggu isi tab baru tergambar
+      }
+      if (per) {
+        const p = Alamat._periode(el);
+        if (!p || !p.dataset.periodeSiap) return false;
+        const k = per.match(/^kustom\.(\d{4}-\d{2}-\d{2})\.(\d{4}-\d{2}-\d{2})$/);
+        const r = Periode._kustom[p.id];
+        if (k && r) { Periode.isi(r.o, k[1], k[2]); r.selesai(); }
+        else if (!k && Array.from(p.options).some((o) => o.value === per) && p.value !== per) { p.value = per; p.dispatchEvent(new Event('change', { bubbles: true })); }
+        Alamat.periodeDiubah[id] = true;
+        per = '';
+        return false;
+      }
+      if (gulir) {
+        if (el.scrollHeight - el.clientHeight < gulir) return false;   // isinya belum setinggi itu
+        el.scrollTop = gulir;
+      }
+      return true;
+    };
+    if (langkah()) return;
+    const mo = new MutationObserver(() => { if (langkah()) { mo.disconnect(); clearTimeout(akhir); } });
+    mo.observe(el, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+    const akhir = setTimeout(() => mo.disconnect(), 8000);
+  }
+};
+document.addEventListener('change', (e) => {
+  if (e.isTrusted && e.target && e.target.matches && e.target.matches('select.periode-pilih') && layarKini) {
+    Alamat.periodeDiubah[layarKini] = true;
+    requestAnimationFrame(() => Alamat.tulis());
+  }
+}, true);
+
 let _tanyaPindahJalan = false;
 function bukaLayar(id) {
   /* Pengaturan Sistem dengan perubahan belum disimpan (PAKET 12.2): pindah layar ditanya dulu, dari jalur mana pun
@@ -3356,6 +3500,7 @@ function bukaLayar(id) {
     Admin.tanyaBuangUbahanSistem().then((ok) => { _tanyaPindahJalan = false; if (ok) bukaLayar(id); }, () => { _tanyaPindahJalan = false; });
     return;
   }
+  if (layarKini !== id) Alamat.simpan(layarKini);   // PAKET 436.1 B10
   layarKini = id;
   /* Pita hasil back office tidak dibawa ke Kasir (bagian 473): di sana pita
      melayang, dan tiga pita sisa menutup kotak scan barcode. */
@@ -3396,6 +3541,7 @@ function bukaLayar(id) {
   const m = MENU.find(x => x.id === id);
   menuJudulLayar = m || null;
   tulisJudulLayar();
+  Alamat.pulihkan(id);   // PAKET 436.1 B10: tab/periode dari alamat; gulir bila lewat Back
   /* Tab baru tergambar sesudah data layarnya tiba, dan berganti saat ditekan:
      layar yang aktif diamati, judulnya ditulis ulang bila tab aktifnya berubah.
      Kasir tidak bertab dan tidak diamati (aturan tetap: Kasir tidak diutak-atik). */
@@ -3460,8 +3606,10 @@ function bukaLaci() {
   /* Fokus masuk ke dalam laci. Tanpa ini pembaca layar tetap membaca halaman
      di belakang tirai, dan Tab pertama membawa orang ke bar atas yang justru
      sedang tertutup — mereka menekan Enter pada tombol yang tidak terlihat. */
+  /* PAKET 436.1 B3: di layar sentuh yang pertama BUKAN kotak cari menu (keyboard akan menutupi laci). */
   const f = fokusSisi();
-  if (f.length) f[0].focus();
+  const pertama = mouseHalus() ? f[0] : f.find((el) => !el.matches('input, textarea'));
+  if (pertama) pertama.focus();
 }
 function tutupLaci() {
   const tadinyaBuka = $('#sisi').classList.contains('buka');
@@ -6447,7 +6595,7 @@ function menujuKartu(idLayar, idKartu, selektorFokus) {
   bukaLayar(idLayar);
   const kartu = document.getElementById(idKartu);
   if (!kartu) return;
-  kartu.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  kartu.scrollIntoView({ block: 'center', behavior: gayaGulir() });
   kartu.classList.remove('sorot');
   void kartu.offsetWidth;              // paksa reflow agar animasi bisa diulang
   kartu.classList.add('sorot');
@@ -7674,7 +7822,8 @@ async function bukaDokumenPelanggan(kode) {
   const pel = ((LAP.data.pelanggan || {}).pelanggan || []).find(x => x.kode === kode);
   if (!pel) return;
   /* Rangka, bukan kata "Memuat…" (bagian 470). */
-  Admin.modal(pel.nama, '<div id="dokPelangganIsi">' + rangkaDaftar(6, ['88%', '70%', '82%', '64%']) + '</div>');
+  /* Panel dokumen, bukan pop-up (PAKET 436.6, ADR-0584 "Dokumen + formulir besar"). */
+  Admin.dokumen(pel.nama, '<div id="dokPelangganIsi">' + rangkaDaftar(6, ['88%', '70%', '82%', '64%']) + '</div>');
   let d;
   try {
     d = await API.laporanNota({ dari: LAP.dari, sampai: LAP.sampai, cabang: LAP.cabang,
@@ -7685,7 +7834,7 @@ async function bukaDokumenPelanggan(kode) {
   }
   /* Modal sudah ditutup / diganti selama menunggu: jangan menimpa yang lain. */
   if (!$('#dokPelangganIsi')) return;
-  Admin.modal(pel.nama, `<div class="dok-pelanggan">${isiDokumenPelanggan(pel, d, false)}</div>`,
+  Admin.dokumen(pel.nama, `<div class="dok-pelanggan">${isiDokumenPelanggan(pel, d, false)}</div>`,
     `<button class="tombol" data-tutup="1">${ikonAksi('batal')}<span>Tutup</span></button>` +
     `<button class="tombol" id="btnCetakPelanggan">${ikonAksi('cetak')}<span>Cetak A4</span></button>`);
   $('#btnCetakPelanggan')?.addEventListener('click', () =>
@@ -10729,6 +10878,7 @@ function pasangEvent() {
       if (layarKini) location.hash = '#/' + layarKini;
       return;
     }
+    Alamat.dariRiwayat = true;   // PAKET 436.1 B10: Back/Maju/alamat ditempel → gulir ikut dipulihkan
     bukaLayar(id);
   });
 

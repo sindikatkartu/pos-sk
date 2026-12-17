@@ -2617,7 +2617,7 @@ tr.pisah td { border-top: 1px solid var(--garis); }
 [data-kotak-gulir] > .mini > .mini-kepala { display: flex; align-items: center; gap: 6px; }
 .kartu.statistik.baris-klik > .label { display: flex; align-items: center; gap: 6px; }
 .kartu.statistik.baris-klik > .label::after { content: '›'; margin-left: auto; color: var(--teks-redup); font-size: 1.1em; line-height: 1; }
-.kartu.statistik.baris-klik:hover { box-shadow: var(--bayang-1); outline: 1px solid var(--garis-kuat); }
+.kartu.statistik.baris-klik:hover { box-shadow: var(--bayang-kartu); outline: 1px solid var(--garis-kuat); }   /* PAKET 436.1: bayangan tetap, tidak mengecil saat hover */
 .kartu.statistik.baris-klik:focus-visible { outline: 2px solid var(--utama); outline-offset: 2px; }
 .sorot-sumber { animation: sorotSumber 1.6s ease-out; }
 /* Tangga umur Piutang/Utang menyaring daftar di tempat (saringUmur, admin.js). */
@@ -2628,7 +2628,7 @@ tr.pisah td { border-top: 1px solid var(--garis); }
 [data-umur-aktif="h90"] tbody > tr[data-umur]:not([data-umur="h90"]),
 [data-umur-aktif="lebih"] tbody > tr[data-umur]:not([data-umur="lebih"]) { display: none !important; }
 @keyframes sorotSumber { 0%, 40% { box-shadow: 0 0 0 3px rgba(var(--utama-rgb), .55); } 100% { box-shadow: 0 0 0 3px rgba(var(--utama-rgb), 0); } }
-.mini.baris-klik:hover { border-color: var(--garis-kuat); box-shadow: var(--bayang-1); }
+.mini.baris-klik:hover { border-color: var(--garis-kuat); box-shadow: var(--bayang-kartu); }
 .mini.baris-klik:focus-visible { outline: 2px solid var(--utama); outline-offset: 2px; }
 /* Klik per SEL (Paket 2 butir 2.6 blok 1): sel yang membawa tujuannya sendiri. */
 td.baris-klik { cursor: pointer; }
@@ -6597,4 +6597,94 @@ h3.judul-tab,
   /* Produksi › Nomor bahan di kartu < 740 px (admin.js muatProduksi): "Tentang" turun ke baris keterangan, ⋮ tetap di
      ujung kanan baris kendali. HP punya susunannya sendiri (menu-di-ket di atas). */
   .kartu-kerja.ket-turun.bar-sempit > .baris-ket.ket-kanan { order: 7; flex: 1 1 100%; text-align: right; }
+}
+/* ==== PAKET 436.1 — kartu bertepi garis + bayangan dua lapis (pemilik 16 Des 2026, "Ikut Vercel"; membalik
+   "kartu tanpa tepi" ADR-0527). Tepi 1 px yang SUDAH ada hanya diwarnai — tebalnya tetap, tata letak tidak bergeser
+   (diukur 30 tampilan: 0 elemen bergeser). Kartu bersarang tanpa bayangan. Sidebar TIDAK diberi tepi (rangka, bukan
+   kartu isi). Kasir tidak memakai .kartu/.mini: berubah 0 piksel. Mock: potret/paket-436/436-a/b-tepi-kartu-*.png. */
+:root, .tirai.laci > .modal, .rk, .kertas {
+  --tepi-kartu: rgba(16,18,19,.12);
+  --bayang-kartu: 0 1px 2px rgba(16,18,19,.06), 0 4px 12px -2px rgba(16,18,19,.08);
+}
+.sisi, html[data-tema="gelap"] {
+  --tepi-kartu: rgba(255,255,255,.08);
+  --bayang-kartu: 0 1px 2px rgba(0,0,0,.5), 0 4px 12px -2px rgba(0,0,0,.5);
+}
+.kartu, .mini { border-color: var(--tepi-kartu); box-shadow: var(--bayang-kartu); }
+:is(.kartu, .modal) :is(.kartu, .mini) { box-shadow: none; }
+@media (min-width: 621px) {
+  /* Baris terakhir tabel yang menempel ke dasar kartu: garisnya diserahkan ke tepi kartu (tanpa ini dua garis
+     sejajar di Pulsa › Saldo dan Antar Unit › Mutasi; sweep 85 tampilan: 2 → 0). */
+  .kartu > table:last-child > :last-child > tr:last-child > *,
+  .kartu > .gulir-x:last-child > table > :last-child > tr:last-child > * { border-bottom-color: transparent; }
+}
+@media (max-width: 620px) {
+  /* HP: daftar angka ikut bertepi; sudut & bayangan di pembungkusnya. Tepinya bayangan DALAM 1 px, bukan border:
+     border memaksa padding 11/9 (di luar skala jarak, uji-rupa) untuk membayar lebarnya — bayangan dalam melukis
+     1 px yang sama di dalam kotak padding tanpa menggeser isi, padding tetap 12/10. */
+  :where(.layar:not(.kasir)) :is(.petak > .statistik, .petak-mini > .mini):not(#_) {
+    --tepi-ki: inset 1px 0 0 var(--tepi-kartu); --tepi-ka: inset -1px 0 0 var(--tepi-kartu); --tepi-at: 0 0 transparent; --tepi-bw: 0 0 transparent;
+    box-shadow: var(--tepi-ki), var(--tepi-ka), var(--tepi-at), var(--tepi-bw); }
+  :where(.layar:not(.kasir)) :is(.petak > .statistik, .petak-mini > .mini):first-child:not(#_) { --tepi-at: inset 0 1px 0 var(--tepi-kartu); }
+  :where(.layar:not(.kasir)) :is(.petak > .statistik, .petak-mini > .mini):last-child:not(#_) { --tepi-bw: inset 0 -1px 0 var(--tepi-kartu); }
+  :where(.layar:not(.kasir)) :is(.petak:has(> .statistik), .petak-mini):not(#_) { border-radius: var(--radius-lg); box-shadow: var(--bayang-kartu); }
+  :where(.layar:not(.kasir)) :is(.kartu, .modal) :is(.petak, .petak-mini):not(#_) { box-shadow: none; }
+}
+@media print {
+  :root, .tirai.laci > .modal, .rk, .kertas, .sisi, html[data-tema="gelap"] { --bayang-kartu: none; }
+}
+
+/* ==== PAKET 436.1 — safe area (pemilik 16 Des 2026, "Setujui, termasuk Kasir"; ditegaskan 17 Des "Tetap ikut").
+   viewport-fit=cover membuat halaman menggambar sampai ke bawah poni & garis home. env() = 0 di perangkat tanpa
+   poni: di sana tidak ada yang berubah (diukur 390 × 844 dan 1366 × 768: rect dan piksel 0). Poni kiri 47 px di
+   844 × 390: isi di bawah poni Dashboard 13 → 0, laci menu 34 → 0, Kasir 12 → 0. Mock: 436-c-safe-area.png. */
+#app { padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); }
+@media (max-width: 1024px) {
+  .sisi { padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+          width: calc(var(--lebar-sisi) + env(safe-area-inset-left, 0px)) !important; }
+}
+@media (max-width: 900px) {
+  .panel-keranjang { padding-bottom: env(safe-area-inset-bottom, 0px); transform: translateY(calc(100% - 62px - env(safe-area-inset-bottom, 0px))); }
+  .panel-keranjang.buka { transform: translateY(0); }
+  .pegangan, .keranjang-atas, .keranjang-isi, .keranjang-bawah {
+    padding-left: calc(16px + env(safe-area-inset-left, 0px)); padding-right: calc(16px + env(safe-area-inset-right, 0px)); }
+}
+.tirai:not(.laci) { padding: max(16px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) max(16px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); }
+#toast { bottom: calc(26px + env(safe-area-inset-bottom, 0px)); }
+body:has(.tirai.tampil) .pita-tumpuk, body:has(#layarKasir.aktif) .pita-tumpuk { top: calc(8px + env(safe-area-inset-top, 0px)); }
+/* ==== PAKET 436.1 B1 — gulir yang mentok di panel/pop-up/laci/menu TIDAK ikut menggeser halaman di belakangnya. */
+.modal, .sisi-isi, .popover-lonceng, .popover-menu, .pita-tumpuk { overscroll-behavior: contain; }
+/* B8 — kaki tombol yang menempel di bawah panel (sticky) tidak menutupi kolom yang difokus. */
+.tirai.laci > .modal, .tirai:not(.laci) > .modal.lebar { scroll-padding-bottom: 96px; }
+/* text-wrap: balance — judul dua baris dipatahkan seimbang, bukan satu kata yatim di baris kedua. */
+.kartu :is(h3, h4), .modal h3, .bar-alat h3 { text-wrap: balance; }
+/* PAKET 436.1 C2 — lencana yang bisa diklik (20 px) diberi area ketuk ≥ 24 px di PC/laptop TANPA berubah rupa:
+   pseudo-elemen tak terlihat. inset dihitung dari kotak PADDING (18 px, di dalam tepi 1 px): -3 px = 24 px, 2 px di luar
+   tepi. Layar sentuh & HP memakai blok yang lebih besar di atas (pointer: coarse). */
+@media (min-width: 621px) and (pointer: fine) {
+  .lencana.bisa-klik { position: relative; }
+  .lencana.bisa-klik::after { content: ''; position: absolute; inset: -3px; }
+}
+/* PAKET 436.3 — Stok opname di HP: tombol utama bar ("+ Mulai stok opname" / "Lanjutkan OP-…") SELEBAR baris di
+   bawah dropdown cabang, dropdown tetap setengah (aturan setengah-atau-penuh). Dulu tombolnya 167×58, teks patah
+   dua baris. !important melawan `.bar-alat > * {max-width:none !important}` di blok HP. :not(#_) = spesifisitas id. */
+@media (max-width: 620px) {
+  .kartu-kerja > .bar-alat > :is([data-lanjut-opname], #btnOpnameBaru):not(#_) { flex: 1 1 100%; }
+  .kartu-kerja:has(> .bar-alat > :is([data-lanjut-opname], #btnOpnameBaru)) > .bar-alat > :is(select, .kendali-tetap):not(#_) { max-width: calc(50% - 5px) !important; }
+}
+/* PAKET 436.6 — rincian satu data = panel SEMPIT 480 px (pemilik 17 Des 2026, "1. B"); HP tetap selebar layar. */
+.tirai.laci > .modal.sempit { max-width: min(480px, 100vw); }
+/* Lightbox foto (foto absen, foto buku catatan): pop-up di tengah, foto sebesar layar; klik foto = ukuran asli. */
+#modalUmum.lightbox { max-width: min(1200px, 94vw); width: auto; max-height: 94vh; display: flex; flex-direction: column; }
+#modalUmum.lightbox > h3 { margin-bottom: 10px; }
+#modalUmum.lightbox img.lb-foto { cursor: zoom-in; }
+#modalUmum.lightbox > img.lb-foto { max-width: 100%; max-height: calc(94vh - 180px); width: auto; height: auto; margin: 0 auto; border-radius: 8px; display: block; }
+#modalUmum.lightbox .abs-foto-baris { gap: 16px; }
+#modalUmum.lightbox .abs-foto img, #modalUmum.lightbox .abs-foto-kosong { max-width: none; width: max(120px, min(calc(94vh - 290px), calc((94vw - 70px) / 2))); }   /* ≥ 120 = ukuran foto absen; layar pendek (HP mendatar) tidak mengecilkannya ke 48 px */
+#modalUmum.lightbox.asli img.lb-foto { cursor: zoom-out; max-width: none; max-height: none; width: auto; height: auto; aspect-ratio: auto; }
+#modalUmum.lightbox.asli .abs-foto-baris { grid-template-columns: max-content max-content; justify-content: start; }
+@media (max-width: 620px) {
+  #modalUmum.lightbox .abs-foto-baris { grid-template-columns: minmax(0, 1fr); }
+  #modalUmum.lightbox .abs-foto img, #modalUmum.lightbox .abs-foto-kosong { width: max(120px, min(calc((94vh - 360px) / 2), 100%)); }
+  #modalUmum.lightbox.asli .abs-foto-baris { grid-template-columns: max-content; }
 }

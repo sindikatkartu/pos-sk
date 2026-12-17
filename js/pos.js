@@ -1870,12 +1870,26 @@ const petakAngka = (daftar, kelas) =>
 const atributGulir = (judul, sel) => atributSumber('', 'Ke ' + judul, 'gulir', { sel });
 /** Kotak → tabel ber-`data-bagian` (lapTabel) di layar yang sama; `awalan` = judul tabelnya berekor. */
 const keBagian = (judul, awalan) => atributGulir(judul, '[data-bagian' + (awalan ? '^' : '') + '="' + judul + '"]');
+/** Fokus otomatis yang tidak memunculkan keyboard HP tanpa diminta (PAKET 436.1 B3). Kotak ketik (input teks/angka,
+    textarea) hanya difokus bila perangkatnya bermouse (mouseHalus, app.js); tombol, select, dan centang tetap difokus
+    di mana pun. Kotak pindai barcode dan cari Kasir TIDAK lewat sini — mereka memang menunggu ketikan/pindaian.
+    Memulangkan true bila fokus dipindah. */
+function fokusAwal(el) {
+  if (!el || !el.focus) return false;
+  const ketik = el.matches && el.matches('textarea, input:not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit])');
+  if (ketik && typeof mouseHalus === 'function' && !mouseHalus()) return false;
+  el.focus();
+  return true;
+}
+/** Gaya gulir yang menghormati setelan "kurangi gerak" perangkat (PAKET 436.1 A2): 'smooth', atau 'auto' (langsung
+    lompat) bila prefers-reduced-motion: reduce. Dipakai semua scrollIntoView/scrollBy yang tadinya selalu 'smooth'. */
+const gayaGulir = () => (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth');
 /** Bagian penyusun angka di layar yang sama: digulir ke sana dan disorot sebentar (dipakai app.js & admin.js). */
 function gulirKeSumber(sel) {
   let el = document.querySelector('.layar.aktif ' + sel) || document.querySelector(sel);
   while (el && el.parentElement && getComputedStyle(el).display === 'contents') el = el.parentElement;   /* PAKET 20a: kartu kerja */
   if (!el) return;
-  el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  el.scrollIntoView({ behavior: gayaGulir(), block: 'start' });
   el.classList.remove('sorot-sumber');
   void el.offsetWidth;
   el.classList.add('sorot-sumber');

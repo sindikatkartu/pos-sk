@@ -89,10 +89,12 @@ const Grafik = (() => {
   const esc = (t) => String(t == null ? '' : t)
     .replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
+  /* Desimal KOMA seperti layar lain (ADR-0606, PAKET 436): toFixed memberi titik — "66.7 jt", "2.5 M". */
+  const desimal1 = (v) => new Intl.NumberFormat('id-ID', { maximumFractionDigits: 1 }).format(v);
   const ringkas = (n) => {
     const a = Math.abs(n);
-    if (a >= 1e9) return (n / 1e9).toFixed(1).replace('.0', '') + ' M';
-    if (a >= 1e6) return (n / 1e6).toFixed(1).replace('.0', '') + ' jt';
+    if (a >= 1e9) return desimal1(n / 1e9) + ' M';
+    if (a >= 1e6) return desimal1(n / 1e6) + ' jt';
     if (a >= 1e3) return Math.round(n / 1e3) + ' rb';
     return String(Math.round(n));
   };
@@ -106,12 +108,14 @@ const Grafik = (() => {
     return b.length === 3 ? b[2] + '/' + b[1] : String(t);   // DD/MM (bagian 342)
   };
 
-  /** Skala sumbu yang berakhir di angka bulat, supaya label sumbu enak dibaca. */
+  /** Skala sumbu yang berakhir di angka bulat, supaya label sumbu enak dibaca. Puncaknya 1,5 · 3 · 6 · 9 · 12 ×
+   *  pangkat, jadi langkah sepertiganya 0,5 · 1 · 2 · 3 · 4 — selalu bulat (PAKET 436: puncak 10 dulu memberi
+   *  langkah 33,3 / 66,7). */
   function skalaBagus(maks) {
     if (maks <= 0) return { atas: 10, langkah: 5 };
     const pangkat = Math.pow(10, Math.floor(Math.log10(maks)));
     const norm = maks / pangkat;
-    const bagus = norm <= 1.2 ? 1.5 : norm <= 2.5 ? 3 : norm <= 5 ? 6 : 10;
+    const bagus = norm <= 1.5 ? 1.5 : norm <= 3 ? 3 : norm <= 6 ? 6 : norm <= 9 ? 9 : 12;
     const atas = bagus * pangkat;
     return { atas, langkah: atas / 3 };
   }
@@ -195,13 +199,16 @@ const Grafik = (() => {
     // berdekatan; tanpa penjagaan ini keduanya saling menimpa di ujung kanan.
     // Berapa label yang muat itu urusan LEBAR, bukan angka tetap. Delapan label
     // "19/08" butuh ±280px; di plot selebar 250px mereka saling menimpa.
-    const muat = Math.max(3, Math.floor(lebar / 52));
+    /* Lebar satu label dari teks TERPANJANG (PAKET 436): "2026-07" lebih lebar dari "19/08", dan lebar tetap
+       52 px membuat label bulanan saling menempel. ±7 px per huruf pada 11 px + jarak 14 px. */
+    const lebarLabel = Math.max(52, tanggal.reduce((m, t) => Math.max(m, tglPendek(t).length), 0) * 7 + 14);
+    const muat = Math.max(3, Math.floor(lebar / lebarLabel));
     const lompat = Math.max(1, Math.ceil(tanggal.length / muat));
     const indeksLabel = [];
     for (let i = 0; i < tanggal.length; i += lompat) indeksLabel.push(i);
     const terakhir = tanggal.length - 1;
     if (indeksLabel[indeksLabel.length - 1] !== terakhir) {
-      const jarakMin = lebar / 12;   // ruang minimal agar dua label tidak bersentuhan
+      const jarakMin = Math.max(lebar / 12, lebarLabel);   // ruang minimal agar dua label tidak bersentuhan
       if (x(terakhir) - x(indeksLabel[indeksLabel.length - 1]) < jarakMin) indeksLabel.pop();
       indeksLabel.push(terakhir);
     }

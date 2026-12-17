@@ -1,5 +1,14 @@
 [
   {
+    "versi": "1.433.0",
+    "tanggal": "2026-12-18",
+    "isi": [
+      "Rincian satu data (pelanggan, supplier, jejak audit, persetujuan, absen) kini terbuka sebagai panel sempit di kanan; foto absen dan foto buku catatan tampil besar dan bisa diklik untuk ukuran asli; dokumen pelanggan terbuka sebagai panel dokumen.",
+      "Kartu bertepi garis tipis, tampilan aman di HP berponi, judul tab peramban mengikuti layar, dan tab serta periode yang dipilih ikut tersimpan di alamat sehingga tombol Kembali membuka tempat yang sama.",
+      "Di HP dan tablet keyboard tidak lagi muncul sendiri saat jendela isian dibuka; tombol Stok opname dan Arsip tidak patah di HP; angka di sumbu grafik memakai koma dan langkah bulat."
+    ]
+  },
+  {
     "versi": "1.432.0",
     "tanggal": "2026-12-17",
     "isi": [
