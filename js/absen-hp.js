@@ -282,6 +282,29 @@
     tampil('#ahTombol', false);
   }
 
+  /** Keterangan satu calon penjaga dari saldo pasangan (PAKET 437.1; teks sama dengan tablet). */
+  function ketJaga(c, telat) {
+    const s = Number(c.saldo) || 0;
+    if (s >= telat) return 'hutang ' + c.nama + ' ' + lamaKata(telat) + ' kepada Anda lunas · Anda tidak terlambat';
+    if (s > 0) return 'hutang ' + c.nama + ' ' + lamaKata(s) + ' lunas, Anda berhutang ' + lamaKata(telat - s) + ' · tetap terlambat';
+    return 'Anda berhutang ' + lamaKata(telat) + ' kepada ' + c.nama + ' · tetap terlambat';
+  }
+
+  /** Datang terlambat: server bertanya siapa yang berjaga sejak shift mulai (PAKET 437.1). */
+  function tanyaPenjaga(g, peringatan) {
+    const calon = g.calon || [], telat = Number(g.terlambat_menit) || 0, lama = lamaKata(telat);
+    const butir = (atr, judul, ket) => '<button type="button" class="tombol abs-lebar abs-pilihan" ' + atr + '><span>' + esc(judul) + '</span>' + (ket ? '<small>' + esc(ket) + '</small>' : '') + '</button>';
+    $('#ahGanti').innerHTML = '<p class="petunjuk abs-tanya"><strong>Anda datang ' + esc(lama) + ' terlambat.</strong> Shift ' +
+      (g.shift === 'PAGI' ? 'pagi' : 'malam') + ' mulai ' + esc(g.mulai) + ', sekarang ' + esc(g.jam) + '.<br>' +
+      'Siapa yang berjaga untuk Anda sejak ' + esc(g.mulai) + '?</p>' +
+      (peringatan ? '<div class="pesan peringatan abs-lebar">' + esc(peringatan) + '</div>' : '') +
+      calon.map((c) => butir('data-jaga="' + esc(c.kode) + '"', c.nama, ketJaga(c, telat))).join('') +
+      butir('data-jaga=""', 'Tidak ada yang berjaga', 'tercatat terlambat ' + lama + ', tanpa hutang') +
+      butir('data-kembali="1"', '← Kembali', 'belum dicatat');
+    tampil('#ahGanti', true);
+    tampil('#ahTombol', false);
+  }
+
   function tampilHasil(r) {
     matikanKamera();
     hentikanLokasi();
@@ -289,8 +312,13 @@
     else hariIni.pulang = String(r.jam || hariIni.pulang);
     hariIni.kode = $('#ahKode').value.trim();
     simpanIngat();
+    /* Dijaga + tidak terlambat = hutang penjaganya lunas (PAKET 437.1). */
     const ket = r.arah === 'masuk'
-      ? (r.status === 'TERLAMBAT' ? 'Terlambat ' + r.terlambat_menit + ' menit' : 'Tepat waktu')
+      ? (r.penjaga && r.status !== 'TERLAMBAT'
+          ? 'Dijaga ' + r.penjaga + ' · hutang ' + r.penjaga + ' ' + lamaKata(r.jaga_menit) + ' lunas · tidak terlambat'
+          : r.status === 'TERLAMBAT'
+            ? 'Terlambat ' + r.terlambat_menit + ' menit' + (r.penjaga ? ' · dijaga ' + r.penjaga + ' · hutang jam ' + r.jaga_menit + ' menit' : '')
+            : 'Tepat waktu')
       : !r.pulang_awal ? 'Selamat beristirahat'
       : r.pengganti ? 'Digantikan ' + r.pengganti + ' · hutang jam ' + r.hutang_menit + ' menit'
       : 'Pulang sebelum shift selesai';
@@ -304,7 +332,7 @@
     $('#ahHasil').hidden = false;
   }
 
-  async function kirim(arah, pengganti) {
+  async function kirim(arah, pengganti, penjaga) {
     if (sibuk) return;
     pesan('#ahPesan', '');
     const kode = $('#ahKode').value.trim(), pin = $('#ahPin').value.trim();
@@ -332,8 +360,10 @@
     }
     /* Nomor permintaan: baru untuk tiap tekanan, KECUALI tekanan ulang sesudah kiriman yang
        berakhir tanpa jawaban — yang itu memakai nomor lamanya (tidak tercatat dua kali). */
-    const id = (tunda && tunda.arah === arah && pengganti === undefined && tunda.idTerbuka) || nomorBaru();
-    tunda = { arah, foto };
+    const dijawab = pengganti !== undefined || penjaga !== undefined;
+    const id = (tunda && tunda.arah === arah && !dijawab && tunda.idTerbuka) || nomorBaru();
+    /* Jam pertanyaan penjaga ikut disimpan: dikirim balik bersama jawabannya (PAKET 437.1). */
+    tunda = { arah, foto, jamTanya: tunda && tunda.arah === arah ? tunda.jamTanya : '' };
     kirimArah = arah;
     kunci(true);
     tampil('#ahGanti', false);
@@ -352,6 +382,9 @@
     try {
       const data = { kode, pin, arah, foto, lat: lok.lat, lng: lok.lng, akurasi: lok.akurasi, id_minta: id };
       if (pengganti !== undefined) data.pengganti = pengganti;
+      /* tanya_jaga: halaman ini mengenal pertanyaan penjaga (server tidak bertanya ke halaman lama). */
+      if (arah === 'masuk') data.tanya_jaga = true;
+      if (penjaga !== undefined) { data.penjaga = penjaga; data.jam_tanya = tunda.jamTanya || ''; }
       let r;
       try { r = await API.absenHp(data); }
       catch (e) {
@@ -381,6 +414,11 @@
         return;
       }
       if (e.kode === 'PENGGANTI') { kunci(false); return tanyaPengganti(e.detail || {}, pengganti ? e.message : ''); }
+      if (e.kode === 'PENJAGA') {
+        kunci(false);
+        tunda.jamTanya = String((e.detail || {}).jam_tanya || '');
+        return tanyaPenjaga(e.detail || {}, penjaga ? e.message : '');
+      }
       tunda = null;
       if (e.kode === 'AUTH' || e.kode === 'TERKUNCI') $('#ahPin').value = '';
       pesan('#ahPesan', e.message || 'Absen gagal.', 'galat');
@@ -429,6 +467,7 @@
       if (!b || sibuk) return;
       if (b.dataset.kembali) { tunda = null; tampil('#ahGanti', false); tampil('#ahTombol', true); return; }
       if (b.dataset.ganti !== undefined && tunda) kirim(tunda.arah, b.dataset.ganti);
+      if (b.dataset.jaga !== undefined && tunda) kirim(tunda.arah, undefined, b.dataset.jaga);
     });
     /* Kode petugas huruf besar: "pt001" dan "PT001" orang yang sama (server juga menyamakannya). */
     /* Kode memicu cek SAAT DITINGGALKAN (change), bukan tiap ketukan: kode setengah jadi bisa kode rekan

@@ -1,5 +1,14 @@
 [
   {
+    "versi": "1.435.0",
+    "tanggal": "2026-12-18",
+    "isi": [
+      "Absen datang terlambat kini bertanya siapa yang berjaga sejak shift mulai (tablet dan halaman absen HP). Bila yang berjaga sedang berhutang jam kepada yang datang, hutangnya lunas dan absennya tidak terlambat; bila tidak, menit terlambatnya jadi hutang jam kepada yang berjaga.",
+      "Menu Absensi: catatan harian menandai yang dijaga, rincian hutang jam memuat kejadian datang terlambat, dan Koreksi absen bisa mengubah siapa yang berjaga.",
+      "Dashboard Perlu dipesan menulis perkiraan habis dalam hari bulat (±4 hari, bukan ±4,1 hari)."
+    ]
+  },
+  {
     "versi": "1.434.0",
     "tanggal": "2026-12-18",
     "isi": [

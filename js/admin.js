@@ -2718,7 +2718,9 @@ const Admin = (() => {
   }
 
   /** "habis" atau "±H hari" — satu teks untuk kartu dan tabel Perlu dipesan. */
-  const teksHabisDash = (r) => Number(r.sisa) <= 0 ? 'habis' : '±' + desimalTampil(Number(r.hari) || 0, Number(r.hari) < 10 && Number(r.hari) % 1 ? 1 : 0) + ' hari';
+  /* PAKET 437.3 (pemilik 18 Des 2026, "Hari bulat"): hari PENUH, sama dengan screenshot 436-5-n. Masih ada barang
+     tapi kurang dari setengah hari = "±1 hari", bukan "±0 hari" yang terbaca habis. Dipakai kartu DAN tabel. */
+  const teksHabisDash = (r) => Number(r.sisa) <= 0 ? 'habis' : '±' + ribuan(Math.max(1, Math.round(Number(r.hari) || 0))) + ' hari';
 
   /** Kartu Perlu dipesan per cabang (spek 436.5 butir 5; mock 436-5-n): kotak per cabang seperti Terlaris,
       lima teratas (habis dulu, lalu hari tersedikit — urutan server); semuanya di "Lihat sebagai tabel". */
@@ -19463,9 +19465,13 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       if (ketCatatanAbsen(r)) l.push(`<span class="lencana">${esc(ketCatatanAbsen(r))}</span>`);
       return `<span class="abs-ket">${l.join('')}${tunggu}</span>`;
     }
+    /* PAKET 437.1: datang terlambat dijaga teman — HADIR + penjaga = hutang penjaganya lunas. */
     l.push(r.status === 'TERLAMBAT'
       ? `<span class="lencana kuning">terlambat ${esc(lamaAbsen(r.terlambat_menit))}</span>`
-      : '<span class="lencana hijau">tepat waktu</span>');
+      : r.nama_penjaga ? '<span class="lencana hijau">tidak terlambat</span>' : '<span class="lencana hijau">tepat waktu</span>');
+    if (r.nama_penjaga && r.jaga_menit) {
+      l.push(`<span class="lencana">dijaga ${esc(r.nama_penjaga)} · ${r.status === 'TERLAMBAT' ? 'hutang' : 'pelunasan'} ${esc(lamaAbsen(r.jaga_menit))}</span>`);
+    }
     /* Absen dari HP sendiri (ADR-0595): disahkan otomatis bila hari itu ada penjualan
        yang diklaim atas namanya. Yang tidak tersahkan TETAP hadir — tandanya untuk
        ditinjau admin lewat fotonya. `disahkan` null = klaimnya gagal terbaca: tidak
@@ -19586,8 +19592,8 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
         <div class="bar-alat"><h3>Hutang jam antar petugas</h3></div>
         ${hutang.length ? PETUNJUK_KLIK_BARIS('Klik baris untuk membuka rinciannya.') : ''}
         ${tabel(kolomHutang, hutang, { kosong: 'Tidak ada hutang jam.', dataAttr: () => atributTombol('Rincian hutang jam', '[data-rinci-hutang-jam]') })}
-        <p class="petunjuk">Hutang jam timbul saat petugas pulang sebelum shiftnya selesai dan digantikan teman.
-           Sisanya dihitung dari <strong>seluruh catatan</strong>, bukan hanya periode di atas, dan saling
+        <p class="petunjuk">Hutang jam timbul saat petugas pulang sebelum shiftnya selesai dan digantikan teman,
+           atau datang terlambat dan dijaga teman. Sisanya dihitung dari <strong>seluruh catatan</strong>, bukan hanya periode di atas, dan saling
            menghapus: yang pernah digantikan lalu ganti menggantikan, hutangnya berkurang.</p>
       </div>${kartuPengajuanKoreksiSaya(d.pengajuan_saya, { id: 'kartuPengajuanAbsen', apa: 'Izin, sakit, dan koreksi absen', kolom: 'Jenis', dokumen: false })}`;
   }
@@ -19669,6 +19675,10 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
        memeriksa cabangnya terhadap cabang yang dipilih di sini). */
     const teman = absenData.baris.filter((x) => x.tanggal === r.tanggal && x.kode !== r.kode && hadirAbsen(x) && x.masuk)
       .sort((a, b) => urutNama(a.nama, b.nama));
+    /* Yang tercatat sebagai pengganti/penjaga tetap jadi pilihan walau tidak ada di daftar
+       hari itu — kotak yang kosong membuat koreksi apa pun diam-diam menghapusnya. */
+    const pilihanTeman = (kode, nama) => (kode && !teman.some((x) => x.kode === kode)
+      ? [{ kode, nama: nama || kode, cabang: r.cabang }] : []).concat(teman);
     const cabang = daftarKodeCabang();
     bukaPanel('Koreksi absen — ' + r.nama, `<p class="petunjuk">${esc(tglTampil(r.tanggal))} · ${esc(r.cabang)}</p>
     <div class="baris-form">
@@ -19680,29 +19690,38 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       <select id="koCabang">${(cabang.includes(r.cabang) ? cabang : [r.cabang].concat(cabang)).map((c) =>
         `<option value="${esc(c)}" ${c === r.cabang ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
       <label>Digantikan (hanya bila pulang sebelum shift selesai)</label>
-      <select id="koGanti"><option value="">— tidak digantikan —</option>${teman.map((x) =>
+      <select id="koGanti"><option value="">— tidak digantikan —</option>${pilihanTeman(r.pengganti, r.nama_pengganti).map((x) =>
         `<option value="${esc(x.kode)}" ${x.kode === r.pengganti ? 'selected' : ''}>${esc(x.nama)} (${esc(x.cabang)})</option>`).join('')}</select>
+      <label>Dijaga (hanya bila datang terlambat)</label>
+      <select id="koJaga"><option value="">— tidak dijaga —</option>${pilihanTeman(r.penjaga, r.nama_penjaga).map((x) =>
+        `<option value="${esc(x.kode)}" ${x.kode === r.penjaga ? 'selected' : ''}>${esc(x.nama)} (${esc(x.cabang)})</option>`).join('')}</select>
       <label>Alasan koreksi</label>
       <input type="text" id="koAlasan" maxlength="200" placeholder="mis. lupa absen pulang">
     </div>
     <p class="petunjuk">Foto asli tetap tersimpan. Baris ini akan bertanda <strong>dikoreksi</strong>, dan hutang jam
-       dihitung ulang dari jam yang baru.</p>`,
+       serta status terlambat dihitung ulang dari jam yang baru.</p>`,
     `<button class="tombol" data-tutup="1">${ikonAlat('batal')}<span>Batal</span></button>
      <button class="tombol utama" id="btnSimpanKoreksiAbsen" data-id="${esc(id)}">${ikonAlat('simpan')}<span>Simpan</span></button>`);
   }
 
   async function simpanKoreksiAbsen(id) {
     const p = { id, masuk: nilai('koMasuk'), pulang: nilai('koPulang'), cabang: nilai('koCabang'),
-                pengganti: nilai('koGanti'), alasan: nilai('koAlasan').trim() };
+                pengganti: nilai('koGanti'), penjaga: nilai('koJaga'), alasan: nilai('koAlasan').trim() };
     /* Pratinjau dari server: pemeriksaan dan hutang jam sebelum ↔ sesudah
        dihitung penolong yang sama dengan yang menulis. */
     const pv = await API.koreksiAbsen(Object.assign({ pratinjau: true }, p));
     const hutang = (menit, nama) => menit ? lamaAbsen(menit) + ' kepada ' + nama : 'tidak ada';
+    /* PAKET 437.1: hutang dijaga + status terlambat — hanya bila ada yang dijaga sebelum atau sesudahnya. */
+    const jaga = (menit, nama, st) => (menit ? lamaAbsen(menit) + ' kepada ' + nama : 'tidak dijaga') + ' · ' +
+      (st === 'TERLAMBAT' ? 'terlambat' : 'tidak terlambat');
+    const barisJaga = pv.jaga_lama || pv.jaga_baru
+      ? `<tr><td>Dijaga sekarang</td><td class="kanan">${esc(jaga(pv.jaga_lama, pv.nama_penjaga_lama, pv.status_lama))}</td></tr>
+         <tr><td><strong>Dijaga sesudah koreksi</strong></td><td class="kanan"><strong>${esc(jaga(pv.jaga_baru, pv.nama_penjaga_baru, pv.status_baru))}</strong></td></tr>` : '';
     if (!(await tanya('Simpan koreksi ini?',
           `<p>${esc(pv.ringkas)}</p>
            <table class="tabel" style="margin:8px 0"><tbody>
              <tr><td>Hutang jam sekarang</td><td class="kanan">${esc(hutang(pv.hutang_lama, pv.nama_pengganti_lama))}</td></tr>
-             <tr><td><strong>Sesudah koreksi</strong></td><td class="kanan"><strong>${esc(hutang(pv.hutang_baru, pv.nama_pengganti_baru))}</strong></td></tr></tbody></table>`,
+             <tr><td><strong>Sesudah koreksi</strong></td><td class="kanan"><strong>${esc(hutang(pv.hutang_baru, pv.nama_pengganti_baru))}</strong></td></tr>${barisJaga}</tbody></table>`,
           { ya: 'Ya, simpan' }))) return;
     return sesudahTulisAbsen(await API.koreksiAbsen(p), 'Catatan absen dikoreksi.');
   }
@@ -19896,8 +19915,10 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     if (!h) return;
     const kolom = [
       { judul: 'Tanggal', tgl: true, kunci: 'tanggal' },
-      { judul: 'Pulang awal', render: (x) => `<strong>${esc(x.nama_dari)}</strong> · ${esc(x.pulang)}` },
-      { judul: 'Digantikan', render: (x) => esc(x.nama_ke) },
+      /* PAKET 437.1: dua jenis kejadian — pulang awal digantikan, datang terlambat dijaga. */
+      { judul: 'Kejadian', render: (x) => `<strong>${esc(x.nama_dari)}</strong> ` + (x.jenis === 'DATANG'
+          ? `datang terlambat ${esc(x.pukul)}, dijaga` : `pulang awal ${esc(x.pukul || x.pulang)}, digantikan`) },
+      { judul: 'Oleh', render: (x) => esc(x.nama_ke) },
       { judul: 'Lama', angka: true, render: (x) => esc(lamaAbsen(x.menit)) }
     ];
     bukaPanel('Hutang jam — ' + h.nama_dari + ' & ' + h.nama_ke, `

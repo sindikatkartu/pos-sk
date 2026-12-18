@@ -3106,9 +3106,11 @@ function pilihNamaAbsen(kode) {
                      : '<span>' + esc('Sudah masuk ' + p.masuk + ' dan pulang ' + p.pulang) + '</span>';
 }
 
-/* Foto yang sudah diambil disimpan selama pertanyaan "digantikan siapa?"
-   terbuka: jawabannya dikirim ulang dengan foto YANG SAMA, tanpa kamera lagi. */
-let _absenFoto = '';
+/* Foto yang sudah diambil disimpan selama pertanyaan "digantikan siapa?" / "siapa yang
+   berjaga?" terbuka: jawabannya dikirim ulang dengan foto YANG SAMA, tanpa kamera lagi.
+   _absenJamTanya = jam pertanyaan penjaga ("HH:MM:SS"), dikirim balik bersama jawabannya —
+   server memakainya sebagai jam masuk (PAKET 437.1). */
+let _absenFoto = '', _absenJamTanya = '';
 
 /** 60 → "1 jam", 80 → "1 jam 20 menit". */
 const lamaAbsen = (m) => { const j = Math.floor(m / 60), s = m % 60; return [j ? j + ' jam' : '', s ? s + ' menit' : ''].filter(Boolean).join(' ') || '0 menit'; };
@@ -3123,6 +3125,45 @@ function gantiSiapAbsen(kode) {
   if (kini >= g.selesai_menit) return null;
   const dua = (n) => String(n).padStart(2, '0');
   return { ...g, sisa_menit: g.selesai_menit - kini, jam: dua(Math.floor(kini / 60)) + '.' + dua(kini % 60) };
+}
+
+/* Bahan pertanyaan penjaga dari absen_siap (PAKET 437.1), dengan jam berjalan sejak jawaban
+   server — bentuknya SAMA dengan detail galat PENJAGA. null = tidak terlambat / tanpa calon. */
+function jagaSiapAbsen(kode) {
+  const g = _absenData && _absenData.jaga;
+  const w = /T(\d{2}):(\d{2})(?::(\d{2}))?/.exec(String((_absenData || {}).waktu || ''));
+  if (!g || !w) return null;
+  const det = Math.floor(+w[1] * 3600 + +w[2] * 60 + +(w[3] || 0) + (performance.now() - _absenData._terima) / 1000);
+  const kini = Math.floor(det / 60), shift = kini < g.batas_shift ? 'PAGI' : 'MALAM';
+  const mulai = shift === 'PAGI' ? g.pagi : g.malam, telat = kini - mulai;
+  const calon = (g.calon || []).filter((c) => c.kode !== kode);
+  if (telat <= g.tol || !calon.length) return null;
+  const dua = (n) => String(n).padStart(2, '0'), jm = (m) => dua(Math.floor(m / 60)) + '.' + dua(m % 60);
+  return { calon: calon.map((c) => ({ ...c, saldo: ((g.saldo || {})[c.kode] || {})[kode] || 0 })), shift,
+           mulai_menit: mulai, mulai: jm(mulai), jam: jm(kini), terlambat_menit: telat,
+           jam_tanya: dua(Math.floor(det / 3600)) + ':' + dua(Math.floor(det / 60) % 60) + ':' + dua(det % 60) };
+}
+
+/** Keterangan satu calon penjaga dari saldo pasangan (PAKET 437.1, teks disetujui pemilik). */
+function ketJagaAbsen(c, telat) {
+  const s = Number(c.saldo) || 0;
+  if (s >= telat) return 'hutang ' + c.nama + ' ' + lamaAbsen(telat) + ' kepada Anda lunas · Anda tidak terlambat';
+  if (s > 0) return 'hutang ' + c.nama + ' ' + lamaAbsen(s) + ' lunas, Anda berhutang ' + lamaAbsen(telat - s) + ' · tetap terlambat';
+  return 'Anda berhutang ' + lamaAbsen(telat) + ' kepada ' + c.nama + ' · tetap terlambat';
+}
+
+/** Datang terlambat (PAKET 437.1): siapa yang berjaga sejak shift mulai? */
+function tanyaPenjagaAbsen(g) {
+  const calon = g.calon || [], telat = Number(g.terlambat_menit) || 0, lama = lamaAbsen(telat);
+  _absenJamTanya = String(g.jam_tanya || '');
+  $('#absAksi').hidden = true;
+  $('#absPilih').hidden = false;
+  const butir = (atr, judul, ket) => `<button type="button" class="tombol abs-lebar abs-pilihan" ${atr}><span>${esc(judul)}</span>${ket ? '<small>' + esc(ket) + '</small>' : ''}</button>`;
+  $('#absPilih').innerHTML = `<p class="petunjuk abs-tanya"><strong>Anda datang ${esc(lama)} terlambat.</strong> Shift ${g.shift === 'PAGI' ? 'pagi' : 'malam'} mulai ${esc(g.mulai)}, sekarang ${esc(g.jam)}.<br>` +
+    `Siapa yang berjaga untuk Anda sejak ${esc(g.mulai)}?</p>` +
+    calon.map((c) => butir(`data-abs-jaga="${esc(c.kode)}"`, c.nama, ketJagaAbsen(c, telat))).join('') +
+    butir('data-abs-jaga=""', 'Tidak ada yang berjaga', 'tercatat terlambat ' + lama + ', tanpa hutang') +
+    butir('data-abs-kembali="1"', '← Kembali', 'belum dicatat');
 }
 
 /** Pulang sebelum shift selesai (hutang jam, pemilik 20 Nov 2026; teks bagian 544). */
@@ -3141,15 +3182,23 @@ function tanyaPenggantiAbsen(g) {
     butir('data-abs-kembali="1"', '← Kembali', 'belum dicatat');
 }
 
+/** Keterangan hasil absen MASUK; dijaga + tidak terlambat = hutang penjaganya lunas (PAKET 437.1). */
+const ketMasukAbsen = (r) => r.penjaga && r.status !== 'TERLAMBAT'
+  ? 'Dijaga ' + r.penjaga + ' · hutang ' + r.penjaga + ' ' + lamaAbsen(r.jaga_menit) + ' lunas · tidak terlambat'
+  : r.status === 'TERLAMBAT'
+    ? 'Terlambat ' + r.terlambat_menit + ' menit' + (r.penjaga ? ' · dijaga ' + r.penjaga + ' · hutang jam ' + r.jaga_menit + ' menit' : '')
+    : 'Tepat waktu';
+
 /* Jawaban yang hilang bisa berarti sudah tercatat (bagian 547). Mengulang aman:
    arahnya ikut dikirim, server memulangkan catatan yang sama. */
 const pesanAbsenGagal = (e) => ['TIMEOUT', 'HTTP', 'SERVER_HTML'].includes(e.kode)
   ? 'Belum ada jawaban. Absen mungkin sudah tercatat. Tekan Absen lagi untuk memastikan.' : e.message || 'Absen gagal.';
 
-async function kirimAbsen(pengganti) {
+async function kirimAbsen(pengganti, penjaga) {
   if (_absenMenunggu) return;
   const b = $('#absKirim'), giliran = _absenGiliran;
-  const foto = pengganti === undefined ? fotoAbsen($('#absVideo')) : _absenFoto;
+  const dijawab = pengganti !== undefined || penjaga !== undefined;
+  const foto = !dijawab ? fotoAbsen($('#absVideo')) : _absenFoto;
   if (!foto) { $('#absPesan').innerHTML = `<div class="pesan galat">${esc('Kamera belum siap. Tunggu gambarnya muncul, lalu tekan lagi.')}</div>`; return; }
   _absenFoto = foto;
   bekukanAbsen(true);
@@ -3158,6 +3207,11 @@ async function kirimAbsen(pengganti) {
   if (pengganti === undefined && b.dataset.arah === 'pulang') {
     const g = gantiSiapAbsen(b.dataset.kode);
     if (g) return tanyaPenggantiAbsen(g);
+  }
+  /* Datang terlambat (PAKET 437.1): tanya penjaganya dulu, kirim sekali. */
+  if (!dijawab && b.dataset.arah === 'masuk') {
+    const g = jagaSiapAbsen(b.dataset.kode);
+    if (g) return tanyaPenjagaAbsen(g);
   }
   $('#absPilih').hidden = true;
   $('#absAksi').hidden = false;
@@ -3171,14 +3225,16 @@ async function kirimAbsen(pengganti) {
   try {
     const kirim = { id_perangkat: await idPerangkat(), kode_petugas: b.dataset.kode, arah: b.dataset.arah, foto };
     if (pengganti !== undefined) kirim.pengganti = pengganti;
+    /* tanya_jaga: aplikasi ini mengenal pertanyaan penjaga (server tidak bertanya ke tablet lama). */
+    if (b.dataset.arah === 'masuk') kirim.tanya_jaga = true;
+    if (penjaga !== undefined) { kirim.penjaga = penjaga; kirim.jam_tanya = _absenJamTanya; }
     const r = await API.absen(kirim);
     /* Pop-upnya sudah berganti/hilang paksa: hasilnya jangan menimpa pop-up orang lain. */
     if (giliran !== _absenGiliran) { clearTimeout(lambat); Admin.toast('Absen ' + r.arah + ' ' + r.nama + ' tercatat ' + r.jam + '.', 'sukses'); return; }
     lepas();
     matikanKameraAbsen();
     _absenFoto = '';
-    const ket = r.arah === 'masuk'
-      ? (r.status === 'TERLAMBAT' ? 'Terlambat ' + r.terlambat_menit + ' menit' : 'Tepat waktu')
+    const ket = r.arah === 'masuk' ? ketMasukAbsen(r)
       : !r.pulang_awal ? 'Selamat beristirahat'
       : r.pengganti ? 'Digantikan ' + r.pengganti + ' · hutang jam ' + r.hutang_menit + ' menit'
       : 'Pulang sebelum shift selesai';
@@ -3193,6 +3249,11 @@ async function kirimAbsen(pengganti) {
     if (e.kode === 'PENGGANTI') {
       tanyaPenggantiAbsen(e.detail || {});
       if (pengganti) $('#absPesan').innerHTML = `<div class="pesan peringatan">${esc(e.message)}</div>`;
+      return;
+    }
+    if (e.kode === 'PENJAGA') {
+      tanyaPenjagaAbsen(e.detail || {});
+      if (penjaga) $('#absPesan').innerHTML = `<div class="pesan peringatan">${esc(e.message)}</div>`;
       return;
     }
     _absenFoto = '';
@@ -3256,6 +3317,8 @@ async function bukaAbsen() {
     if (_absenMenunggu) return;
     const g = e.target.closest('[data-abs-ganti]');
     if (g) return kirimAbsen(g.dataset.absGanti);
+    const jg = e.target.closest('[data-abs-jaga]');
+    if (jg) return kirimAbsen(undefined, jg.dataset.absJaga);
     if (e.target.closest('[data-abs-kembali]')) { _absenFoto = ''; bekukanAbsen(false); $('#absPesan').innerHTML = ''; return pilihNamaAbsen($('#absKirim').dataset.kode); }
     if (e.target.closest('#absGanti')) { _absenFoto = ''; return gambarPilihAbsen(); }
     if (e.target.closest('#absKirim')) kirimAbsen();
