@@ -1,5 +1,14 @@
 [
   {
+    "versi": "1.434.0",
+    "tanggal": "2026-12-18",
+    "isi": [
+      "Dashboard baru: panel Hari ini berisi Omzet dengan garis 7 hari dan enam angka yang bisa dipilih pemilik lewat ⋮ › Atur angka Dashboard; baris Perlu perhatian menunjuk langsung ke kartu yang perlu ditindak; isi dikelompokkan Penjualan, Stok & barang, dan Aktivitas toko.",
+      "Kartu baru Perlu dipesan per cabang (barang yang diperkirakan habis dalam 7 hari) dan Laba kotor 6 bulan; Nilai persediaan kini diambil dari buku besar, sama dengan Neraca.",
+      "Stok opname parsial bisa memilih beberapa kategori dan beberapa merek sekaligus, dan cakupannya tertulis di dokumen hasil."
+    ]
+  },
+  {
     "versi": "1.433.0",
     "tanggal": "2026-12-18",
     "isi": [

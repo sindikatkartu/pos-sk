@@ -3464,7 +3464,13 @@ const Alamat = {
         if (!p || !p.dataset.periodeSiap) return false;
         const k = per.match(/^kustom\.(\d{4}-\d{2}-\d{2})\.(\d{4}-\d{2}-\d{2})$/);
         const r = Periode._kustom[p.id];
-        if (k && r) { Periode.isi(r.o, k[1], k[2]); r.selesai(); }
+        /* Alamat bisa datang dari luar (ditempel, bookmark): rentangnya wajib lolos aturan yang SAMA dengan kalender
+           Kustom — tanggal sungguhan, dari ≤ sampai, tidak sesudah hari ini, ≤ maksHari (ADR-0637, ADR-0641; temuan
+           peninjau v1.433.0). Yang tidak lolos diabaikan: periode bawaan layar tetap. */
+        const sah = (x) => tanggalLokal(new Date(x + 'T00:00:00')) === x;
+        const lolos = k && r && sah(k[1]) && sah(k[2]) && k[1] <= k[2] && k[2] <= tanggalLokal(new Date())
+          && (!r.o.maksHari || _lamaHariIso(k[1], k[2]) <= r.o.maksHari);
+        if (lolos) { Periode.isi(r.o, k[1], k[2]); r.selesai(); }
         else if (!k && Array.from(p.options).some((o) => o.value === per) && p.value !== per) { p.value = per; p.dispatchEvent(new Event('change', { bubbles: true })); }
         Alamat.periodeDiubah[id] = true;
         per = '';

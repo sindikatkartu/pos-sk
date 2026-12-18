@@ -2298,6 +2298,8 @@ var IKON_SUMBER = {
   meja      : 'map-pin',
   reset_pin : 'key-round',
   atur_akses: 'sliders-horizontal',
+  /* PAKET 436.5: "Atur angka Dashboard" (⋮ bar Dashboard) — settings-2 belum dipakai arti lain. */
+  atur_angka: 'settings-2',
   /* --- Tindakan back office: baris tabel dan kaki dialog --- */
   ubah      : 'square-pen',
   simpan    : 'save',
@@ -2486,6 +2488,7 @@ var IKON = {
   meja      : '<path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/>',
   reset_pin : '<path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/> <circle cx="16.5" cy="7.5" r=".5" fill="currentColor"/>',
   atur_akses: '<path d="M10 5H3"/> <path d="M12 19H3"/> <path d="M14 3v4"/> <path d="M16 17v4"/> <path d="M21 12h-9"/> <path d="M21 19h-5"/> <path d="M21 5h-7"/> <path d="M8 10v4"/> <path d="M8 12H3"/>',
+  atur_angka: '<path d="M14 17H5"/><path d="M19 7h-9"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/>',
   /* --- Kendali antarmuka. Dulu digambar sebaris di admin.js dan index.html --- */
   aset      : '<path d="M19 9V6a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2v3"/> <path d="M3 16a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-5a2 2 0 0 0-4 0v1.5a.5.5 0 0 1-.5.5h-9a.5.5 0 0 1-.5-.5V11a2 2 0 0 0-4 0z"/> <path d="M5 18v2"/> <path d="M19 18v2"/>',
   coa       : '<path d="M8 5h13"/><path d="M13 12h8"/><path d="M13 19h8"/><path d="M3 10a2 2 0 0 0 2 2h3"/><path d="M3 5v12a2 2 0 0 0 2 2h3"/>',
@@ -2553,7 +2556,7 @@ var HAPUS_CARI_SASARAN = [
   '#inpCariMenu', '#inpCari', '#cariNotaRiwayat', '#cariBantuan', '#cariPelanggan',
   '#lapProdukCari', '#lapNotaCari', '#cariTabelDash', '#cariProduk', '#labCari', '.cari-prd',
   '#cariStok', '#beliPindai', '#poCari', '#mitraCari', '#ajukanCari', '#opPindai', '#opCari',
-  '#voidCari', '#returCari', '#rbCari', '#coaCari', '#nbCari'
+  '#voidCari', '#returCari', '#rbCari', '#coaCari', '#nbCari', '#opCariKategori', '#opCariMerek'
 ];
 /* Wadah yang sudah ada dan memeluk kolomnya pas (kotaknya = kotak kolom): tidak dibungkus lagi.
    .pilih-produk: isinya kolom, input tersembunyi, dan .hasil-prd ber-position fixed. */
