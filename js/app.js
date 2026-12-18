@@ -1538,16 +1538,22 @@ function pasangLipatDash() {
 
 /* Tombol baris di HP diletakkan mutlak di kanan; barisnya memberi ruang selebar tombol itu
    (--lebar-aksi). Diukur ResizeObserver: tombol berteks ("Terima bayar") jauh lebih lebar dari ⋮,
-   dan baris yang digambar selagi layarnya tersembunyi baru punya ukuran saat ditampilkan. */
+   dan baris yang digambar selagi layarnya tersembunyi baru punya ukuran saat ditampilkan.
+   PAKET 438: penerapannya DITUNDA ke bingkai berikutnya, seperti _pengamatLipat dan _pengamatBarSempit.
+   Menulis --lebar-aksi di dalam callback mengubah padding baris → judul patah satu baris lagi → tinggi
+   sel aksi (top:0; bottom:0) berubah → pengamat terpicu lagi di bingkai yang sama = galat
+   "ResizeObserver loop" (iPhone 440×956, Pembelian lalu Produksi). Bawaan CSS 36px = lebar ⋮, jadi
+   bingkai pertama sudah benar untuk hampir semua baris; nilainya hanya ditulis bila berubah. */
 let _pengamatAksi = null;
+function _terapkanLebarAksi(td) {
+  const tr = td.parentElement;
+  if (!td.isConnected || !tr) { _pengamatAksi.unobserve(td); return; }
+  const w = Math.ceil(td.getBoundingClientRect().width);
+  if (w > 0 && tr.style.getPropertyValue('--lebar-aksi') !== w + 'px') tr.style.setProperty('--lebar-aksi', w + 'px');
+}
 function ukurAksiHp(sel) {
   if (typeof ResizeObserver !== 'function') return;
-  if (!_pengamatAksi) _pengamatAksi = new ResizeObserver((es) => es.forEach((e) => {
-    const td = e.target, tr = td.parentElement;
-    if (!td.isConnected || !tr) { _pengamatAksi.unobserve(td); return; }
-    const w = Math.ceil(td.getBoundingClientRect().width);
-    if (w > 0) tr.style.setProperty('--lebar-aksi', w + 'px');
-  }));
+  if (!_pengamatAksi) _pengamatAksi = new ResizeObserver((es) => requestAnimationFrame(() => es.forEach((e) => _terapkanLebarAksi(e.target))));
   _pengamatAksi.observe(sel);
 }
 

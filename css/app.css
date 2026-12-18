@@ -5344,7 +5344,7 @@ tr.baris-pindai > td { animation: sorot-pindai 1.2s ease-out; }
     display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden;
   }
   /* Satu tombol per baris, di kanan, tegak di tengah; tidak memakan lebar judul. */
-  .gulir-x > table:is([data-hp="ringkas"], [data-hp="dua"]):not(#_) > tbody > tr:has(> td[data-hp="aksi"]:not(:empty)) { padding-right: calc(var(--lebar-aksi, 42px) + 10px); }
+  .gulir-x > table:is([data-hp="ringkas"], [data-hp="dua"]):not(#_) > tbody > tr:has(> td[data-hp="aksi"]:not(:empty)) { padding-right: calc(var(--lebar-aksi, 36px) + 10px); }
   .gulir-x > table:is([data-hp="ringkas"], [data-hp="dua"]):not(#_) > tbody > tr > td[data-hp="aksi"] {
     /* Ditengahkan TANPA transform: transform membuat sel ini wadah bagi menu ⋮ yang position:fixed,
        dan menunya terkurung di bawah baris/kartu berikutnya (uji-absensi HP, suite 3 Des 2026). */

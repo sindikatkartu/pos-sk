@@ -1,5 +1,12 @@
 [
   {
+    "versi": "1.436.0",
+    "tanggal": "2026-12-19",
+    "isi": [
+      "Error \"ResizeObserver loop\" yang masih tercatat di Error aplikasi dari iPhone (layar Pembelian dan Produksi) dibetulkan: ruang tombol ⋮ di daftar HP kini disesuaikan sesudah baris tergambar. Letak tombolnya tidak berubah."
+    ]
+  },
+  {
     "versi": "1.435.0",
     "tanggal": "2026-12-18",
     "isi": [
