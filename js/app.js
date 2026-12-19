@@ -70,7 +70,7 @@ const rp = (n) => {
 };
 
 /**
- * Modal satuan kiriman internal (PAKET 432.2): nilai modal ÷ qty, dibulatkan ke sen. Angka bulat ditulis
+ * Modal rata-rata kiriman internal (PAKET 432.2; judul kolomnya "Modal rata-rata" sejak PAKET 439.2): nilai modal ÷ qty, dibulatkan ke sen. Angka bulat ditulis
  * tanpa desimal, yang tidak bulat dua desimal (3.333,33) — aturan yang SAMA di tab Pengiriman, lembar A4,
  * ekspor, rincian kiriman, dan teks salinan. qty 0 → null.
  */
@@ -364,8 +364,9 @@ const MENU = [
      direkonsiliasi dengan Accurate. Keputusan pemilik 21 Sep 2026. */
   { id: 'kas',        label: 'Kas & Bank', grup: 'Keuangan',   izin: ['kas', 'lihat'],               admin: true, backoffice: true },
   /* PAKET 18.1 (ADR-0682): layar induk kiriman internal — saldo R/K Unit Ecer (buku besar 1-1910) dan rincian
-     per barang. Izinnya syarat apiBukuBesar; rincian & nilai modal hanya bagi lihat_harga_modal (server). */
-  { id: 'kiriman',    label: 'Antar Unit', grup: 'Keuangan', izin: ['laporan_keuangan', 'lihat'], admin: true, backoffice: true },
+     per barang. Izinnya modul sendiri antar_unit (PAKET 439.1), bukan laporan_keuangan; rincian & nilai modal
+     hanya bagi lihat_harga_modal (server). */
+  { id: 'kiriman',    label: 'Antar Unit', grup: 'Keuangan', izin: ['antar_unit', 'lihat'], admin: true, backoffice: true },
   // Retur: digambar admin.js, tapi BUKAN back office — kasir wajib bisa mengaksesnya.
   { id: 'retur',      label: 'Retur Jual', grup: 'Penjualan',  izin: ['retur', 'buat'],              admin: true },
   /* Pembatalan digantung pada `void.lihat`, bukan `.buat`: kasir melihat
@@ -1016,9 +1017,9 @@ const PERAN_HP = [
   ['No klaim|Barang|Supplier|Modal|Status|', 'judul=Barang; nilai=Modal; ket=No klaim,Supplier,Status'],
   ['No klaim|Barang|Supplier|Status|', 'judul=Barang; ket=No klaim,Supplier,Status'],
   /* PAKET 17.2: rincian kiriman internal — tiap barang satu kartu ringkas yang menyebut dokumennya. */
-  ['Dokumen|Barang|Qty|Modal satuan|Nilai modal', 'judul=Barang; nilai=Nilai modal; ket=Dokumen,Qty,Modal satuan'],
+  ['Dokumen|Barang|Qty|Modal rata-rata|Nilai modal', 'judul=Barang; nilai=Nilai modal; ket=Dokumen,Qty,Modal rata-rata'],
   /* PAKET 432.2: rincian satu kiriman — kartu per barang. */
-  ['Barang|Qty|Modal satuan|Nilai modal', 'judul=Barang; nilai=Nilai modal; ket=Qty,Modal satuan'],
+  ['Barang|Qty|Modal rata-rata|Nilai modal', 'judul=Barang; nilai=Nilai modal; ket=Qty,Modal rata-rata'],
   ['Jenis|Permintaan|Cabang|Oleh|Nilai|', 'judul=Permintaan; nilai=Nilai; ket=Jenis,Cabang,Oleh; aksi-bawah=_'],
   /* Rincian Jejak audit: isi perubahan utuh dan boleh patah (bagian 550) — bawaan menebak "Sesudah" sebagai
      angka (nowrap) dan teks panjang melebarkan pop-up sampai 2.700 px. */
@@ -9682,7 +9683,7 @@ function gambarRincianKiriman(d) {
   const barang = d.item.map(i => {
     const ms = modalSatuan(i.hpp_total, i.qty);
     return `<tr><td data-l="Barang">${namaDulu(i.nama, i.nama_saat)}<div class="meta-kecil">${esc(i.sku)}</div></td><td class="kanan" data-l="Qty">${qtySatuan(i.qty, i.satuan)}</td>${
-      modal ? `<td class="kanan" data-l="Modal satuan">${ms === null ? '' : rpModal(ms)}</td><td class="kanan" data-l="Nilai modal">${rp(i.hpp_total)}</td>` : ''}</tr>`;
+      modal ? `<td class="kanan" data-l="Modal rata-rata">${ms === null ? '' : rpModal(ms)}</td><td class="kanan" data-l="Nilai modal">${rp(i.hpp_total)}</td>` : ''}</tr>`;
   }).join('');
   const total = d.item.reduce((a, i) => a + (Number(i.hpp_total) || 0), 0);
   const ringkas = modal ? `<div class="gulir-x" style="margin-top:8px"><table class="ringkas-nota"><tbody><tr class="tebal pisah"><td class="lbl" data-l="">Total</td><td class="kanan" data-l="Total" id="totalKiriman">${rp(total)}</td></tr></tbody></table></div>` : '';
@@ -9692,7 +9693,7 @@ function gambarRincianKiriman(d) {
   Admin.dokumen('Kiriman ' + d.no_nota, `
     <p class="petunjuk" style="margin:0 0 10px">${kepala}</p>${statusVoid}
     <div class="gulir-x"><table id="tabelBarangNota"><thead><tr><th>Barang</th><th class="kanan">Qty</th>${
-      modal ? '<th class="kanan">Modal satuan</th><th class="kanan">Nilai modal</th>' : ''}</tr></thead>
+      modal ? '<th class="kanan">Modal rata-rata</th><th class="kanan">Nilai modal</th>' : ''}</tr></thead>
       <tbody>${barang}</tbody></table></div>${ringkas}
     ${d.catatan ? '<p class="petunjuk" style="margin:10px 0 0">Catatan: ' + esc(d.catatan) + '</p>' : ''}`,
     '<button class="tombol" data-tutup="1">' + ikonAksi('batal') + '<span>Tutup</span></button>' +

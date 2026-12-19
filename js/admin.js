@@ -9101,6 +9101,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     laporan_poin: 'Poin & Performa', pulsa: 'Pulsa', laporan_pulsa: 'Laporan Pulsa', gaji: 'Gaji', absensi: 'Absensi', produksi: 'Produksi',
     user: 'Pengguna', cabang: 'Cabang', setting: 'Pengaturan Sistem', audit: 'Audit',
     rusak: 'Barang Rusak',   // PAKET 430.2
+    antar_unit: 'Antar Unit',   // PAKET 439.1
     void_transaksi: 'Void langsung (tanpa pengajuan)', kelola_akun_perkiraan: 'Kelola Akun Perkiraan (COA)' };
   const labelIzin = (k) => { const t = String(k == null ? '' : k); if (LABEL_IZIN[t]) return LABEL_IZIN[t];
     const s = t.replace(/_/g, ' '); return s.charAt(0).toUpperCase() + s.slice(1); };
@@ -18146,8 +18147,9 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
   /* ==================== SETORAN UNIT ECER (PAKET 17.3, ADR-0681) ====================
      Formulir pendek di atas pintu yang SAMA dengan Penerimaan (API.dokumenKas, BKM satu baris 1-1910):
      nomor BKM, rincian, cetak, Koreksi balik, dan semua pagar pintu itu berlaku apa adanya. Saldo R/K
-     dibaca dari neraca (sumber yang dijurnal), bukan dihitung di sini; gagal dimuat → kalimat saldonya
-     tidak ditulis. Selain Owner: server menahan dokumennya sampai disahkan Owner (AKUN_WAJIB_SAH). */
+     dibaca dari buku besar 1-1910 lewat API.kirimanInternal saldo:true (PAKET 439.1; dulu neraca), bukan
+     dihitung di sini; gagal dimuat (mis. tanpa antar_unit·lihat) → kalimat saldo dan peringatan "melebihi
+     saldo" tidak ditulis. Selain Owner: server menahan dokumennya sampai disahkan Owner (AKUN_WAJIB_SAH). */
   /* PAKET 18.1 (ADR-0682): panel yang SAMA dibuka dari Kas & Bank › Penerimaan dan dari layar Kiriman Internal
      › Mutasi R/K. Pemanggil memberi cabang awal dan pemuat ulang layarnya sendiri. */
   let _uuidSetor = null, _saldoEcer = null, _tiketSaldoEcer = 0, _cabangSetor = null, _sesudahSetor = null;
@@ -18181,10 +18183,10 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     const tiket = ++_tiketSaldoEcer;
     _saldoEcer = null; tulisSaldoEcer();
     try {
-      const ner = await API.neraca({ periode: tanggalLokal().substring(0, 7), cabang: cabangSetorEcer() });
+      /* PAKET 439.1: saldo dari pintu Antar Unit (antar_unit·lihat), bukan API.neraca (laporan_keuangan·lihat). */
+      const s = await API.kirimanInternal({ periode: tanggalLokal().substring(0, 7), cabang: cabangSetorEcer(), saldo: true });
       if (tiket !== _tiketSaldoEcer) return;
-      const a = ((ner && ner.aset) || []).find((x) => String(x.kode) === AKUN_RK_ECER);
-      _saldoEcer = a ? Number(a.jumlah) || 0 : 0;
+      _saldoEcer = Number(s && s.saldo) || 0;
     } catch (e) { if (tiket === _tiketSaldoEcer) _saldoEcer = null; }
     if (tiket === _tiketSaldoEcer) tulisSaldoEcer();
   }
@@ -18347,12 +18349,12 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       return `<tr${atr ? ' ' + atr : ''}><td data-l="Dokumen">${dok}</td>
         <td data-l="Barang">${namaDulu(x.nama, x.nama_saat)}<div class="meta-kecil">${esc(x.sku)}</div></td>
         <td class="${n}" data-l="Qty">${qtySatuan(x.qty, x.satuan)}</td>
-        <td class="${n}" data-l="Modal satuan">${ms === null ? '' : rpModal(ms)}</td>
+        <td class="${n}" data-l="Modal rata-rata">${ms === null ? '' : rpModal(ms)}</td>
         <td class="${n}" data-l="Nilai modal">${rp(x.hpp_total)}</td></tr>`;
     }).join('');
     const n = kertas ? 'n' : 'angka';
     return `${kertas ? '<table class="isi">' : '<table id="tabelRinciKi">'}
-      <thead><tr><th>Dokumen</th><th>Barang</th><th class="${n}">Qty</th><th class="${n}">Modal satuan</th><th class="${n}">Nilai modal</th></tr></thead>
+      <thead><tr><th>Dokumen</th><th>Barang</th><th class="${n}">Qty</th><th class="${n}">Modal rata-rata</th><th class="${n}">Nilai modal</th></tr></thead>
       <tbody>${badan}</tbody>
       <tfoot><tr><th colspan="4">Total${ket ? ' · ' + esc(ket) : ''}</th><th class="${n}" id="${kertas ? '' : 'rinciKiTotal'}">${rp(jumlahRinciKi(r))}</th></tr></tfoot></table>`;
   }
@@ -18461,7 +18463,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
   function htmlKirimanKi(d) {
     const r = rinciKi(d);
     const bar = `<div class="bar-alat"><h3 class="judul-tab">Rincian per barang</h3><div style="flex:1"></div>
-      ${bolehIzin('retur', 'buat') ? '<button type="button" class="tombol" id="btnKembaliKi"><span>Barang kembali</span></button>' : ''}
+      ${bolehIzin('antar_unit', 'buat') ? '<button type="button" class="tombol" id="btnKembaliKi"><span>Barang kembali</span></button>' : ''}
       ${r ? `<button type="button" class="tombol sekunder-hp" id="btnCetakRinciKi">${ikonAksi('cetak')}<span>Cetak A4</span></button>
         ${/* PAKET 429.1 (aturan 7): di HP Cetak A4 masuk ⋮ Ekspor — butir hanya-hp meneruskan ketukan ke tombol aslinya. */
           menuEkspor('kiriman_internal', parKi(),
@@ -18470,12 +18472,12 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     if (!r) return bar + '<p class="petunjuk">Tidak ada kiriman internal di bulan ini.</p>';
     /* #rinciKi: aturan HP Paket 17.2 (kartu per barang, "nomor · tanggal", Total sebaris) menempel di sini. */
     return bar + `${barisKet([bolehIzin('penjualan', 'lihat') ? 'klik baris untuk membuka notanya' : ''], 'kiriman')}
-      <p class="petunjuk petunjuk-tentang">Catat tiap kiriman di Accurate unit ecer memakai modal satuan dari tabel ini, bukan modal rata-rata yang diisikan Accurate. Nilai totalnya masuk akun R/K Grosir. Buka kirimannya untuk menyalin rinciannya.</p>
+      <p class="petunjuk petunjuk-tentang">Catat tiap kiriman di Accurate unit ecer memakai modal dari tabel ini, bukan biaya yang diisikan otomatis oleh Accurate. Modal rata-rata bisa berkoma karena satu kiriman bisa mengambil stok dengan harga modal berbeda. Nilai totalnya masuk akun R/K Grosir. Buka kirimannya untuk menyalin rinciannya.</p>
       <div id="rinciKi"><div class="gulir-x">${tabelRinciKi(r, false, ketKi(d))}</div></div>`;
   }
   function htmlMutasiKi(bb) {
     return `<div class="bar-alat"><h3 class="judul-tab">Mutasi R/K Unit Ecer</h3><div style="flex:1"></div>
-        ${bolehIzin('kas', 'buat') ? '<button type="button" class="tombol" id="btnSetorEcerKi"><span>Setoran unit ecer</span></button>' : ''}</div>
+        ${bolehIzin('antar_unit', 'buat') ? '<button type="button" class="tombol" id="btnSetorEcerKi"><span>Setoran unit ecer</span></button>' : ''}</div>
       ${barisKet(['akun 1-1910', ketKoran(bb)], 'mutasi R/K')}
       <p class="petunjuk petunjuk-tentang">Kiriman menambah saldo; void, barang kembali, dan setoran menguranginya. Saldo akhir dicocokkan dengan akun R/K Grosir di Accurate unit ecer.</p>
       ${htmlTabelKoran(bb, AKUN_RK_ECER, (bb.cabang || cabangKi) === '*', labelSumberKi)}`;
@@ -18519,12 +18521,12 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     if (sel) { sel.disabled = true; sel.setAttribute('aria-busy', 'true'); sel.innerHTML = '<option value="">—</option>'; }
     gambarBarangBk();
     try {
-      const [rows, ner] = await Promise.all([API.cariNota({ cabang: cab, cari: '', ki: true }),
-        API.neraca({ periode: tanggalLokal().substring(0, 7), cabang: cab }).catch(() => null)]);
+      /* PAKET 439.1: saldo R/K dari pintu Antar Unit (antar_unit·lihat), bukan API.neraca (laporan_keuangan·lihat). */
+      const [rows, sal] = await Promise.all([API.cariNota({ cabang: cab, cari: '', ki: true }),
+        API.kirimanInternal({ periode: tanggalLokal().substring(0, 7), cabang: cab, saldo: true }).catch(() => null)]);
       if (tiket !== _tiketBk) return;
       _bkDaftar = rows || [];
-      const a = ner ? ((ner.aset || []).find((x) => String(x.kode) === AKUN_RK_ECER)) : null;
-      _bkSaldo = ner ? (a ? Number(a.jumlah) || 0 : 0) : null;
+      _bkSaldo = sal ? Number(sal.saldo) || 0 : null;
       if (sel) { sel.disabled = false; sel.removeAttribute('aria-busy'); }
       if (sel) sel.innerHTML = _bkDaftar.length
         ? '<option value="">Pilih dokumen kiriman</option>' + _bkDaftar.map((n) =>
@@ -18706,7 +18708,8 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
   function gambarRekon() {
     const d = rekonData, r = d.rekon, kunci = r && r.status === 'KUNCI';
     const cocok = new Set((r && r.cocok) || []);
-    const boleh = bolehIzin('kas', 'ubah') && !kunci;
+    /* PAKET 439.1: R/K Unit Ecer disimpan pemegang antar_unit·ubah; akun bank tetap kas·ubah (sama dengan server). */
+    const boleh = (d.kode_akun === AKUN_RK_ECER ? bolehIzin('antar_unit', 'ubah') : bolehIzin('kas', 'ubah')) && !kunci;
     const K = kataRekon();
     /* PAKET 22.5 (aturan 3): akun · bulan · keadaan · klik baris di SATU baris keterangan; cara mencocokkan di balik
        tautannya sendiri. */

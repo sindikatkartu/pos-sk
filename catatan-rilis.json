@@ -1,5 +1,13 @@
 [
   {
+    "versi": "1.437.0",
+    "tanggal": "2026-12-19",
+    "isi": [
+      "Hak akses baru \"Antar Unit\" di Peran & Hak Akses (di bawah Kas & Bank): Lihat membuka menu Antar Unit, Buat untuk Barang kembali dan Setoran unit ecer, Ubah untuk menyimpan Rekonsiliasi. Centang Laporan Keuangan tidak lagi membuka Antar Unit.",
+      "Antar Unit › Pengiriman: kiriman terbaru kini di atas, dan kolom \"Modal satuan\" berganti nama \"Modal rata-rata\" (juga di rincian kiriman, Cetak A4, dan Excel)."
+    ]
+  },
+  {
     "versi": "1.436.0",
     "tanggal": "2026-12-19",
     "isi": [
