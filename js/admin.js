@@ -3781,6 +3781,7 @@ const Admin = (() => {
 
       turunanSiap = d.turunan_ada === true;
       if (turunanSiap) turunanDicoba = false;   /* boleh dicoba lagi nanti */
+      d.produk.sort((a, b) => urutNama(a.nama, b.nama) || urutNama(a.sku, b.sku));   // abjad (ADR-0724)
       cacheProduk = d.produk;
       dataProduk = d;
       gambarProduk();
@@ -6607,7 +6608,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
        */
       const diam = stok.stok.filter(s => s.diam);
 
-      const rows = stok.stok.slice().sort((a, b) => a.qty - b.qty);
+      const rows = stok.stok.slice().sort((a, b) => urutNama(a.nama, b.nama) || urutNama(a.sku, b.sku));   // abjad (ADR-0724); saringan Menipis tetap stok terkecil
 
       const totalNilai = rows.reduce((a, r) => a + (r.nilai || 0), 0);
       /* Diperiksa pada baris yang BERGERAK, bukan `rows[0]`: sesudah pengurutan,
@@ -6910,7 +6911,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
           { judul: 'Lapisan terpakai', render: r => r.lapisan
               ? `<code class="meta-kecil">${esc(r.lapisan)}</code>` : '—' },
           { judul: 'Keterangan', kunci: 'keterangan' }
-        ], d.mutasi, { kosong: 'Belum ada mutasi', dataAttr: (r) => atributMutasi(r, cab) })}</div>`;
+        ], d.mutasi.slice().reverse(), { kosong: 'Belum ada mutasi', dataAttr: (r) => atributMutasi(r, cab) })}</div>`;   /* terbaru di atas (ADR-0724); saldo dihitung server urut waktu naik */
     } catch (e) { if ($('#isiKartuStok')) $('#isiKartuStok').innerHTML = `<div class="pesan galat">${esc(e.message)}</div>`; }
   }
 
@@ -14324,7 +14325,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       <div class="bar-alat"><h3>Menunggu keputusan Anda${_butirPs.length ? ` <span class="lencana kuning">${_butirPs.length} menunggu</span>` : ''}</h3></div>
       ${barisKet([_butirPs.length ? 'klik baris untuk membuka yang diminta disetujui' : ''], 'persetujuan')}
       <p class="petunjuk petunjuk-tentang">Semua yang menunggu keputusan Anda di satu tempat — diskon, void, perangkat, akun baru,
-        koreksi kas &amp; pulsa, izin &amp; koreksi absen, dan pembelian. Yang paling lama menunggu di atas. Daftar ini menyegarkan diri selama layarnya terbuka.</p>
+        koreksi kas &amp; pulsa, izin &amp; koreksi absen, dan pembelian. Yang terbaru di atas. Daftar ini menyegarkan diri selama layarnya terbuka.</p>
       ${tabel([
         { judul: 'Jenis', render: (b) => `<span class="lencana ${(JENIS_PS[b.jenis] || [])[1] || ''}">${esc((JENIS_PS[b.jenis] || [b.jenis])[0])}</span>${teksPengesah(b.jenis)}` },
         { judul: 'Permintaan', render: (b) => `${esc(b.judul)}${b.rincian ? `<div class="meta-kecil">${esc(b.rincian)}</div>` : ''}${b.alasan ? `<div class="meta-kecil">“${esc(b.alasan)}”</div>` : ''}${
@@ -18254,23 +18255,28 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
      apa adanya (saldo berjalan & kaki dihitung server, tidak dihitung ulang di sini). */
   /** Bagian baris keterangan tabel koran (PAKET 22.5 aturan 3): kosong bila barisnya tidak bisa dibuka. */
   const ketKoran = (bb) => ((bb.baris || []).length && bolehIzin('laporan_keuangan', 'lihat') ? 'klik baris untuk membuka rincian jurnalnya' : '');
+  /* STANDAR URUTAN TABEL (ADR-0724): terbaru di atas — Saldo akhir di baris teratas, mutasi
+     dibalik, Saldo awal di bawah, jumlah debit/kredit di kaki. Server tetap mengirim urut
+     waktu naik (saldo berjalan dihitung di sana); hanya tampilannya yang dibalik. */
   function htmlTabelKoran(bb, akun, gabungan, labelSumber) {
-    const baris = bb.baris || [];
+    const baris = (bb.baris || []).slice().reverse();
+    const barisSaldo = (label, nilai) => `<tr><td colspan="${gabungan ? 6 : 5}"><strong>${label}</strong></td>
+            <td class="kanan" data-l="Saldo"><strong>${rp(nilai)}</strong></td></tr>`;
     return `<div class="gulir-x"><table class="tabel">
         <thead><tr><th>Tanggal</th><th>Sumber</th><th>Keterangan</th>${gabungan ? '<th>Cabang</th>' : ''}
           <th class="kanan">Debit</th><th class="kanan">Kredit</th><th class="kanan">Saldo</th></tr></thead>
-        <tbody><tr><td colspan="${gabungan ? 6 : 5}"><strong>Saldo awal</strong></td>
-            <td class="kanan"><strong>${rp(bb.saldo_awal)}</strong></td></tr>
+        <tbody>${barisSaldo('Saldo akhir', bb.saldo_akhir)}
           ${baris.map((b) => `<tr ${atributJurnal(b.uuid_jurnal, akun)}><td data-l="Tanggal">${esc(tglTampil(b.tanggal))}<br><span class="petunjuk">${esc(b.no_jurnal || '')}</span></td>
             <td data-l="Sumber">${esc(labelSumber(b))}</td>
             <td data-l="Keterangan">${esc(b.keterangan || '')}</td>
             ${gabungan ? `<td data-l="Cabang">${esc(b.cabang || '')}</td>` : ''}
             <td class="kanan" data-l="Debit">${+b.debit ? rp(b.debit) : ''}</td>
             <td class="kanan" data-l="Kredit">${+b.kredit ? rp(b.kredit) : ''}</td>
-            <td class="kanan" data-l="Saldo">${rp(b.saldo)}</td></tr>`).join('')}</tbody>
-        <tfoot><tr><th colspan="${gabungan ? 4 : 3}">Saldo akhir · ${baris.length} mutasi</th>
+            <td class="kanan" data-l="Saldo">${rp(b.saldo)}</td></tr>`).join('')}
+          ${barisSaldo('Saldo awal', bb.saldo_awal)}</tbody>
+        <tfoot><tr><th colspan="${gabungan ? 4 : 3}">Jumlah · ${baris.length} mutasi</th>
           <th class="kanan">${rp(bb.total_debit)}</th><th class="kanan">${rp(bb.total_kredit)}</th>
-          <th class="kanan">${rp(bb.saldo_akhir)}</th></tr></tfoot></table></div>`;
+          <th></th></tr></tfoot></table></div>`;
   }
 
   async function muatKoran() {
@@ -18739,7 +18745,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       <div class="gulir-x"><table class="tabel">
         <thead><tr><th>${K.cocok}</th><th>Tanggal</th><th>Keterangan</th><th>Cabang</th>
           <th class="kanan">${K.masuk}</th><th class="kanan">${K.keluar}</th></tr></thead>
-        <tbody>${(d.baris || []).map((b) => `<tr ${atributJurnal(String(b.kunci).replace(/:[^:]*$/, ''), d.kode_akun)}>
+        <tbody>${(d.baris || []).slice().reverse().map((b) => `<tr ${atributJurnal(String(b.kunci).replace(/:[^:]*$/, ''), d.kode_akun)}>
           <td data-l="${K.cocok}" data-tanpa-klik><input type="checkbox" data-cocok="${esc(b.kunci)}" ${cocok.has(b.kunci) ? 'checked' : ''} ${boleh ? '' : 'disabled'}
             aria-label="Cocok ${esc(b.no_jurnal || '')}"></td>
           <td data-l="Tanggal">${esc(tglTampil(b.tanggal))}${b.lalu ? ' <span class="petunjuk">bulan lalu</span>' : ''}</td>

@@ -1,5 +1,13 @@
 [
   {
+    "versi": "1.438.0",
+    "tanggal": "2026-12-19",
+    "isi": [
+      "Urutan baris tabel kini sama di semua layar: daftar bertanggal — dokumen, riwayat, Persetujuan, buku besar, rekening koran, rekonsiliasi, kartu stok — menaruh yang terbaru di atas. Di buku besar dan rekening koran, Saldo akhir ada paling atas dan Saldo awal paling bawah.",
+      "Daftar orang dan barang (Produk, Stok, Pelanggan, Supplier, Petugas, Pengguna) kini urut abjad nama, dan Laporan Penjualan › Per cabang menaruh omzet terbesar di atas. Cetak A4 dan Excel memakai urutan yang sama."
+    ]
+  },
+  {
     "versi": "1.437.0",
     "tanggal": "2026-12-19",
     "isi": [

@@ -8349,7 +8349,7 @@ function gambarLapRingkas(w, d) {
       <!-- Empat tabel pendek (3–5 kolom) tidak direntang selebar layar (bagian 407):
            dua sebaris bila wadahnya cukup lebar, selebihnya satu kolom 720 px. -->
       <div class="lap-ringkas"><div class="lap-ringkas-isi">
-      ${tabel('Per hari', KOLOM_LAP.perHari(), d.per_hari || [], 'Tidak ada penjualan di rentang ini.', b => atributSaringNota({ tanggal: b.tanggal, judul: tglTampil(b.tanggal) }), PETUNJUK_KLIK_BARIS('Klik baris untuk membuka nota-notanya.'))}
+      ${tabel('Per hari', KOLOM_LAP.perHari(), (d.per_hari || []).slice().reverse(), 'Tidak ada penjualan di rentang ini.', b => atributSaringNota({ tanggal: b.tanggal, judul: tglTampil(b.tanggal) }), PETUNJUK_KLIK_BARIS('Klik baris untuk membuka nota-notanya.'))}
       ${tabel('Per kasir', KOLOM_LAP.perKasir(), d.per_kasir || [], 'Tidak ada penjualan di rentang ini.', b => atributSaringNota({ id_user: b.id_user, judul: b.nama }), PETUNJUK_KLIK_BARIS('Klik baris untuk membuka nota-notanya.'))}
       ${tabel('Per metode bayar', KOLOM_LAP.perMetode(), d.per_metode || [], 'Belum ada pembayaran.',
         /* Angka berisiko (pemilik 3 Des 2026, "Kotak asal angka"): nota bayar campur — Riwayat tidak memilah porsi
@@ -8989,7 +8989,7 @@ const CETAK_LAP_BAGIAN = {
     const pi = d.piutang || { total: 0, sisa: 0, daftar: [] };
     return kotakCetakLaporan(angkaRingkasLaporan(d)) +
       `<p class="sub">Dibanding periode sebelumnya ${esc(tglTampil(d.rentang_lalu.dari))} – ${esc(tglTampil(d.rentang_lalu.sampai))}</p>` +
-      tabelCetakLaporan('Per hari', KOLOM_LAP.perHari(), d.per_hari || [], 'Tidak ada penjualan di rentang ini.') +
+      tabelCetakLaporan('Per hari', KOLOM_LAP.perHari(), (d.per_hari || []).slice().reverse(), 'Tidak ada penjualan di rentang ini.') +   /* terbaru di atas, sama dengan layar (ADR-0724) */
       tabelCetakLaporan('Per kasir', KOLOM_LAP.perKasir(), d.per_kasir || [], 'Tidak ada penjualan di rentang ini.') +
       tabelCetakLaporan('Per metode bayar', KOLOM_LAP.perMetode(), d.per_metode || [], 'Belum ada pembayaran.') +
       tabelCetakLaporan('Per cabang', KOLOM_LAP.perCabang(d), d.per_cabang || [], 'Tidak ada data.') +
@@ -9843,15 +9843,20 @@ async function tampilkanBukuBesar() {
           <thead><tr><th>Tanggal</th><th>Sumber</th><th>Keterangan</th>
             <th class="kanan">Debit</th><th class="kanan">Kredit</th><th class="kanan">Saldo</th></tr></thead>
           <tbody>
+            ${/* STANDAR URUTAN TABEL (ADR-0724): terbaru di atas — Saldo akhir teratas, Saldo awal di bawah,
+                 jumlah debit/kredit di baris terakhir. Server mengirim urut waktu naik (saldo berjalan). */''}
+            <tr class="tebal"><td data-l="Tanggal">${esc(tglTampil(d.sampai))}</td><td data-l=""></td>
+              <td data-l="Keterangan">Saldo akhir</td><td data-l=""></td><td data-l=""></td>
+              <td class="kanan" data-l="Saldo"><strong>${rp(d.saldo_akhir)}</strong></td></tr>
+            ${d.baris.slice().reverse().map(baris).join('')}
             <tr ${atributSaldoAwalBB(d, par.cabang) || 'class="tebal"'}><td data-l="Tanggal">${esc(tglTampil(d.dari))}</td><td data-l=""></td>
               <td data-l="Keterangan">Saldo awal</td><td data-l=""></td><td data-l=""></td>
               <td class="kanan" data-l="Saldo"><strong>${rp(d.saldo_awal)}</strong></td></tr>
-            ${d.baris.map(baris).join('')}
-            <tr class="tebal pisah"><td data-l="Tanggal">${esc(tglTampil(d.sampai))}</td><td data-l=""></td>
-              <td data-l="Keterangan">Saldo akhir · ${d.baris.length} catatan</td>
+            <tr class="tebal pisah"><td data-l="Tanggal"></td><td data-l=""></td>
+              <td data-l="Keterangan">Jumlah · ${d.baris.length} catatan</td>
               <td class="kanan" data-l="Debit">${rp(d.total_debit)}</td>
               <td class="kanan" data-l="Kredit">${rp(d.total_kredit)}</td>
-              <td class="kanan" data-l="Saldo"><strong>${rp(d.saldo_akhir)}</strong></td></tr>
+              <td class="kanan" data-l="Saldo"></td></tr>
           </tbody></table></div>
         ${d.baris.length ? '' : '<p class="petunjuk">Tidak ada catatan di periode ini — saldonya tidak berubah.</p>'}
       </div>`;
