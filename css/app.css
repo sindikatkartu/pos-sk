@@ -1340,15 +1340,23 @@ html[data-tema="gelap"] .pecahan .cip.uang { box-shadow: inset 0 0 0 1px rgba(25
 .lencana.bisa-klik:hover { border-color: var(--teks); }
 .lencana.bisa-klik:focus-visible { outline: none; box-shadow: var(--cincin); }
 
-/* Sorot sesaat pada kartu tujuan supaya mata langsung tahu yang mana. */
-@keyframes sorotKartu {
-  0%   { box-shadow: 0 0 0 3px rgba(var(--utama-rgb),.45); }
-  100% { box-shadow: 0 0 0 3px rgba(var(--utama-rgb),0); }
+/* PAKET 444.1 (ADR-0728): SATU tanda untuk semua lompatan (sorotTujuan, pos.js). Cincin penuh ±1,5 dtk lalu
+   pudar sampai 3 dtk, hijau --utama (kuning dan merah sudah berarti "menunggu" dan "bahaya"). Menggantikan
+   dua tanda lama yang berbeda nama dan kepekatan untuk satu arti. */
+@keyframes sorotTujuan {
+  0%, 50% { box-shadow: 0 0 0 3px rgba(var(--utama-rgb), .6); }
+  100%    { box-shadow: 0 0 0 3px rgba(var(--utama-rgb), 0); }
 }
-.kartu.sorot { animation: sorotKartu 1.6s ease-out 1; }
+.sorot-tujuan { animation: sorotTujuan 3s ease-out 1; }
 @media (prefers-reduced-motion: reduce) {
-  .kartu.sorot { animation: none; box-shadow: 0 0 0 3px rgba(var(--utama-rgb),.45); }
+  .sorot-tujuan { animation: none; box-shadow: 0 0 0 3px rgba(var(--utama-rgb), .6) !important; }   /* menang atas bayangan kartunya sendiri */
 }
+/* Baris yang dimaksud lompatan (utang/piutang): warna DIAM, tidak pudar, dilepas saat pindah layar. Warnanya di
+   tr, bukan td — di HP baris tersusun sebagai kartu dan warna per sel tampil belang. Latar td (sorot kursor,
+   belang) dibuat tembus supaya tidak menutupinya. Dua :not(#_): menang atas latar baris-kartu HP, yang sendirinya
+   memakai satu :not(#_) (daftar ringkas). */
+tr.sorot-baris:not(#_):not(#_) { background: rgba(var(--utama-rgb), .20); }
+tr.sorot-baris:not(#_):not(#_) > td { background: transparent; }
 
 main { flex: 1; overflow: hidden; position: relative; }
 .layar { display: none; height: 100%; overflow: auto; padding: 18px; }
@@ -2607,7 +2615,7 @@ tr.pisah td { border-top: 1px solid var(--garis); }
 :is(a.mini-tautan, .mini.baris-klik) .mini-kepala::after { content: '›'; flex: none; color: var(--teks-redup); font-size: 1.1em; line-height: 1; }
 .mini.baris-klik { cursor: pointer; }
 /* Kotak statistik yang bisa diklik (Paket 2 butir 2.6 tahap 2–3): panah kecil di kanan label, sama
-   dengan .mini; sorot saat kursor lewat. Bagian tujuan "gulir" disorot sebentar (.sorot-sumber). */
+   dengan .mini; sorot saat kursor lewat. Bagian tujuan "gulir" disorot sebentar (.sorot-tujuan, PAKET 444). */
 .kartu.statistik.baris-klik { cursor: pointer; }
 /* Kotak di wadah ber-data-kotak-gulir = sama dengan kotak yang bisa diklik (klikBarisSumber, app.js). */
 [data-kotak-gulir] > :is(.mini, .statistik) { cursor: pointer; }
@@ -2619,7 +2627,6 @@ tr.pisah td { border-top: 1px solid var(--garis); }
 .kartu.statistik.baris-klik > .label::after { content: '›'; margin-left: auto; color: var(--teks-redup); font-size: 1.1em; line-height: 1; }
 .kartu.statistik.baris-klik:hover { box-shadow: var(--bayang-kartu); outline: 1px solid var(--garis-kuat); }   /* PAKET 436.1: bayangan tetap, tidak mengecil saat hover */
 .kartu.statistik.baris-klik:focus-visible { outline: 2px solid var(--utama); outline-offset: 2px; }
-.sorot-sumber { animation: sorotSumber 1.6s ease-out; }
 /* Tangga umur Piutang/Utang menyaring daftar di tempat (saringUmur, admin.js). */
 .kartu.statistik.terpilih { outline: 2px solid var(--utama); outline-offset: -2px; }
 [data-umur-aktif="lancar"] tbody > tr[data-umur]:not([data-umur="lancar"]),
@@ -2627,7 +2634,6 @@ tr.pisah td { border-top: 1px solid var(--garis); }
 [data-umur-aktif="h60"] tbody > tr[data-umur]:not([data-umur="h60"]),
 [data-umur-aktif="h90"] tbody > tr[data-umur]:not([data-umur="h90"]),
 [data-umur-aktif="lebih"] tbody > tr[data-umur]:not([data-umur="lebih"]) { display: none !important; }
-@keyframes sorotSumber { 0%, 40% { box-shadow: 0 0 0 3px rgba(var(--utama-rgb), .55); } 100% { box-shadow: 0 0 0 3px rgba(var(--utama-rgb), 0); } }
 .mini.baris-klik:hover { border-color: var(--garis-kuat); box-shadow: var(--bayang-kartu); }
 .mini.baris-klik:focus-visible { outline: 2px solid var(--utama); outline-offset: 2px; }
 /* Klik per SEL (Paket 2 butir 2.6 blok 1): sel yang membawa tujuannya sendiri. */

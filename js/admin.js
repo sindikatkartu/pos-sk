@@ -2663,7 +2663,8 @@ const Admin = (() => {
     const pi = (d.kas && d.kas.piutang) || {};
     const butir = [];
     const keKartu = (warna, teks, id) => { if ($('#' + id)) butir.push(`<button type="button" class="chip-dash ${warna}" data-ke-kartu="${id}"><i></i><span>${teks}</span></button>`); };
-    const keLayar = (warna, teks, layar) => { if (bolehLayar(layar)) butir.push(`<a class="chip-dash ${warna}" href="#/${layar}" data-layar="${layar}"><i></i><span>${teks}</span></a>`); };
+    /* `lompat` (PAKET 444.2): baris yang dimaksud chipnya ikut menyala di daftar tujuan, dengan cakupan cabang Dashboard. */
+    const keLayar = (warna, teks, layar, lompat) => { if (bolehLayar(layar)) butir.push(`<a class="chip-dash ${warna}" href="#/${layar}" data-layar="${layar}" data-lompat-baris="${esc(cabangParamDash())}"${lompat || ''}><i></i><span>${teks}</span></a>`); };
     if (m.permintaan && m.permintaan.menunggu > 0) keKartu('kuning', m.permintaan.menunggu + ' permintaan barang menunggu', 'kartuPermintaan');
     if (m.transfer && m.transfer.selisih > 0) keKartu('merah', m.transfer.selisih + ' transfer selisih', 'kartuTransfer');
     if (Array.isArray(m.opname) && m.opname.length) keKartu('kuning', m.opname.length + ' stok opname belum diposting', 'kartuOpnameUtang');
@@ -2675,7 +2676,7 @@ const Admin = (() => {
       keLayar('kuning', rp((Number(pi.d1_30) || 0) + (Number(pi.d30plus) || 0)) + ' piutang lewat tempo', 'piutang');
     const ut = m.utang;
     if (ut && (Number(ut.segera) || 0) + (Number(ut.telat) || 0) > 0)
-      keLayar(ut.telat > 0 ? 'merah' : 'kuning', rp((Number(ut.segera) || 0) + (Number(ut.telat) || 0)) + ' utang jatuh tempo ≤ 7 hari', 'utang');
+      keLayar(ut.telat > 0 ? 'merah' : 'kuning', rp((Number(ut.segera) || 0) + (Number(ut.telat) || 0)) + ' utang jatuh tempo ≤ 7 hari', 'utang', ' data-lompat-tab="utang:belum"');
     w.hidden = !butir.length;
     w.innerHTML = butir.length ? '<b>Perlu perhatian</b>' + butir.join('') : '';
   }
@@ -2763,8 +2764,7 @@ const Admin = (() => {
     /* Kartu terlipat (HP) dibuka lewat ketukan kepalanya — penangan lipat app.js yang sama mencatat pilihannya;
        admin.js tidak memanggil fungsi app.js langsung (uji "ketergantungan baru pada app.js"). */
     if (k.classList.contains('terlipat')) { const hk = k.querySelector(':scope > h4'); if (hk) hk.click(); }
-    const pelan = !(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
-    k.scrollIntoView({ behavior: pelan ? 'smooth' : 'auto', block: 'start' });
+    sorotTujuan(k);   /* PAKET 444.2: gulir + cincin di kartunya (pos.js) */
     const h = k.querySelector(':scope > h4');
     if (h) { if (!h.hasAttribute('tabindex')) h.tabIndex = -1; h.focus({ preventScroll: true }); }
   }
@@ -8798,7 +8798,9 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     const tiket = naikTiket(kunci);
     const sah = () => _tiketMuat[kunci] === tiket && document.contains(w) && (!sahTambahan || sahTambahan());
     if (!bacaSimpanLap(jenis, par)) memuat(sel);
-    try { await denganSimpananLap(w, jenis, par, ambil, gambar, sah, ringkas); }
+    /* PAKET 444.1: tiap gambar ulang (tersimpan lalu segar) memasang lagi warna baris yang dimaksud lompatan. */
+    const gambarTanda = function () { const h = gambar.apply(this, arguments); Lompat.tandaiBaris(); return h; };
+    try { await denganSimpananLap(w, jenis, par, ambil, gambarTanda, sah, ringkas); }
     catch (e) { if (sah()) galat(sel, e); }
   }
 
@@ -8812,7 +8814,16 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     `<div class="kartu statistik baris-klik" tabindex="0" role="button" aria-pressed="false" data-saring-umur="${k}" title="Saring daftar: ${esc(l)}">
       <div class="label">${esc(l)}</div><div class="nilai"${k === 'lebih' ? ' style="color:var(--bahaya)"' : ''}>${rp(a[k])}</div></div>`).join('')}</div>`;
   const atrUmur = (r) => ' data-umur="' + kelUmur(r.hari_telat) + '"';
+  /* Baris yang DIMAKSUD chip Dashboard (PAKET 444.2); nilainya kode cabang, dibaca Lompat.tandaiBaris (pos.js).
+     Utang: batas SAMA dengan monitor utang server (11_Admin.gs: hari_telat > 0, atau jatuh tempo ≤ 7 hari dari
+     hari ini) — jumlah sisa baris yang menyala = angka chipnya. Piutang: hari_telat > 0 (= d1_30 + d30plus). */
+  const HARI_SEGERA_UTANG = 7;
+  const atrDimaksud = (r, segera) => {
+    const sisaHari = segera && r.jatuh_tempo ? Math.floor((new Date(String(r.jatuh_tempo).slice(0, 10)) - new Date(tanggalLokal())) / 86400000) : 999;
+    return r.hari_telat > 0 || sisaHari <= HARI_SEGERA_UTANG ? ' data-dimaksud="' + esc(r.cabang || '-') + '"' : '';
+  };
   function saringUmur(kotak) {
+    Lompat.lepasBaris();   /* PAKET 444.1: saringan diubah pengguna → bukan lagi daftar yang dimaksud lompatan */
     const wadah = kotak.closest('[data-tab-isi], #isiPiutang') || kotak.parentElement;
     const k = kotak.dataset.saringUmur, sama = wadah.dataset.umurAktif === k;
     if (sama) delete wadah.dataset.umurAktif; else wadah.dataset.umurAktif = k;
@@ -8846,7 +8857,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
             { judul: 'Sisa', angka: true, render: r => rp(r.sisa) },
             { judul: '', render: r => bolehIzin('piutang', 'buat')
                 ? tombolBaris('utama', 'Terima bayar', IKON.terima, `data-bayar-piutang="${esc(r.uuid)}" data-cabang="${esc(r.cabang)}"`) : '' }
-          ], d.piutang, { kosong: 'Tidak ada piutang beredar', dataAttr: r => atributBukaNota(r.cabang, r.uuid_penjualan) + atrUmur(r) })}
+          ], d.piutang, { kosong: 'Tidak ada piutang beredar', dataAttr: r => atributBukaNota(r.cabang, r.uuid_penjualan) + atrUmur(r) + atrDimaksud(r) })}
         </div>`;
       $('#isiPiutang')._rows = d.piutang;
     });
@@ -8923,7 +8934,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
                 : (bolehIzin('utang', 'buat')
                     ? tombolBaris('utama', 'Bayar', IKON.kirim, `data-bayar-utang="${esc(r.uuid)}" data-cabang="${esc(r.cabang)}"`) : '') }
           ], d.utang, { kosong: 'Tidak ada utang ke supplier',
-            dataAttr: r => (r.uuid_pembelian ? atributSumber('pembelian', 'Buka pembelian', 'pembelian', { uuid: r.uuid_pembelian, cabang: r.cabang }) : '') + atrUmur(r) })}
+            dataAttr: r => (r.uuid_pembelian ? atributSumber('pembelian', 'Buka pembelian', 'pembelian', { uuid: r.uuid_pembelian, cabang: r.cabang }) : '') + atrUmur(r) + atrDimaksud(r, true) })}
         </div>
         </div>
         <div class="kartu laporan-uang" data-tab-isi="riwayat">

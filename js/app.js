@@ -3594,6 +3594,7 @@ function bukaLayar(id) {
   }
   if (layarKini !== id) Alamat.simpan(layarKini);   // PAKET 436.1 B10
   layarKini = id;
+  Lompat.pindah(id);   /* PAKET 444.1: baris yang dimaksud lompatan dilepas saat pindah ke layar lain */
   /* Pita hasil back office tidak dibawa ke Kasir (bagian 473): di sana pita
      melayang, dan tiga pita sisa menutup kotak scan barcode. */
   if (id === 'kasir') { const pita = $('#pitaTumpuk'); if (pita) pita.innerHTML = ''; }
@@ -6687,10 +6688,7 @@ function menujuKartu(idLayar, idKartu, selektorFokus) {
   bukaLayar(idLayar);
   const kartu = document.getElementById(idKartu);
   if (!kartu) return;
-  kartu.scrollIntoView({ block: 'center', behavior: gayaGulir() });
-  kartu.classList.remove('sorot');
-  void kartu.offsetWidth;              // paksa reflow agar animasi bisa diulang
-  kartu.classList.add('sorot');
+  sorotTujuan(kartu, { block: 'center' });   /* PAKET 444: gulir + cincin yang sama dengan lompatan lain (pos.js) */
   if (selektorFokus) setTimeout(() => $(selektorFokus)?.focus(), 350);
 }
 
@@ -9527,6 +9525,7 @@ function bukaSumber(tr, jenis, isi) {
   if (jenis === 'layar') {
     bukaLayar(isi.ke);
     if (isi.ke === 'keuangan' && isi.tab) setTimeout(() => pilihTabKeu(isi.tab), 0);
+    Lompat.keLayar(isi.ke, { sel: isi.sorot });   /* PAKET 444.2: tanda di kartu utama tujuan, sesudah isinya tampil */
     return;
   }
   if (jenis === 'jurnal') return bukaRincianJurnal(isi.uuid, isi.akun);
@@ -9753,7 +9752,10 @@ function bukaRiwayatSaring(o) {
   }
   const sel = $('#lapCabang');
   if (o.cabang && sel && sel.value !== o.cabang && [...sel.options].some(x => x.value === o.cabang)) { sel.value = o.cabang; ganti = true; }
-  return ganti ? tampilkanLaporan() : gambarTabLaporan(LAP.tab);
+  const hasil = ganti ? tampilkanLaporan() : gambarTabLaporan(LAP.tab);
+  /* PAKET 444.2: cincin di kartu daftar pada tab yang dibuka, digulir ke sana (di HP daftarnya di bawah layar). */
+  Promise.resolve(hasil).then(() => Lompat.keLayar('laporan', { sel: '#layarLaporan .kartu:not(.statistik)', memuat: 'table' }), () => {});
+  return hasil;
 }
 
 /** Tipe akun NERACA (sama dengan TIPE_NERACA, 08_Accounting.gs). Akun Laba Rugi dimulai dari nol
@@ -10816,6 +10818,17 @@ function pasangEvent() {
   $('#btnAbsen').innerHTML = svgIkon('absen');
   $('#btnAbsenLogin').addEventListener('click', bukaAbsen);
   $('#btnAbsen').addEventListener('click', bukaAbsen);
+
+  /* PAKET 444.2: tautan DI DALAM layar yang membawa ke layar lain (chip Perlu perhatian, kotak bertautan, "Buka …")
+     mendarat dengan tanda. Hanya mencatat niatnya — pindahnya tetap dikerjakan hash/bukaLayar seperti biasa.
+     Sidebar, Cari menu, dan lonceng tidak termasuk: tujuannya seluruh layar. */
+  document.addEventListener('click', (e) => {
+    const a = e.target.closest && e.target.closest('.layar a[data-layar]');
+    if (!a || document.body.classList.contains('tunggu')) return;
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+    const d = a.dataset;
+    Lompat.keLayar(d.layar, { sel: d.lompatSorot || '', tab: d.lompatTab || '', baris: 'lompatBaris' in d ? { cabang: d.lompatBaris } : null });
+  }, true);
 
   /* --- navigasi --- */
   $('#navSisi').addEventListener('click', e => {

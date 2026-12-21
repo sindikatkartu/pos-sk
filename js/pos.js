@@ -1902,17 +1902,129 @@ function fokusAwal(el) {
 /** Gaya gulir yang menghormati setelan "kurangi gerak" perangkat (PAKET 436.1 A2): 'smooth', atau 'auto' (langsung
     lompat) bila prefers-reduced-motion: reduce. Dipakai semua scrollIntoView/scrollBy yang tadinya selalu 'smooth'. */
 const gayaGulir = () => (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth');
+/* ===== PAKET 444 (ADR-0728): satu tanda untuk semua lompatan =====
+   Cincin .sorot-tujuan ±3 dtk di elemen tujuan (dilepas pengatur waktu, juga saat "kurangi gerak" — di sana
+   cincinnya diam). Baris yang dimaksud (o.baris) diberi .sorot-baris: warna diam yang TIDAK dilepas di sini. */
+const LAMA_SOROT = 3200;
+/** o: { baris: [tr…], block, tanpaGulir, lewat (ms yang sudah berjalan, untuk elemen pengganti) } */
+function sorotTujuan(el, o) {
+  o = o || {};
+  while (el && el.parentElement && getComputedStyle(el).display === 'contents') el = el.parentElement;   /* PAKET 20a: kartu kerja */
+  if (!el) return null;
+  const baris = o.baris ? [...o.baris] : [];
+  baris.forEach((tr) => tr.classList.add('sorot-baris'));
+  const tampak = baris.find((tr) => tr.getClientRects().length);
+  if (!o.tanpaGulir) (tampak || el).scrollIntoView({ behavior: gayaGulir(), block: tampak ? 'center' : (o.block || 'start') });
+  const lewat = Math.max(0, Number(o.lewat) || 0);
+  el.classList.remove('sorot-tujuan');
+  void el.offsetWidth;                 // paksa reflow agar animasi bisa diulang
+  el.style.animationDelay = lewat ? '-' + lewat + 'ms' : '';
+  el.classList.add('sorot-tujuan');
+  clearTimeout(el._lepasSorot);
+  el._lepasSorot = setTimeout(() => { el.classList.remove('sorot-tujuan'); el.style.animationDelay = ''; }, Math.max(0, LAMA_SOROT - lewat));
+  return el;
+}
 /** Bagian penyusun angka di layar yang sama: digulir ke sana dan disorot sebentar (dipakai app.js & admin.js). */
 function gulirKeSumber(sel) {
-  let el = document.querySelector('.layar.aktif ' + sel) || document.querySelector(sel);
-  while (el && el.parentElement && getComputedStyle(el).display === 'contents') el = el.parentElement;   /* PAKET 20a: kartu kerja */
+  const el = document.querySelector('.layar.aktif ' + sel) || document.querySelector(sel);
   if (!el) return;
-  el.scrollIntoView({ behavior: gayaGulir(), block: 'start' });
-  el.classList.remove('sorot-sumber');
-  void el.offsetWidth;
-  el.classList.add('sorot-sumber');
-  setTimeout(() => el.classList.remove('sorot-sumber'), 1800);
+  /* Rincian Accurate yang masih tertutup dibuka dulu lewat tombolnya sendiri (keadaan tombolnya ikut) —
+     dulu kliknya menggulir ke elemen hidden dan tidak berbuat apa-apa (PAKET 444.2). */
+  const tutup = el.closest('.acc-rinci[hidden]');
+  if (tutup) { const b = tutup.parentElement && tutup.parentElement.querySelector('[data-rinciacc]'); if (b) b.click(); }
+  sorotTujuan(el);
 }
+/**
+ * Lompatan ANTAR layar (PAKET 444.1): tanda dipasang sesudah ISI tujuan tampil, bukan pada rangka; batas tunggu
+ * 8 dtk, lewat itu tidak menyala. Bila isinya digambar ulang selama menyala (angka tersimpan lalu segar), cincin
+ * dipasang lagi pada elemen baru untuk sisa waktunya. Baris yang dimaksud diingat sebagai NIAT sampai pindah
+ * layar atau pengguna mengubah saringan daftarnya — pembuat daftar memanggil tandaiBaris() tiap menggambar.
+ */
+const Lompat = (() => {
+  let tiket = null, niat = null;       // niat: { layar, cabang: [kode…] | null }
+  const elLayar = (id) => document.getElementById('layar' + String(id)[0].toUpperCase() + String(id).slice(1));
+  function tandaiBaris() {
+    if (!niat) return [];
+    const L = elLayar(niat.layar);
+    if (!L) return [];
+    const b = [...L.querySelectorAll('tr[data-dimaksud]')].filter((tr) => !niat.cabang || niat.cabang.includes(tr.dataset.dimaksud));
+    b.forEach((tr) => tr.classList.add('sorot-baris'));
+    return b;
+  }
+  function lepasBaris() {
+    niat = null;
+    document.querySelectorAll('tr.sorot-baris').forEach((tr) => tr.classList.remove('sorot-baris'));
+  }
+  /** o: { sel (pemilih kartu di layar tujuan), memuat (kartunya harus berisi pemilih ini; tanpa yang cocok jatuh ke
+      kartu pertama), tab (nilai data-tab-layar yang dibuka dulu, SEKALI), baris: { cabang } } */
+  function keLayar(id, o) {
+    o = o || {};
+    if (o.baris) {
+      /* Cakupan SAMA dengan monitor server (11_Admin.gs): satu cabang → cabang itu; kelompok atau semua → semua
+         cabang. Kalau kelompok ikut disaring di sini, jumlah baris yang menyala lebih kecil daripada angka chipnya. */
+      const c = String(o.baris.cabang || '').split(',').filter((x) => x && x !== '*');
+      niat = { layar: id, cabang: c.length === 1 ? c : null };
+    }
+    const t = (tiket = { layar: id, mulai: Date.now() });
+    let el = null, pasang = 0, tabSudah = !o.tab;
+    const memuatIsi = (L) => [...L.querySelectorAll('.rangka, [aria-busy="true"]')].some((x) => x.getClientRects().length);
+    const cari = () => {
+      const L = elLayar(id);
+      if (!L || !L.classList.contains('aktif')) return null;
+      /* Tab tujuan dibuka SEKALI: sesudah itu tab milik pengguna — ketukannya ke tab lain tidak ditarik balik. */
+      if (!tabSudah) {
+        const bt = L.querySelector('[data-tab-layar="' + o.tab + '"]');
+        if (!bt) return null;
+        tabSudah = true;
+        if (!bt.classList.contains('aktif')) { bt.click(); return null; }
+      }
+      if (memuatIsi(L)) return null;
+      const calon = [...L.querySelectorAll(o.sel || '.kartu:not(.statistik)')].filter((x) => x.getClientRects().length && !x.closest('.kartu.statistik'));
+      return (o.memuat && calon.find((x) => x.querySelector(o.memuat))) || calon[0] || null;
+    };
+    const denyut = () => {
+      if (tiket !== t) return;
+      const kini = Date.now();
+      if (!el) {
+        if (kini - t.mulai > 8000) return;
+        const k = cari();
+        if (k) { el = sorotTujuan(k, { baris: o.baris ? tandaiBaris() : null }); pasang = kini; }
+      } else if (kini - pasang >= LAMA_SOROT) return;
+      else if (el.isConnected && elLayar(id) && memuatIsi(elLayar(id))) {
+        /* Cincin sempat terpasang di isi LAMA (layar yang pernah dibuka), lalu isinya dimuat ulang: dilepas dan
+           ditunggu lagi, supaya menyala penuh sesudah isi yang dimaksud tampil — bukan habis di atas rangka. */
+        clearTimeout(el._lepasSorot); el.classList.remove('sorot-tujuan'); el.style.animationDelay = '';
+        el = null;
+      } else if (!el.isConnected) {
+        /* Elemen DIGANTI (angka tersimpan lalu segar): cincin pindah ke penggantinya untuk sisa waktunya. Elemen
+           yang cuma tersembunyi (pengguna pindah tab) dibiarkan — bukan alasan menyalakan kartu lain. */
+        const k = cari();
+        if (k) el = sorotTujuan(k, { tanpaGulir: true, lewat: kini - pasang, baris: o.baris ? tandaiBaris() : null });
+      }
+      setTimeout(denyut, 120);
+    };
+    /* Sesudah giliran ini: pemanggil sering masih menjadwalkan pilih-tab/muat (setTimeout 0) tepat sebelum ke sini. */
+    setTimeout(denyut, 0);
+  }
+  /** Dipanggil bukaLayar: niat baris dan tanda yang masih ditunggu hanya hidup di layar tujuannya. */
+  function pindah(id) {
+    if (niat && niat.layar !== id) lepasBaris();
+    if (tiket && tiket.layar !== id) tiket = null;
+  }
+  /* Pengguna sendiri mengubah saringan daftar itu → daftarnya bukan lagi daftar yang dimaksud lompatan. */
+  const ubah = (e) => {
+    if (!niat || !e.target || !e.target.closest) return;
+    const L = elLayar(niat.layar);
+    if (!L || !L.contains(e.target)) return;
+    const isi = e.target.closest('[data-tab-isi]');
+    if (!isi || isi.querySelector('tr.sorot-baris')) lepasBaris();
+  };
+  if (typeof document !== 'undefined' && document.addEventListener) {
+    document.addEventListener('change', ubah, true);
+    document.addEventListener('input', ubah, true);
+  }
+  return { keLayar, tandaiBaris, lepasBaris, pindah };
+})();
 /* pantau = menu Void Nota (bagian 545): dua kotak pertama sama dengan tab Void di Laporan
    Penjualan (sumber yang sama), dua berikutnya cara bayar dan lama tunggu keputusan.
    Ekornya RINGKAS ("terbesar 3,5 jt") — rupiah penuh terpotong di HP. */
