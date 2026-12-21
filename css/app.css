@@ -4391,6 +4391,13 @@ td[data-hp="aksi"] .dalam-menu { display: none !important; }
 }
 /* PAKET 21.11 butir 4: kode dokumen tidak patah (utuhkanKode, app.js). */
 .kode-utuh { white-space: nowrap; }
+/* PAKET 442.1 (pemilik: "mending text nomor dokumen dikecilkan"): di tabel Buku besar dan Rekening koran, nomor
+   jurnal/dokumen mengecil lebih dulu sebelum ada kolom yang dilipat. Diukur dari lebar KARTU (container query),
+   bukan layar: sidebar membuat kartu 1060 px lebih sempit dari kartu 768 px. HP dan kartu > 800 px tidak berubah. */
+@media (min-width: 621px) {
+  .gulir-buku { container-type: inline-size; }
+  @container (max-width: 800px) { .gulir-buku .kode-utuh { font-size: var(--fs-11); color: var(--teks-redup); } }
+}
 /* PAKET 21.11 butir 3, 21.11a: kolom yang dilipat ke bawah induknya (pasangLipatKolom, app.js) — 12 px redup, paling
    banyak 2 baris, teks penuh di tooltip; perataannya ikut sel induk (angka di bawah angka, rata kanan). HP memakai
    bentuk daftar, jadi tidak pernah dilipat. */
@@ -5592,7 +5599,41 @@ body.tunggu-redup .sisi button:not(.sibuk) { opacity: .62; }
    ada di admin.js: <datalist> hanya bisa menampilkan value + satu label,
    sementara 98 dari 382 produk berbagi empat nama generik dan yang membedakan
    mereka (tipe HP) tidak muat di nama. */
-.pilih-produk { min-width: 0; }
+.pilih-produk { min-width: 0; flex: var(--lebar, 2); }
+/* ---- PAKET 443 (pemilik: "sisir juga panel geser dan pop up") ----
+   443.4 Impor massal: kotak pilih file tidak lewat tepi panel. */
+.modal input[type="file"] { max-width: 100%; }
+/* 443.2 Pulsa › Laporan › Koreksi shift: kotak isian memuat 99.999.999; di ≤ 900 px sel dirapatkan dan kode
+   sumber turun ke bawah namanya. */
+@media (min-width: 621px) {
+  #tabelKoreksi input.uang { min-width: 92px; padding-inline: 8px; font-size: var(--fs-13); }
+}
+@media (min-width: 621px) and (max-width: 900px) {   /* KOREKSI-SHIFT-RAPAT (penanda mutasi-v443) */
+  #tabelKoreksi :is(th, td) { padding-inline: 5px; }
+  #tabelKoreksi input.uang { min-width: 84px; padding-inline: 6px; }
+  #tabelKoreksi td[data-l="Sumber"] > .petunjuk { display: block; font-size: var(--fs-11); }
+}
+/* 443.3 Formulir berbaris di HP: baris yang memuat pemilih produk + kolom lain jadi DUA baris — nama barang
+   selebar formulir, lalu qty, harga, tombol hapus di bawahnya, sejajar di belakang nomor barisnya. Satuan dan
+   Varian juga dua baris; Tier tetap satu baris. Tablet dan PC tidak berubah. */
+@media (max-width: 620px) {
+  .baris-anak:is([data-anak="satuan"], [data-anak="varian"], :has(> .pilih-produk ~ :is(input, select))) { flex-wrap: wrap; margin-bottom: 14px; }
+  .baris-anak:has(> .pilih-produk ~ :is(input, select)) > .pilih-produk { flex: 1 0 calc(100% - 30px); }
+  .bernomor > .baris-anak > .pilih-produk + :is(input, select), .bernomor > .baris-anak[data-anak="satuan"] > [data-f="harga_eceran"], .bernomor > .baris-anak[data-anak="varian"] > [data-f="barcode"] { margin-left: 30px; }
+  .baris-anak > .pilih-produk ~ input { flex: 1 1 0 !important; }
+  .baris-anak > .pilih-produk ~ input[type="number"] { flex: 0 1 76px !important; }
+  /* Hanya baris sasaran: baris retur dari nota/faktur (tanpa pemilih produk) tidak ikut — di sana kotak harga
+     yang melebar memeras pilihan "layak jual / rusak". */
+  .baris-anak:is([data-anak="satuan"], [data-anak="tier"], :has(> .pilih-produk)) > input.uang { flex: 1 1 100px !important; min-width: 100px; }
+  /* Retur jual tanpa nota: pilihan kondisi turun ke baris ketiga bersama tombol hapus, supaya terbaca utuh. */
+  .baris-anak > .pilih-produk ~ select[data-f="kondisi"] { flex: 1 0 calc(100% - 80px); margin-left: 30px; }
+  .baris-anak[data-anak="satuan"] > [data-f="nama_satuan"] { flex: 2 0 45%; } .baris-anak[data-anak="satuan"] > [data-f="isi"] { flex: 1 0 20%; }
+  .baris-anak[data-anak="varian"] > [data-f="kode_varian"] { flex: 1 0 25%; } .baris-anak[data-anak="varian"] > [data-f="nama_varian"] { flex: 2 0 45%; }
+  /* Lebar dasar barcode + harga + hapus harus muat di formulir 292 px (HP 360): 30 + 118 + 8 + 92 + 8 + 34 = 290.
+     Jarak dalam 6 px: barcode 13 angka dan 99.999.999 sama-sama utuh di lebar itu (diukur uji-panel-443). */
+  .baris-anak[data-anak="varian"] > [data-f="barcode"] { flex: 1 1 118px; min-width: 118px; padding-inline: 4px; } .baris-anak[data-anak="varian"] > input.uang { flex: 0 1 92px !important; min-width: 92px; padding-inline: 6px; }
+  .baris-anak[data-anak="tier"] > select { flex: 1 1 74px; min-width: 74px; padding-inline: 8px 4px; } .baris-anak[data-anak="tier"] > input[type="number"] { flex: 0 1 46px; padding-inline: 6px; } .baris-anak[data-anak="tier"] > input.uang { flex: 0 1 96px !important; min-width: 96px; padding-inline: 8px; }
+}
 .pilih-produk > input[type=text] { width: 100%; }
 
 /* Digambar DI ATAS isi modal, dengan gulirnya sendiri: kalau ia ikut mengalir,
@@ -6500,6 +6541,12 @@ input[type=time] { height: 36px; }
 .kartu-kerja > .hasil-kerja > .kartu:not(.isi-kerja) { flex: 1 1 100%; min-width: 0; order: 9; margin: 0; padding: 0; background: none; border: 0; box-shadow: none; }
 /* Kartu itu tanpa bantalan: margin bawah negatif tabelnya (menempel ke tepi kartu biasa) menimpa blok di bawahnya. */
 .kartu-kerja > .hasil-kerja > .kartu:not(.isi-kerja) > .gulir-x:last-child { margin-bottom: 0; }
+/* PAKET 441.2 (pemilik: "antar kelompok tabel terasa saling berdempetan"): kelompok tabel di dalam SATU kartu
+   kerja dulu hanya berjarak gap 10 px kartu kerjanya — di bawah tangga jarak antar bagian. Kini irama + 8 px:
+   35 px dari baris terakhir satu tabel ke judul berikutnya (HP 29). Petak rapat sudah membawa 16 px sendiri di
+   PC/tablet, jadi di sana cukup + 8 px (tanpa kecualian ini kotak angka → judul pertama jadi 51 px). */
+.kartu-kerja > .hasil-kerja > :is(.kartu, .petak) + .kartu:not(.isi-kerja) { margin-top: calc(var(--irama) + var(--sela-8)); }
+@media (min-width: 621px) { .kartu-kerja > .hasil-kerja > .petak-rapat + .kartu:not(.isi-kerja) { margin-top: var(--sela-8); } }
 /* Aturan 2: judul yang mengulang nama tab (`judul-tab`, ditandai penggambarnya) dibuang; keterangannya pindah ke
    baris keterangan. Judul bagian (Aset, Kewajiban, Ringkasan per cabang) tidak ditandai dan tetap. */
 h3.judul-tab,

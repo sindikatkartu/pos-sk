@@ -761,7 +761,7 @@ const LIPAT_KOLOM = [
   /* Laporan Pulsa: elemen ketiga 'Status' = kolom teks yang ikut diawasi pemicu 200 px (PAKET 22.14) — catatan
      shift di sana patah sampai 7,9 baris setelah tabelnya muat. */
   ['~Tanggal|Cabang|Shift|Modal awal|Topup|Modal|Penjualan|Margin|Saldo akhir|Selisih kas|Reward|Status',
-    'Cabang>Tanggal; Shift>Tanggal; Topup>Modal awal; Reward>Margin; Selisih kas>Saldo akhir; Modal>Penjualan', 'Status'],
+    'Cabang>Tanggal; Shift>Tanggal; Topup>Modal awal; Reward>Margin; Selisih kas>Saldo akhir; Modal>Penjualan; Modal awal>Saldo akhir', 'Status'],
   ['~Tanggal|Barang jadi|Jadi|Gagal|Aplikasi|Modal/unit|Nilai|Oleh', 'Oleh>Tanggal; Aplikasi>Barang jadi'],
   ['~Tanggal|No PO|Supplier|Cabang|Barang|Estimasi|Status', 'Supplier>No PO; Cabang>Tanggal'],
   ['~Kode|Nama|Telepon|Level harga|Limit kredit|Termin|Piutang', 'Kode>Nama; Termin>Limit kredit'],
@@ -776,7 +776,7 @@ const LIPAT_KOLOM = [
     'Cabang>Aset; Residu>Harga; Umur>Per bulan; Akumulasi>Nilai buku'],
   ['~Petugas|Gaji pokok|Tunjangan|Bonus + komisi|Potongan kasbon|Diterima|Status',
     'Status>Petugas; Tunjangan>Gaji pokok; Bonus + komisi>Gaji pokok; Potongan kasbon>Diterima'],
-  ['~Nota|Barang|Qty|Harga jual|Seharusnya|Selisih|Tanda', 'Qty>Barang; Seharusnya>Harga jual; Tanda>Nota'],
+  ['~Nota|Barang|Qty|Harga jual|Seharusnya|Selisih|Tanda', 'Qty>Barang; Seharusnya>Harga jual; Tanda>Nota; Selisih>Harga jual'],
   /* Utang › Belum lunas: mock 21.11 menyatakan muat dengan ⋮ saja, tetapi baris "belum diperiksa" memasang pil 122 px
      di kolom aksinya dan tabelnya 727/708 px di 768. Aturan 21.11 butir 3 (masih lebih lebar sesudah ⋮ → kolom
      pendamping dilipat) dengan pola yang disetujui untuk Prapesan, Absensi, dan Aset: Cabang ke bawah kolom utamanya. */
@@ -791,13 +791,20 @@ const LIPAT_KOLOM = [
   ['~No nota|Tanggal|Jam|Cabang|Kasir|Shift|Pelanggan|Item|Diskon|Total|Laba kotor|Bayar',
     'Shift>No nota; Cabang>No nota; Jam>Tanggal; Bayar>Total; Item>Total; Diskon>Total'],
   ['~Shift|Cabang|Petugas|Buka|Tutup|Nota|Penjualan|Kas awal|Kas sistem|Kas fisik|Selisih|Status',
-    'Shift>Petugas; Cabang>Petugas; Tutup>Buka; Kas awal>Kas sistem; Nota>Penjualan; Status>Selisih'],
+    'Shift>Petugas; Cabang>Petugas; Tutup>Buka; Kas awal>Kas sistem; Nota>Penjualan; Status>Selisih; Kas fisik>Kas sistem'],
   ['~Tanggal|Jam|Nota|Petugas|Peran|Cakupan|Poin|Bagian|Omzet', 'Jam>Tanggal; Peran>Petugas; Bagian>Poin; Cakupan>Nota'],
   ['~#|SKU|Nama|Cabang|Kategori|Qty|Nilai modal|Terakhir bergerak', 'SKU>Nama; Kategori>Nama; Cabang>Nama'],
   ['~Petugas|Hadir|Izin|Sakit|Terlambat|Lama terlambat|Pulang awal|Tidak absen pulang', 'Lama terlambat>Terlambat; Izin>Hadir; Sakit>Hadir'],
   ['~Tanggal|No dokumen|Supplier|Faktur asal|Klaim|Persediaan|Selisih|Penyelesaian', 'Faktur asal>No dokumen; Tanggal>No dokumen'],
   /* Rekening koran — kepalanya SAMA PERSIS dengan Kiriman Internal › Mutasi R/K, jadi ikut cocok (dikehendaki, 22.8). */
   ['~Tanggal|Sumber|Keterangan|Cabang|Debit|Kredit|Saldo', 'Cabang>Tanggal; Sumber>Keterangan'],
+  /* PAKET 442.1: Buku besar dan Rekening koran SATU cabang tidak punya kolom Cabang, jadi entri di atas tidak
+     pernah cocok dan tabelnya tidak pernah melipat (Saldo terpotong di tablet). WAJIB sesudah entri ber-Cabang
+     (entri pertama yang cocok menang). '-' = kolom judul tidak dipantau: tanpa itu pemicu 200 px melipat Sumber
+     di 768 walau tabelnya muat. */
+  ['~Tanggal|Sumber|Keterangan|Debit|Kredit|Saldo', 'Sumber>Keterangan', '-'],
+  /* PAKET 443.1: Dashboard › Retur jual & void › Lihat sebagai tabel — delapan kolom, meluber 198 px di 768. */
+  ['~Jenis|Nomor|Tanggal|Cabang|Kasir|Nilai|Alasan|Item', 'Cabang>Kasir; Tanggal>Nomor; Jenis>Nomor; Alasan>Item', '-'],
   ['~Cabang|Shift|Tutup|Uang dihitung|Non-tunai|Selisih', 'Tutup>Shift; Cabang>Shift'],
   ['~Tanggal|Cabang|Dari akun|Akun lawan|Nominal|Keterangan', 'Cabang>Tanggal; Dari akun>Akun lawan'],
   ['~Produk|SKU|Cocok untuk|Kategori · merek|Keadaan|Stok|Min / nilai', 'SKU>Produk; Kategori · merek>Produk; Keadaan>Stok'],
@@ -813,14 +820,16 @@ const LIPAT_KOLOM = [
   ['~Cabang|Shift|Kasir|Buka|Tutup|Nota|Penjualan|Selisih kas', 'Shift>Kasir; Cabang>Kasir; Tutup>Buka'],
   ['~Shift|Kasir|Buka|Tutup|Nota|Penjualan|Selisih kas', 'Shift>Kasir; Tutup>Buka'],
   // 22.14 tingkat 1
-  ['~Dokumen|Tanggal|Cabang|SKU|Nama|Qty|Harga modal|Alasan', 'SKU>Nama; Tanggal>Dokumen; Cabang>Dokumen'],
+  /* PAKET 441.2: + kolom Sumber. Tanpa "Alasan>Sumber" tabelnya 714 px di kartu 708 px (tablet 768). */
+  ['~Dokumen|Tanggal|Cabang|SKU|Nama|Qty|Harga modal|Sumber|Alasan', 'SKU>Nama; Tanggal>Dokumen; Cabang>Dokumen; Alasan>Sumber'],
+  ['~Tanggal|Jurnal|Asal|Keterangan|Cabang|Nilai', 'Jurnal>Tanggal; Cabang>Asal', 'Asal'],
   ['~Dokumen|Nota asal|Barang|Kondisi|Nilai retur|Uang|Alasan', 'Nota asal>Dokumen; Uang>Nilai retur; Kondisi>Barang'],
   ['~Tanggal|Jenis|Aplikasi|Masuk|Keluar|Keterangan', 'Jenis>Tanggal'],
   ['~Nota|Nilai|Diajukan|Alasan|Status', 'Diajukan>Nota'],
   ['~Nota|Nilai|Bayar|Diajukan → diputus|Nota sesudahnya|Alasan', 'Bayar>Nilai; Nota sesudahnya>Nota'],
   ['~No nota|Tanggal|Jam|Cabang|Kasir|Shift|Nilai|Di-void oleh|Waktu void|Alasan',
     'Shift>No nota; Cabang>No nota; Jam>Tanggal; Waktu void>Di-void oleh'],
-  ['~Cabang|Total|Shift terakhir ditutup|Keadaan', 'Shift terakhir ditutup>Cabang'],
+  ['~Cabang|Total|Shift terakhir ditutup|Keadaan', 'Shift terakhir ditutup>Cabang; Keadaan>Cabang'],
   ['~Tanggal|Nota|Kasir|Bruto|Diskon|%|Disetujui', 'Tanggal>Nota; %>Diskon'],
   ['~No.|Tanggal|Dari|Ke|Nilai|Biaya|Keterangan', 'Tanggal>No.; Cabang>No.; Biaya>Nilai'],
   // 22.14 tingkat 2
@@ -928,7 +937,8 @@ function hitungLipatKolom(t) {
   terapkanLipatKolom(t, 0);
   if (window.matchMedia('(max-width: 620px)').matches) return;
   const kepala = [...t.tHead.rows[0].cells];
-  const pantau = [kepala.findIndex((c) => c.dataset.hpPeran === 'judul'),
+  /* awas '-' (PAKET 442.1): tidak ada kolom yang dipantau — tabel hanya melipat bila memang tidak muat. */
+  const pantau = t._lipat.awas === '-' ? [] : [kepala.findIndex((c) => c.dataset.hpPeran === 'judul'),
     t._lipat.awas ? kepala.findIndex((c) => c.textContent.trim() === t._lipat.awas) : -1]
     .filter((i, k, a) => i >= 0 && a.indexOf(i) === k)
     .map((i) => {
@@ -1015,6 +1025,9 @@ const HP_PERAN = ['judul', 'nilai', 'ket', 'sisa', 'aksi', 'aksi-bawah', 'aksi-m
 const PERAN_HP = [
   /* PAKET 435.1: klaim garansi (mock 435-b HP) — kolom Modal hanya untuk lihat_harga_modal. */
   ['No klaim|Barang|Supplier|Modal|Status|', 'judul=Barang; nilai=Modal; ket=No klaim,Supplier,Status'],
+  // PAKET 441.1 — tab Riwayat menu Barang Rusak (dengan dan tanpa kolom Modal)
+  ['Dokumen|Barang|Qty|Sumber|Modal', 'judul=Barang; nilai=Modal; ket=Dokumen,Qty,Sumber'],
+  ['Dokumen|Barang|Qty|Sumber', 'judul=Barang; nilai=Qty; ket=Dokumen,Sumber'],
   ['No klaim|Barang|Supplier|Status|', 'judul=Barang; ket=No klaim,Supplier,Status'],
   /* PAKET 17.2: rincian kiriman internal — tiap barang satu kartu ringkas yang menyebut dokumennya. */
   ['Dokumen|Barang|Qty|Modal rata-rata|Nilai modal', 'judul=Barang; nilai=Nilai modal; ket=Dokumen,Qty,Modal rata-rata'],
@@ -1098,7 +1111,8 @@ const PERAN_HP = [
   ['Cabang|Penjualan bersih|Laba kotor|Beban|Lain-lain|Laba bersih|Margin', 'tetap'],
   ['Kode|Akun|Saldo awal|Debit|Kredit|Saldo akhir', 'judul=Akun; nilai=Saldo akhir; ket=Kode,Debit,Kredit'],
   ['Dokumen|Tanggal|Cabang|Item|Selisih|Kurang|Lebih|Bersih', 'judul=Dokumen; nilai=Bersih; ket=Tanggal,Cabang,Selisih'],
-  ['Dokumen|Tanggal|Cabang|SKU|Nama|Qty|Harga modal|Alasan', 'judul=Nama; nilai=Harga modal; ket=Tanggal,Cabang,Qty'],
+  ['Dokumen|Tanggal|Cabang|SKU|Nama|Qty|Harga modal|Sumber|Alasan', 'judul=Nama; nilai=Harga modal; ket=Tanggal,Cabang,Qty,Sumber'],
+  ['Tanggal|Jurnal|Asal|Keterangan|Cabang|Nilai', 'judul=Keterangan; nilai=Nilai; ket=Tanggal,Asal,Cabang'],
   ['SKU|Nama|Cabang|Kategori|Qty|Nilai modal|Terakhir bergerak', 'judul=Nama; nilai=Nilai modal; ket=SKU,Cabang,Qty'],
   ['#|Cabang|Nota|Omzet|Poin|Petugas', 'judul=Cabang; nilai=Omzet; ket=Nota,Poin,Petugas'],
   ['#|Petugas|Poin|Nota|Klaim|Omzet|Laba|Rincian peran', 'judul=Petugas; nilai=Poin; ket=Nota,Klaim,Omzet'],
@@ -2270,6 +2284,7 @@ const ISTILAH_LAZIM = {
       'Mutasi kas': 'Cash Movements' },
     pembelian: { 'Daftar pembelian': 'Purchase List', Prapesan: 'Pre-Order' },
     returbeli: { 'Riwayat retur beli': 'Purchase Return History', 'Klaim garansi': 'Warranty Claims' },
+    rusak: { Pengajuan: 'Requests', Riwayat: 'History' },   // PAKET 441.1
     kiriman: { Pengiriman: 'Shipments', 'Mutasi Saldo': 'Balance Movements', Rekonsiliasi: 'Reconciliation' },
     utang: { 'Belum lunas': 'Unpaid', 'Riwayat pembayaran': 'Payment History' },
     jurnal: { 'Jurnal penyesuaian': 'Adjusting Entries', 'Daftar koreksi': 'Corrections', 'Status periode': 'Period Status' },
@@ -2575,6 +2590,7 @@ const TAB_TERSARING = {
   pulsa: (t) => Admin.tabPulsaBoleh().some((x) => x[1] === t),
   kas: (t) => Admin.tabKasBoleh().some((x) => x[1] === t),
   sistem: (t) => Admin.bagianSistemBoleh(t),
+  rusak: () => bolehIzin('rusak', 'setujui'),   // PAKET 441.1: tanpa izin ini layarnya tidak bertab
 };
 function daftarCariMenu() {
   const out = [], tabs = [];
@@ -8132,7 +8148,18 @@ const KOLOM_LAP = {
     { judul: 'Nama', render: x => esc(x.nama_produk) },
     { judul: 'Qty', angka: true, render: x => x.qty },
     { judul: 'Harga modal', angka: true, render: x => rp(x.hpp_total) },
+    { judul: 'Sumber', render: x => esc(x.sumber || '—') },
     { judul: 'Alasan', render: x => esc(x.alasan || '—') }
+  ],
+  /* PAKET 441.2: jurnal akun 5-1200/5-1300 yang bukan dari stok opname atau barang rusak. */
+  jurnalLain: () => [
+    { judul: 'Tanggal', render: x => esc(tglTampil(x.tanggal)) },
+    { judul: 'Jurnal', render: x => esc(x.no_jurnal || '—') },
+    { judul: 'Asal', render: x => esc(ASAL_JURNAL_KERUGIAN[x.sumber] || x.sumber || '—') },
+    { judul: 'Keterangan', render: x => esc(x.keterangan || '') },
+    { judul: 'Cabang', render: x => esc(x.cabang) },
+    /* Minus = mengurangi kerugian (pemulihan klaim garansi): merah, seperti mock yang disetujui. */
+    { judul: 'Nilai', angka: true, render: x => rp(x.nilai) }   /* minus merah: rp() sendiri membungkusnya .uang-minus */
   ],
   /* Lencananya mengikuti UFUK data, bukan lebar jendela yang diminta — lihat
      ufukKerugian(). Baris yang PERNAH terjual tidak lagi mengaku "dalam
@@ -8542,7 +8569,12 @@ function gambarLapVoid(w, d) {
    sebenarnya, dan laporan yang salah ke arah "aman" adalah yang paling lama
    tidak ketahuan. */
 const KR_BATAS_OPNAME = 500;
-const KR_BATAS_RETUR  = 500;
+
+/* Asal baris tabel "Jurnal lain" (PAKET 441.2): sumber jurnal → kata yang dibaca admin. Yang tidak
+   tercantum tampil sebagai kode sumbernya. */
+const ASAL_JURNAL_KERUGIAN = { TRANSFER: 'Hilang di kiriman', KLAIM_GARANSI: 'Klaim garansi',
+  RETUR_BELI: 'Selisih harga retur beli', PENYESUAIAN: 'Jurnal manual', KAS: 'Kas & Bank' };
+const SUMBER_BARANG_RUSAK = ['Pengajuan', 'Retur jual', 'Kembali dari unit ecer', 'Gagal inject'];
 
 /* Baris tabel stok diam yang digambar. Diurut dari nilai terbesar, jadi yang
    dipotong selalu ekor yang paling kecil nilainya. Tanpa batas ini satu toko
@@ -8591,7 +8623,10 @@ async function tarikKerugian(par) {
      tidak terbaca sebagai daftar kosong. */
   const banyak = { cabang_banyak: daftar };
   const jOpname = API.daftarOpname({ ...banyak, batas: KR_BATAS_OPNAME });
-  const jRetur = API.daftarRetur({ ...banyak, dari: par.dari, sampai: par.sampai, batas: KR_BATAS_RETUR });
+  /* PAKET 441.2: SATU panggilan menggantikan daftar retur + daftar Barang Rusak. Angka kotak dari jurnal
+     5-1200/5-1300 (pembaca yang sama dengan kotak Kerugian persediaan di Dashboard); baris tabel Barang
+     rusak dari penolong yang sama dengan tab Riwayat menu Barang Rusak. */
+  const jKerugian = API.kerugianPersediaan({ ...banyak, dari: par.dari, sampai: par.sampai });
   const jStok = API.stokTerkini({ ...banyak, dengan_produk: true }, { timeout: 120000 });
   const pecah = (janji, c) => janji.then((j) => {
     const x = ((j && j.per_cabang) || {})[c];
@@ -8602,7 +8637,6 @@ async function tarikKerugian(par) {
   const kerja = [];
   daftar.forEach(c => {
     kerja.push({ sumber: 'opname', cabang: c, janji: pecah(jOpname, c) });
-    kerja.push({ sumber: 'retur', cabang: c, janji: pecah(jRetur, c) });
     kerja.push({ sumber: 'stok', cabang: c, janji: pecah(jStok, c) });
   });
   /* "Apa yang terjual" — periode yang dilihat DAN setahun terakhir — dalam SATU panggilan:
@@ -8617,10 +8651,7 @@ async function tarikKerugian(par) {
   });
   kerja.push({ sumber: 'jual_periode', cabang: '*', janji: bagian('periode') });
   kerja.push({ sumber: 'jual_setahun', cabang: '*', janji: bagian('setahun') });
-  /* Barang Rusak yang DISETUJUI (PAKET 430.2): dijurnal 5-1300 seperti barang rusak dari retur.
-     Peran tanpa izin modulnya tidak memanggil — dan itu DITULIS di catatan, bukan terbaca nol. */
-  const bacaRusakMenu = bolehIzin('rusak', 'lihat') || bolehIzin('rusak', 'setujui');
-  if (bacaRusakMenu) kerja.push({ sumber: 'barang_rusak', cabang: '*', janji: API.daftarRusak({ status: 'DISETUJUI' }) });
+  kerja.push({ sumber: 'kerugian', cabang: '*', janji: jKerugian });
 
   const jawab = await Promise.allSettled(kerja.map(k => k.janji));
   const masalah = [];
@@ -8650,44 +8681,17 @@ async function tarikKerugian(par) {
   });
   opname.sort((a, b) => String(a.tanggal) < String(b.tanggal) ? 1 : -1);
 
-  /* ---- 1b. Barang rusak dari retur, pada HARGA MODAL ---- */
-  const rusak = [];
-  let returTerpotong = false, hppDisembunyikan = false;
-  punya('retur').forEach(k => {
-    const rows = k.nilai || [];
-    if (rows.length >= KR_BATAS_RETUR) returTerpotong = true;
-    rows.forEach(r => {
-      (r.item || []).forEach(it => {
-        if (String(it.kondisi || '').toUpperCase() !== 'RUSAK') return;
-        /* Pola yang sama dengan `punyaNilai` di layar Opname: kolom yang tidak
-           dikirim karena hak akses harus TERBACA sebagai tidak dikirim, bukan
-           jatuh jadi nol. "Barang rusak Rp 0" terbaca seperti kabar baik. */
-        if (it.hpp_total === undefined) hppDisembunyikan = true;
-        rusak.push({
-          cabang: k.cabang, uuid: r.uuid, uuid_penjualan: r.uuid_penjualan, no_dokumen: r.no_dokumen, tanggal: r.tanggal,
-          no_nota_asal: r.no_nota_asal, alasan: r.alasan,
-          sku: it.sku, nama_produk: it.nama_produk, qty: Number(it.qty) || 0,
-          hpp_total: Number(it.hpp_total) || 0, subtotal: Number(it.subtotal) || 0
-        });
-      });
-    });
+  /* ---- 1b. Barang rusak (empat sumber) dan jurnal lain, dari SATU jawaban server ----
+     Gagal ditarik = kotak "—" dan tabelnya kosong, dengan sebabnya di catatan — bukan nol. */
+  const kp = punya('kerugian')[0];
+  let hppDisembunyikan = false;
+  const rusak = ((kp && kp.nilai.rusak) || []).map(x => {
+    if (x.nilai === null || x.nilai === undefined) hppDisembunyikan = true;
+    return { cabang: String(x.cabang), tipe: x.tipe, dokumen: x.dokumen, no_dokumen: x.no, tanggal: x.tanggal, sku: x.sku,
+             nama_produk: x.nama, qty: Number(x.qty) || 0, hpp_total: Number(x.nilai) || 0, sumber: x.sumber, alasan: x.ket };
   });
-  rusak.sort((a, b) => b.hpp_total - a.hpp_total);
-
-  /* ---- 1c. Barang rusak dari menu Barang Rusak (PAKET 430.2) ----
-     Tanggalnya = tanggal DISETUJUI (tanggal jurnalnya); diajukan saja belum mengubah buku. */
-  const rusakMenu = [];
-  const dalamDaftar = new Set(daftar.map(String));
-  punya('barang_rusak').forEach(k => {
-    (k.nilai || []).forEach(x => {
-      const t = String(x.waktu_putus || '').slice(0, 10);
-      if (String(x.status) !== 'DISETUJUI' || t < par.dari || t > par.sampai || !dalamDaftar.has(String(x.cabang))) return;
-      if (x.nilai === null || x.nilai === undefined) hppDisembunyikan = true;
-      rusakMenu.push({ cabang: String(x.cabang), uuid: x.uuid, no_dokumen: x.no, tanggal: t, sku: x.sku,
-        nama_produk: x.nama, qty: Number(x.qty) || 0, hpp_total: Number(x.nilai) || 0, alasan: x.alasan_teks });
-    });
-  });
-  rusakMenu.sort((a, b) => b.hpp_total - a.hpp_total);
+  const jurnalLain = (kp && kp.nilai.jurnal) || [];
+  const jumlah = (kp && kp.nilai.jumlah) || null;
 
   /* ---- 2. Stok yang tidak bergerak ---- */
   const jp = punya('jual_periode')[0], js = punya('jual_setahun')[0];
@@ -8727,7 +8731,7 @@ async function tarikKerugian(par) {
 
   return {
     dari: par.dari, sampai: par.sampai, cabang: daftar,
-    opname, rusak, rusak_menu: rusakMenu, rusak_menu_dibaca: bacaRusakMenu, diam,
+    opname, rusak, jurnal_lain: jurnalLain, jumlah, diam,
     bisa_diam: bisaDiam, punya_setahun: !!js,
     /* Sejak kapan penjualan BENAR-BENAR tercatat di jendela setahun itu, dan
        dari mana jendelanya mulai. Selisih keduanya yang menentukan apakah
@@ -8737,7 +8741,7 @@ async function tarikKerugian(par) {
     belum_bergerak: belumBergerak,
     minus: { jumlah: minusJumlah, qty: minusQty },
     hpp_disembunyikan: hppDisembunyikan,
-    terpotong: { opname: opnameTerpotong, retur: returTerpotong },
+    terpotong: { opname: opnameTerpotong },
     masalah
   };
 }
@@ -8776,29 +8780,28 @@ function ufukKerugian(d) {
 
 /* ---------- Angka: satu hitungan untuk layar DAN kertas ---------- */
 
+/* PAKET 441.2: angka KOTAK dari jurnal (d.jumlah, server) — sama dengan kotak Dashboard karena satu
+   pembaca. Tabel di bawahnya rincian dari dokumen; bila jumlahnya berbeda, catatanMasalahKerugian
+   menyebut kedua angkanya. Jurnal gagal dibaca = "—", bukan nol. */
 function angkaKerugianLaporan(d) {
-  const op = d.opname || [], rs = d.rusak || [], rm = d.rusak_menu || [];
-  const kurang = op.reduce((a, o) => a + (Number(o.nilai_kurang) || 0), 0);
-  const lebih  = op.reduce((a, o) => a + (Number(o.nilai_lebih) || 0), 0);
-  const nRetur = rs.reduce((a, r) => a + (Number(r.hpp_total) || 0), 0);
-  const nMenu = rm.reduce((a, r) => a + (Number(r.hpp_total) || 0), 0);
-  const nRusak = nRetur + nMenu;
-  const keOp = keBagian('Susut stok opname', true), keRusak = keBagian('Barang rusak dari retur', true);
-  const keMenu = keBagian('Barang rusak dari menu Barang Rusak', true);
+  const op = d.opname || [], rs = d.rusak || [], j = d.jumlah;
+  const v = (x) => j ? rp(x) : '—';
+  const keOp = keBagian('Susut stok opname', true), keRusak = keBagian('Barang rusak', true), keLain = keBagian('Jurnal lain', true);
+  const perSumber = (s) => rs.reduce((a, r) => a + (r.sumber === s ? Number(r.hpp_total) || 0 : 0), 0);
   return [
-    { label: 'Susut opname', nilai: rp(kurang),
+    { label: 'Susut opname', nilai: v(j && j.susut),
       ekor: '5-1200 · ' + op.length + ' dokumen diposting', atribut: keOp },
-    { label: 'Barang lebih', nilai: rp(lebih), ekor: 'mengurangi susut', atribut: keOp },
-    { label: 'Barang rusak', nilai: rp(nRusak),
-      ekor: '5-1300 · ' + rs.length + ' baris retur · ' + rm.length + ' pengajuan', atribut: atributAsalAngka({ ket: 'Akun 5-1300, pada harga modal, dari dua tabel di bawah.',
+    { label: 'Barang lebih', nilai: v(j && j.lebih), ekor: 'mengurangi susut', atribut: keOp },
+    { label: 'Barang rusak', nilai: v(j && j.rusak),
+      ekor: '5-1300 · ' + rs.length + ' baris barang rusak', atribut: !j ? '' : atributAsalAngka({ ket: 'Akun 5-1300, pada harga modal, dari tabel Barang rusak di bawah — sumbernya sama dengan tab Riwayat di menu Barang Rusak.',
         judul: 'Barang rusak',
-        baris: [{ label: 'Dari retur', nilai: nRetur, atribut: keRusak }, { label: 'Dari menu Barang Rusak', nilai: nMenu, atribut: keMenu }],
-        total: { label: 'Barang rusak', nilai: nRusak } }) },
-    { label: 'Kerugian bersih', nilai: rp((kurang - lebih) + nRusak),
-      ekor: 'pada harga modal', atribut: atributAsalAngka({ ket: 'Pada harga modal, dari tiga tabel di bawah.', judul: 'Kerugian bersih',
-        baris: [{ label: 'Susut opname', nilai: kurang, atribut: keOp }, { label: '(−) Barang lebih', nilai: -lebih, atribut: keOp },
-                { label: 'Barang rusak dari retur', nilai: nRetur, atribut: keRusak },
-                { label: 'Barang rusak dari menu Barang Rusak', nilai: nMenu, atribut: keMenu }], total: { label: 'Kerugian bersih', nilai: (kurang - lebih) + nRusak } }) }
+        baris: SUMBER_BARANG_RUSAK.map(s => ({ label: s, nilai: perSumber(s), atribut: keRusak })),
+        total: { label: 'Barang rusak', nilai: j.rusak } }) },
+    { label: 'Kerugian bersih', nilai: v(j && j.bersih),
+      ekor: j && j.lain ? 'termasuk jurnal lain ' + rpKalimat(j.lain) : 'pada harga modal', atribut: !j ? '' : atributAsalAngka({ ket: 'Jurnal akun 5-1200 dan 5-1300 pada rentang ini — angka yang sama dengan kotak Kerugian persediaan di Dashboard.', judul: 'Kerugian bersih',
+        baris: [{ label: 'Susut opname', nilai: j.susut, atribut: keOp }, { label: '(−) Barang lebih', nilai: -j.lebih, atribut: keOp },
+                { label: 'Barang rusak', nilai: j.rusak, atribut: keRusak },
+                { label: 'Jurnal lain', nilai: j.lain, atribut: keLain }], total: { label: 'Kerugian bersih', nilai: j.bersih } }) }
   ];
 }
 
@@ -8829,23 +8832,31 @@ function angkaRisikoLaporan(d) {
 /** Yang gagal ditarik dan yang terpotong — ditulis, bukan didiamkan. */
 function catatanMasalahKerugian(d) {
   const b = [];
-  (d.masalah || []).forEach(m => b.push('Gagal menarik <strong>' + esc(m.sumber) + '</strong>' +
+  (d.masalah || []).forEach(m => b.push('Gagal menarik <strong>' + esc(m.sumber === 'kerugian' ? 'jurnal kerugian dan barang rusak' : m.sumber) + '</strong>' +
     (m.cabang && m.cabang !== '*' ? ' cabang ' + esc(m.cabang) : '') + ' — ' + esc(m.pesan) +
     '. Angka di bawah belum memuat bagian itu.'));
   if (d.terpotong && d.terpotong.opname) {
     b.push('Daftar stok opname menyentuh batas ' + KR_BATAS_OPNAME +
            ' dokumen per cabang — dokumen yang lebih lama mungkin belum ikut terhitung.');
   }
-  if (d.terpotong && d.terpotong.retur) {
-    b.push('Daftar retur menyentuh batas ' + KR_BATAS_RETUR +
-           ' dokumen per cabang pada rentang ini.');
-  }
-  if (d.rusak_menu_dibaca === false) {
-    b.push('Peran Anda tidak punya izin menu Barang Rusak, jadi barang rusak yang disetujui lewat menu itu ' +
-           'belum ikut terhitung di sini.');
+  /* Kotak (jurnal) ≠ jumlah tabel (dokumen): kedua angka DISEBUT, tidak disamakan diam-diam. */
+  if (d.jumlah) {
+    const beda = (a, c) => Math.abs((Number(a) || 0) - (Number(c) || 0)) > 0.5;
+    const kurang = (d.opname || []).reduce((a, o) => a + (Number(o.nilai_kurang) || 0), 0);
+    const lebih = (d.opname || []).reduce((a, o) => a + (Number(o.nilai_lebih) || 0), 0);
+    const tRusak = (d.rusak || []).reduce((a, r) => a + (Number(r.hpp_total) || 0), 0);
+    if (beda(kurang, d.jumlah.susut) || beda(lebih, d.jumlah.lebih)) {
+      b.push('Tabel stok opname berjumlah susut ' + rpKalimat(kurang) + ' dan barang lebih ' + rpKalimat(lebih) +
+             ', sedangkan jurnal akun 5-1200 mencatat susut ' + rpKalimat(d.jumlah.susut) + ' dan barang lebih ' + rpKalimat(d.jumlah.lebih) +
+             '. Kotak di atas memakai angka jurnal; selisihnya perlu diperiksa.');
+    }
+    if (beda(tRusak, d.jumlah.rusak)) {
+      b.push('Tabel barang rusak berjumlah ' + rpKalimat(tRusak) + ', sedangkan jurnal barang rusak mencatat ' + rpKalimat(d.jumlah.rusak) +
+             '. Kotak di atas memakai angka jurnal; selisihnya perlu diperiksa.');
+    }
   }
   if (d.hpp_disembunyikan) {
-    b.push('Harga modal baris retur atau pengajuan barang rusak tidak dikirim server untuk peran Anda, jadi ' +
+    b.push('Harga modal baris barang rusak tidak dikirim server untuk peran Anda, jadi ' +
            'nilai barang rusak terbaca nol. Itu batas hak akses, bukan angka sebenarnya.');
   }
   if (!b.length) return '';
@@ -8912,13 +8923,13 @@ function gambarLapKerugian(w, d) {
                d.opname || [], 'Tidak ada stok opname yang diposting pada rentang ini.',
                b => b.uuid ? atributSumber('opname', 'Buka stok opname ' + b.no_dokumen, 'opname', { uuid: b.uuid, cabang: b.cabang }) : '',
                bolehIzin('opname', 'lihat') ? PETUNJUK_KLIK_BARIS('Klik baris untuk membuka stok opnamenya.') : '')}
-    ${lapTabel('Barang rusak dari retur · akun 5-1300 Barang Rusak / Hilang', KOLOM_LAP.rusak(),
-               d.rusak || [], 'Tidak ada barang rusak yang diretur pada rentang ini.',
-               b => atributBukaNota(b.cabang, b.uuid_penjualan, b.uuid), petunjukNota('Klik baris untuk membuka nota asalnya.'))}
-    ${lapTabel('Barang rusak dari menu Barang Rusak · akun 5-1300 Barang Rusak / Hilang', KOLOM_LAP.rusak(),
-               d.rusak_menu || [], 'Tidak ada pengajuan barang rusak yang disetujui pada rentang ini.',
-               b => b.uuid ? atributSumber('rusak', 'Buka pengajuan barang rusak ' + b.no_dokumen, 'dokumen', { jenis: 'BARANG_RUSAK', uuid: b.uuid, cabang: b.cabang }) : '',
-               bolehIzin('rusak', 'lihat') ? PETUNJUK_KLIK_BARIS('Klik baris untuk membuka pengajuannya.') : '')}
+    ${lapTabel('Barang rusak · akun 5-1300 Barang Rusak / Hilang', KOLOM_LAP.rusak(),
+               d.rusak || [], 'Tidak ada barang rusak pada rentang ini.',
+               b => atributMutasi(b, b.cabang), PETUNJUK_KLIK_BARIS('Klik baris untuk membuka dokumennya.'))}
+    ${lapTabel('Jurnal lain di akun 5-1200 dan 5-1300', KOLOM_LAP.jurnalLain(),
+               d.jurnal_lain || [], 'Tidak ada jurnal lain di akun kerugian pada rentang ini.',
+               b => atributJurnal(b.uuid_jurnal, b.akun), PETUNJUK_KLIK_BARIS('Klik baris untuk membuka jurnalnya.'),
+               '<p class="petunjuk">Jurnal di akun kerugian persediaan yang tidak berasal dari stok opname atau barang rusak: barang hilang di kiriman, pemulihan dari klaim garansi, selisih harga retur beli, dan jurnal manual. Ikut dihitung di Kerugian bersih, jadi angkanya sama dengan kotak Kerugian persediaan di Dashboard. Nilai minus mengurangi kerugian.</p>')}
     ${catatanRisikoKerugian(d)}
     ${petakAngka(angkaRisikoLaporan(d), 'petak-4 petak-rapat')}
     ${d.bisa_diam
@@ -9032,10 +9043,10 @@ const CETAK_LAP_BAGIAN = {
 const isiCetakKerugian = (d) => kotakCetakLaporan(angkaKerugianLaporan(d)) +
     tabelCetakLaporan('Susut stok opname · akun 5-1200 Selisih Persediaan', KOLOM_LAP.opnameRugi(),
                       d.opname || [], 'Tidak ada stok opname yang diposting pada rentang ini.') +
-    tabelCetakLaporan('Barang rusak dari retur · akun 5-1300 Barang Rusak / Hilang', KOLOM_LAP.rusak(),
-                      d.rusak || [], 'Tidak ada barang rusak yang diretur pada rentang ini.') +
-    tabelCetakLaporan('Barang rusak dari menu Barang Rusak · akun 5-1300 Barang Rusak / Hilang', KOLOM_LAP.rusak(),
-                      d.rusak_menu || [], 'Tidak ada pengajuan barang rusak yang disetujui pada rentang ini.') +
+    tabelCetakLaporan('Barang rusak · akun 5-1300 Barang Rusak / Hilang', KOLOM_LAP.rusak(),
+                      d.rusak || [], 'Tidak ada barang rusak pada rentang ini.') +
+    tabelCetakLaporan('Jurnal lain di akun 5-1200 dan 5-1300', KOLOM_LAP.jurnalLain(),
+                      d.jurnal_lain || [], 'Tidak ada jurnal lain di akun kerugian pada rentang ini.') +
     catatanRisikoKerugian(d) + kotakCetakLaporan(angkaRisikoLaporan(d)) +
     (d.bisa_diam
       ? tabelCetakLaporan('Stok yang tidak terjual pada periode ini', KOLOM_LAP.diamStok(d),
@@ -9532,7 +9543,10 @@ const SUMBER_JURNAL = { PENJUALAN: 'Nota', POS: 'Nota', VOID: 'Void nota', PEMBE
   PENYESUAIAN: 'Penyesuaian', PENYUSUTAN: 'Penyusutan', PEROLEHAN_ASET: 'Aset masuk',
   LEPAS_ASET: 'Aset keluar', TUTUP_TAHUN: 'Tutup tahun', PULSA: 'Pulsa',
   PRODUKSI: 'Produksi', PRODUKSI_BATAL: 'Batal produksi', INJECT: 'Isi saldo inject', INJECT_COCOK: 'Cocokkan saldo inject', INJECT_BONUS: 'Redeem bonus inject',
-  PRODUKSI_TERIMA: 'Terima produksi', BARANG_RUSAK: 'Barang rusak', KLAIM_GARANSI: 'Klaim garansi' };
+  PRODUKSI_TERIMA: 'Terima produksi', BARANG_RUSAK: 'Barang rusak', KLAIM_GARANSI: 'Klaim garansi',
+  /* PAKET 442.2: delapan sumber yang diposting server tetapi tampil sebagai kode mentah. Dijaga uji.js. */
+  UTANG: 'Utang', PIUTANG: 'Piutang', GAJI: 'Gaji', SHIFT: 'Shift', SALDO_AWAL: 'Saldo awal', KOREKSI_HPP: 'Koreksi HPP',
+  PEMBELIAN_BATAL: 'Batal pembelian', KOREKSI_ISI: 'Koreksi isi' };
 
 /**
  * Jurnal sebuah dokumen (Paket 2 butir 2.6 B11): satu jurnal → langsung rinciannya; beberapa (jurnal +
@@ -9839,7 +9853,7 @@ async function tampilkanBukuBesar() {
         <div class="bar-alat"><h3 class="judul-tab">${esc(d.akun.kode)} ${esc(d.akun.nama)} — ${esc(d.periode)} · ${esc(namaCabangBuku(d.cabang))}</h3>
           </div>
         ${barisKet([esc(teksBulan(d.periode)), esc(namaCabangBuku(d.cabang)), d.baris.length ? 'klik baris untuk membuka jurnalnya' : ''], 'buku besar')}
-        <div class="gulir-x"><table>
+        <div class="gulir-x gulir-buku"><table>
           <thead><tr><th>Tanggal</th><th>Sumber</th><th>Keterangan</th>
             <th class="kanan">Debit</th><th class="kanan">Kredit</th><th class="kanan">Saldo</th></tr></thead>
           <tbody>

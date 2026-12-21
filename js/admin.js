@@ -5510,7 +5510,9 @@ const Admin = (() => {
        yang membawa data-f="sku", yang terkirim ke server adalah teks pencarian
        ("og a11") dan dokumennya ditolak dengan pesan yang tidak menyebut
        sebabnya. */
-    return `<div class="pilih-produk" style="flex:${lebar || 2}">
+    /* Lebarnya lewat variabel --lebar (dibaca .pilih-produk di app.css), bukan flex sebaris: di HP aturan
+       formulir dua baris (PAKET 443.3) harus bisa menimpanya tanpa !important. */
+    return `<div class="pilih-produk" style="--lebar:${lebar || 2}">
         <input type="hidden" data-f="sku">
         <input type="text" class="cari-prd" autocomplete="off"
                placeholder="cari nama, tipe HP, atau SKU">
@@ -6800,18 +6802,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       kosong: 'Belum ada mutasi stok',
       dataAttr: r => `data-kartu-stok="${esc(r.sku)}" class="baris-klik"` });
 
-  /* Mutasi stok → dokumen asalnya (bagian 549). Nota: server memetakan uuid void/retur ke notanya. */
-  const DOK_MUTASI = { JUAL: 'NOTA', VOID_JUAL: 'NOTA', RETUR_JUAL: 'NOTA', RUSAK: 'NOTA', BELI: 'PEMBELIAN', BELI_BATAL: 'PEMBELIAN',
-    TRANSFER_KELUAR: 'TRANSFER', TRANSFER_MASUK: 'TRANSFER', TRANSFER_BATAL: 'TRANSFER', OPNAME: 'OPNAME', RETUR_BELI: 'RETUR_BELI',
-    PRODUKSI_PAKAI: 'PRODUKSI', PRODUKSI_GAGAL: 'PRODUKSI', PRODUKSI_HASIL: 'PRODUKSI', PRODUKSI_BATAL: 'PRODUKSI', PRODUKSI_KEMBALI: 'PRODUKSI',
-    /* PAKET 430.2: tipe sendiri — RUSAK milik retur jual dan membuka NOTA. */
-    BARANG_RUSAK: 'BARANG_RUSAK',
-    KLAIM_GANTI: 'KLAIM_GARANSI' };   // PAKET 435.1: barang pengganti dari supplier
-  function atributMutasi(r, cab) {
-    const jenis = DOK_MUTASI[String(r.tipe)];
-    if (!jenis || !r.dokumen) return '';
-    return atributSumber(DOKUMEN_SUMBER[jenis][0], DOKUMEN_SUMBER[jenis][1], 'dokumen', { jenis, uuid: String(r.dokumen), cabang: cab, tanggal: String(r.tanggal).substring(0, 10) });
-  }
+  /* Mutasi stok → dokumen asalnya: atributMutasi() di pos.js (dipakai bersama sejak PAKET 441). */
 
   const mundurHari = (t, n) => { const x = new Date(t + 'T00:00:00'); x.setDate(x.getDate() - n); return tanggalLokal(x); };
   /** Dokumen yang penampilnya dulu bergantung daftar layarnya (bagian 549): diambil sendiri, lalu penampil yang sama. */
@@ -11203,7 +11194,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     const ntKoreksi = metodeNontunaiPulsa(s.kode_cabang).concat(Object.keys(ntLamaK).filter((mt) => !metodeNontunaiPulsa(s.kode_cabang).includes(mt)));
     const isian = (k, v, ket) => `<input type="text" inputmode="numeric" class="uang" data-koreksi="${k}"
       value="${esc(new Intl.NumberFormat(CONFIG.LOCALE).format(+v || 0))}" aria-label="${esc(ket)}">`;
-    bukaPanel('Koreksi shift ' + (s.jenis_shift || '') + ' ' + (s.kode_cabang || '') + ' · ' + String(s.tanggal || '').slice(0, 10), `
+    bukaPanel('Koreksi shift ' + (s.jenis_shift || '') + ' ' + (s.kode_cabang || '') + ' · ' + tglTampil(String(s.tanggal || '').slice(0, 10)), `
       <p class="petunjuk">${ujung
         ? 'Ini shift terakhir cabang ini, jadi <strong>saldo akhir</strong> masih bisa dikoreksi — angka itu yang akan diwarisi shift berikutnya.'
         : 'Saldo akhir sudah menjadi saldo awal shift berikutnya — ubah lewat tombol ✎: keduanya ikut berubah.'}
@@ -11229,7 +11220,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
            <input type="text" inputmode="numeric" class="uang" data-koreksi-nt="${esc(mt)}"
              value="${esc(new Intl.NumberFormat(CONFIG.LOCALE).format(nontunaiDari(s.bayar_nontunai)[mt] || 0))}"
              aria-label="Penjualan pulsa dibayar ${esc(labelMetode(mt))}"></div>`).join('')}</div>
-        <p class="petunjuk">Penjualan yang dibayar non-tunai tidak masuk laci (bagian 389).</p>` : ''}
+        <p class="petunjuk">Penjualan yang dibayar non-tunai tidak masuk laci.</p>` : ''}
       <div class="grup" style="max-width:320px"><label>Kas fisik (uang di laci)</label>${isian('kas_fisik', s.kas_fisik, 'Kas fisik')}</div>
       <div class="grup"><label>Alasan koreksi *</label>
         <input type="text" id="alasanKoreksi" maxlength="200" placeholder="mis. salah ketik penjualan BOS PULSA, seharusnya 1.056.000"></div>
@@ -14162,7 +14153,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
        "Pengajuan saya"; keterangan "hanya pengajuan Anda" pindah ke petunjuk. Bar hanya bila ada isinya. */
     const isiBar = (menunggu ? `<span class="lencana kuning">${menunggu} menunggu keputusan</span>` : '') +
       (bolehIzin('rusak', 'buat') ? '<div style="flex:1"></div>' + tombolTambah('btnAjukanRusak', 'Ajukan barang rusak') : '');
-    $('#isiRusak').innerHTML = `<div class="kartu">
+    $('#isiRusak').innerHTML = `<div class="kartu" data-tab-isi="pengajuan">
       ${isiBar ? `<div class="bar-alat">${isiBar}</div>` : ''}
       <p class="petunjuk">${bolehPutus ? '' : 'Daftar ini hanya berisi pengajuan Anda. '}Barang rusak atau expired yang ditemukan sebelum dijual. Stok baru berkurang setelah
         Admin Stok, Head Admin, atau Owner menyetujui${bolehPutus ? ' — keputusannya di menu <strong>Persetujuan</strong>' : ''}.</p>
@@ -14177,8 +14168,101 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
               (r.nama_penyetuju ? `<div class="meta-kecil">oleh ${esc(r.nama_penyetuju)}</div>` : ''); } }
       ], rows, { kosong: bolehPutus ? 'Belum ada pengajuan barang rusak' : 'Anda belum pernah mengajukan barang rusak',
         dataAttr: (r) => atributSumber('', 'Buka pengajuan', 'dokumen', { jenis: 'BARANG_RUSAK', uuid: r.uuid, cabang: r.cabang }) })}
-    </div>`;
+    </div>${bolehPutus ? '<div class="kartu kartu-kerja laporan-uang" data-tab-isi="riwayat" id="kartuRiwayatRusak">' + isiKartuRiwayatRusak() + '</div>' : ''}`;
+    /* PAKET 441.1: tab Riwayat hanya untuk penyetuju. Tanpa izin itu tinggal satu kartu dan pasangTabKartu
+       tidak memasang tab — layar Kasir tetap seperti sebelumnya. */
+    pasangTabKartu($('#isiRusak'), 'rusak', { pengajuan: 'Pengajuan', riwayat: 'Riwayat' });
+    if (bolehPutus) {
+      Periode.pasang(PERIODE_RIWAYAT_RUSAK, () => API.tugas(() => muatRiwayatRusak(), { baca: true }));
+      /* Riwayat baru ditarik saat tabnya DIBUKA: membuka menu untuk mengajukan atau memutus pengajuan tidak
+         ikut membayar bacaan mutasi stok semua cabang. Data kunjungan lalu tampil dulu, lalu disegarkan. */
+      rwSegar = false;
+      if (!$('#kartuRiwayatRusak').hidden) await muatRiwayatRusak();
+      else $('#isiRusak [data-tab-layar="rusak:riwayat"]')?.addEventListener('click', () => {
+        if (rwSegar || document.body.classList.contains('tunggu')) return;
+        API.tugas(() => muatRiwayatRusak(), { baca: true });
+      });
+    }
   }
+
+  /* ==================== RIWAYAT BARANG RUSAK (PAKET 441.1, mock lembar-441-riwayat) ====================
+     Semua barang yang keluar dari stok karena rusak/expired, gabungan empat sumber (apiRiwayatRusak). Periode
+     memanggil server; Cabang dan Sumber disaring di klien (satu panggilan, pola Klaim garansi). Riwayat tidak
+     membuat apa pun, jadi tanpa tombol. */
+  const PERIODE_RIWAYAT_RUSAK = { id: 'rwPeriode', dari: 'rwDari', sampai: 'rwSampai', semua: true };
+  const SUMBER_RIWAYAT_RUSAK = ['Pengajuan', 'Retur jual', 'Kembali dari unit ecer', 'Gagal inject'];
+  const SARING_RIWAYAT = { cabang: '', sumber: '' };
+  let rwRentang = { nilai: 'semua', dari: '', sampai: '' }, rwData = null, rwGalat = '', rwTiket = 0, rwSegar = false;
+  /** Rentang yang BERLAKU; kalender yang belum lengkap memakai rentang terakhir (pola rentangKendali). */
+  function rentangRiwayatRusak() {
+    const v = $('#rwPeriode')?.value || rwRentang.nilai;
+    /* Semua periode: tanpa batas bawah, sampai hari ini (rentangPeriode('semua')). */
+    if (v === 'semua') { const s = Periode.rentang('semua'); return (rwRentang = { nilai: 'semua', dari: s.dari, sampai: s.sampai }); }
+    const r = Periode.rentang(v) || { dari: $('#rwDari')?.value || '', sampai: $('#rwSampai')?.value || '' };
+    if (!r.dari || !r.sampai || r.dari > r.sampai) return rwRentang;
+    return (rwRentang = { nilai: v, dari: r.dari, sampai: r.sampai });
+  }
+  function isiKartuRiwayatRusak() {
+    const modal = !!(APP_STATE.flag && APP_STATE.flag.lihat_harga_modal);
+    const cabang = (rwData && rwData.cabang) || [];
+    if (SARING_RIWAYAT.cabang && !cabang.includes(SARING_RIWAYAT.cabang)) SARING_RIWAYAT.cabang = '';
+    const opsi = (xs, v) => xs.map(([n, t]) => '<option value="' + esc(n) + '"' + (n === v ? ' selected' : '') + '>' + esc(t) + '</option>').join('');
+    const bar = '<div class="bar-alat">' +
+        Periode.html({ ...PERIODE_RIWAYAT_RUSAK, nilai: rwRentang.nilai, nilaiDari: rwRentang.dari, nilaiSampai: rwRentang.sampai }) +
+        /* Cakupan satu cabang: pilihannya tidak digambar. */
+        (cabang.length > 1 ? '<select id="rwCabang" class="kendali-tetap" aria-label="Cabang">' +
+          opsi([['', 'Semua cabang']].concat(cabang.slice().sort(urutNama).map((c) => [c, c])), SARING_RIWAYAT.cabang) + '</select>' : '') +
+        '<select id="rwSumber" class="kendali-tetap" aria-label="Sumber">' +
+          opsi([['', 'Semua sumber']].concat(SUMBER_RIWAYAT_RUSAK.map((s) => [s, s])), SARING_RIWAYAT.sumber) + '</select></div>';
+    const tentang = '<p class="petunjuk petunjuk-tentang">Semua barang yang keluar dari stok karena rusak atau expired, dari empat sumber: pengajuan di tab Pengajuan yang sudah disetujui, retur jual berkondisi rusak, barang kembali dari unit ecer yang rusak, dan voucher gagal inject di Produksi. Tanggalnya tanggal stok keluar (untuk pengajuan: tanggal disetujui). Nilainya modal FIFO yang dicatat sebagai kerugian barang rusak. Barang yang hilang di perjalanan kiriman antar cabang tidak termasuk; lihat menu Transfer Barang. Pilihan Semua periode memuat semua tahun yang belum diarsipkan.</p>';
+    if (rwGalat) return bar + barisKet([], 'riwayat') + tentang + '<div class="pesan galat">Riwayat barang rusak gagal dimuat — ' + esc(rwGalat) + '</div>';
+    if (!rwData) return bar + barisKet([], 'riwayat') + tentang + '<div aria-busy="true" aria-label="Memuat">' + rangkaBaris(5, ['80%', '62%', '72%', '54%', '66%']) + '</div>';
+    const semua = rwData.baris || [];
+    const tampil = semua.filter((r) => (!SARING_RIWAYAT.cabang || r.cabang === SARING_RIWAYAT.cabang) &&
+                                       (!SARING_RIWAYAT.sumber || r.sumber === SARING_RIWAYAT.sumber));
+    /* "· M pcs" hanya bila satuan semua baris yang tampil sama — 3 pcs + 2 lusin bukan 5 apa pun. */
+    const satuan = [...new Set(tampil.map((r) => r.satuan || 'pcs'))];
+    const qty = tampil.reduce((a, r) => a + (Number(r.qty) || 0), 0);
+    const nilai = tampil.reduce((a, r) => a + (Number(r.nilai) || 0), 0);
+    const disaring = !!(SARING_RIWAYAT.cabang || SARING_RIWAYAT.sumber);
+    return bar +
+      barisKet([tampil.length ? lencanaDash(tampil.length + ' kejadian' + (satuan.length === 1 ? ' · ' + ribuan(qty) + ' ' + satuan[0] : ''), '') : '',
+                tampil.length && modal ? lencanaDash('Modal ' + rpTeks(nilai), '') : '',
+                tampil.length ? 'klik baris untuk membuka dokumennya' : ''], 'riwayat') + tentang +
+      tabel([
+        /* Tanpa kolom Cabang: kodenya terbaca di nomor BR-/RT- (pola Klaim garansi). ket-tetap WAJIB — aturan
+           ringkas HP menyembunyikan .meta-kecil di baris yang bisa diklik, dan tanggalnya ikut hilang. */
+        { judul: 'Dokumen', render: (r) => esc(r.no || '—') + '<div class="meta-kecil ket-tetap">' + esc(tglTampil(r.tanggal)) + '</div>' },
+        { judul: 'Barang', render: (r) => esc(r.nama) + (r.ket ? '<div class="meta-kecil">' + esc(r.ket) + '</div>' : '') },
+        { judul: 'Qty', angka: true, render: (r) => qtySatuan(r.qty, r.satuan || 'pcs') },
+        { judul: 'Sumber', render: (r) => esc(r.sumber) },
+        ...(modal ? [{ judul: 'Modal', angka: true, nilai: (r) => Number(r.nilai) || 0, render: (r) => rp(r.nilai) }] : [])
+      ], tampil, { kosong: disaring && semua.length ? 'Tidak ada barang rusak dengan saringan ini' : 'Tidak ada barang rusak pada periode ini',
+        dataAttr: (r) => atributMutasi(r, r.cabang) });
+  }
+  /** Gambar ulang kartunya; ELEMEN dropdown Periode dipindah (bukan disalin) supaya pendengarnya ikut. */
+  function gambarRiwayatRusak() {
+    const k = $('#kartuRiwayatRusak');
+    if (!k) return;
+    const sel = $('#rwPeriode'), kus = $('#rwPeriodeKustom');
+    k.innerHTML = isiKartuRiwayatRusak();
+    if (sel) { $('#rwPeriode').replaceWith(sel); if (kus) $('#rwPeriodeKustom').replaceWith(kus); }
+    if (k.classList.contains('tentang-buka')) k.querySelector('.tautan-tentang')?.setAttribute('aria-expanded', 'true');
+  }
+  async function muatRiwayatRusak() {
+    if (!$('#kartuRiwayatRusak')) return;
+    const r = rentangRiwayatRusak(), tiket = ++rwTiket;
+    rwSegar = true;
+    try { const d = await API.riwayatRusak({ dari: r.dari, sampai: r.sampai }); if (tiket !== rwTiket) return; rwData = d || { baris: [], cabang: [] }; rwGalat = ''; }
+    catch (e) { if (tiket !== rwTiket) return; rwGalat = (e && e.message) || String(e); }
+    gambarRiwayatRusak();
+  }
+  document.addEventListener('change', (e) => {
+    const t = e.target;
+    if (t.id !== 'rwCabang' && t.id !== 'rwSumber') return;
+    SARING_RIWAYAT[t.id === 'rwCabang' ? 'cabang' : 'sumber'] = t.value;
+    gambarRiwayatRusak();
+  });
   /** Kalimat akibat di dialog & panel putusan: angkanya sendiri, bukan "stok akan berubah". */
   function akibatRusak(b) {
     const x = b.rusak || {};
@@ -18262,7 +18346,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     const baris = (bb.baris || []).slice().reverse();
     const barisSaldo = (label, nilai) => `<tr><td colspan="${gabungan ? 6 : 5}"><strong>${label}</strong></td>
             <td class="kanan" data-l="Saldo"><strong>${rp(nilai)}</strong></td></tr>`;
-    return `<div class="gulir-x"><table class="tabel">
+    return `<div class="gulir-x gulir-buku"><table class="tabel">
         <thead><tr><th>Tanggal</th><th>Sumber</th><th>Keterangan</th>${gabungan ? '<th>Cabang</th>' : ''}
           <th class="kanan">Debit</th><th class="kanan">Kredit</th><th class="kanan">Saldo</th></tr></thead>
         <tbody>${barisSaldo('Saldo akhir', bb.saldo_akhir)}

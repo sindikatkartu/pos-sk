@@ -1,5 +1,14 @@
 [
   {
+    "versi": "1.439.0",
+    "tanggal": "2026-12-21",
+    "isi": [
+      "Menu Barang Rusak punya tab Riwayat: semua barang yang keluar dari stok karena rusak atau expired — pengajuan yang disetujui, retur jual rusak, barang kembali dari unit ecer yang rusak, dan gagal inject — dengan saringan periode (bawaan semua periode), cabang, dan sumber.",
+      "Laporan Keuangan › Kerugian persediaan kini sama dengan kotak Kerugian persediaan di Dashboard: gagal inject ikut barang rusak, dan jurnal lain di akun kerugian (hilang di kiriman, pemulihan klaim garansi) tampil di tabel sendiri.",
+      "Tidak lagi terpotong di layar sempit: kolom Saldo di Buku besar dan Rekening koran, tabel Retur & void di Dashboard, Koreksi shift pulsa, serta formulir pembelian, permintaan, transfer, dan retur di HP; nama sumber jurnal Utang, Gaji, dan lainnya kini terbaca."
+    ]
+  },
+  {
     "versi": "1.438.0",
     "tanggal": "2026-12-19",
     "isi": [

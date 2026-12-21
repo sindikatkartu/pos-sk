@@ -142,7 +142,7 @@ const API = (() => {
     'cari_pembelian', 'data_grafik', 'ukuran_berkas', 'daftar_opname', 'detail_opname',
     'shift_belum_setor', 'arus_kas', 'filter_opname', 'daftar_retur', 'pantau_retur', 'cari_nota', 'daftar_perangkat',
     'daftar_minta_void', 'daftar_lini', 'keadaan_pulsa_pos', 'daftar_sumber_pulsa',
-    'daftar_rusak', 'foto_rusak', 'daftar_expired',
+    'daftar_rusak', 'foto_rusak', 'daftar_expired', 'riwayat_rusak', 'kerugian_persediaan',   /* PAKET 441 — membaca saja */
     'daftar_klaim', 'sumber_klaim', 'ringkas_klaim', 'utang_klaim',   /* PAKET 435.1 — membaca saja */
     'shift_pulsa_aktif', 'daftar_shift_pulsa', 'riwayat_koreksi_shift_pulsa', 'foto_pulsa',
     'rincian_shift_pulsa', 'saldo_pulsa_cabang', 'ringkasan_konsolidasi', 'accurate_periode',
@@ -302,6 +302,7 @@ const API = (() => {
     /* PAKET 430.2: pengajuan berkunci uuid, putusan menjawab "duplikat", isian expired
        hanya menulis tanggal yang berbeda — ketiganya aman diulang; tiga lainnya bacaan. */
     'ajukan_rusak', 'putus_rusak', 'isi_expired_pembelian', 'daftar_rusak', 'foto_rusak', 'daftar_expired',
+    'riwayat_rusak', 'kerugian_persediaan',
     /* PAKET 435.1: klaim garansi — buat berkunci uuid per barang, serah/batal/selesai menjawab
        "duplikat" bila keadaannya sudah tercapai, dan potong utang ditandai di baris klaimnya. */
     'buat_klaim', 'serah_klaim', 'batal_klaim', 'selesai_klaim',
@@ -749,6 +750,9 @@ let _pernahJawab = false;
     /* Barang rusak & tanggal expired (PAKET 430.2). Pengajuan membawa foto base64. */
     ajukanRusak:     (d) => panggil('ajukan_rusak', d, { timeout: 120000 }),
     daftarRusak:     (d) => panggil('daftar_rusak', d || {}),
+    /* PAKET 441: riwayat gabungan empat sumber, dan bahan laporan Kerugian persediaan. */
+    riwayatRusak:    (d) => panggil('riwayat_rusak', d || {}, { timeout: 60000 }),
+    kerugianPersediaan: (d) => panggil('kerugian_persediaan', d, { timeout: 60000 }),
     putusRusak:      (d) => panggil('putus_rusak', d, { timeout: 60000 }),
     fotoRusak:       (d) => panggil('foto_rusak', d, { timeout: 60000 }),
     isiExpiredPembelian: (d) => panggil('isi_expired_pembelian', d),

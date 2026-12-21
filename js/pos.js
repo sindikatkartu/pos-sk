@@ -1710,6 +1710,9 @@ var PERIODE_BULANAN = [['bulan', 'Bulan ini'], ['bulan_lalu', 'Bulan lalu'], ['k
 function rentangPeriode(jenis, kini) {
   if (jenis === 'kustom') return null;
   const hariIni = kini ? new Date(kini) : new Date();
+  /* "Semua periode" (PAKET 441.1, hanya layar yang memintanya lewat Periode.html({ semua: true })):
+     tanpa batas bawah, sampai hari ini. */
+  if (jenis === 'semua') return { dari: '', sampai: tanggalLokal(hariIni) };
   const f = (d) => tanggalLokal(d);
   const mundur = (n) => { const d = new Date(hariIni); d.setDate(d.getDate() - n); return d; };
   let dari = hariIni, sampai = hariIni;
@@ -1815,6 +1818,21 @@ const atributTombol = (judul, sel) => atributSumber('', judul, 'tombol', { sel }
 const atributKartuStok = (sku, cabang) => sku ? atributSumber('stok', 'Buka kartu stok ' + sku, 'stok', { sku: String(sku), cabang: cabang && cabang !== '*' ? String(cabang) : '' }) : '';
 /** Baris satu jurnal → rincian jurnalnya; `akun` disorot. */
 const atributJurnal = (uuid, akun) => uuid ? atributSumber('laporan_keuangan', 'Buka rincian jurnal', 'jurnal', { uuid: String(uuid), akun: akun || '' }) : '';
+/* Mutasi stok → dokumen asalnya (bagian 549). Nota: server memetakan uuid void/retur ke notanya.
+   Di pos.js (berkas bersama, bukan admin.js/app.js) sejak PAKET 441: Kartu stok, tab Riwayat Barang Rusak, dan tabel Barang rusak
+   di Laporan Keuangan › Kerugian persediaan membuka dokumen lewat pintu yang sama.
+   DOKUMEN_SUMBER milik app.js dan baru dibaca saat barisnya digambar. */
+const DOK_MUTASI = { JUAL: 'NOTA', VOID_JUAL: 'NOTA', RETUR_JUAL: 'NOTA', RUSAK: 'NOTA', BELI: 'PEMBELIAN', BELI_BATAL: 'PEMBELIAN',
+  TRANSFER_KELUAR: 'TRANSFER', TRANSFER_MASUK: 'TRANSFER', TRANSFER_BATAL: 'TRANSFER', OPNAME: 'OPNAME', RETUR_BELI: 'RETUR_BELI',
+  PRODUKSI_PAKAI: 'PRODUKSI', PRODUKSI_GAGAL: 'PRODUKSI', PRODUKSI_HASIL: 'PRODUKSI', PRODUKSI_BATAL: 'PRODUKSI', PRODUKSI_KEMBALI: 'PRODUKSI',
+  /* PAKET 430.2: tipe sendiri — RUSAK milik retur jual dan membuka NOTA. */
+  BARANG_RUSAK: 'BARANG_RUSAK',
+  KLAIM_GANTI: 'KLAIM_GARANSI' };   // PAKET 435.1: barang pengganti dari supplier
+function atributMutasi(r, cab) {
+  const jenis = DOK_MUTASI[String(r.tipe)];
+  if (!jenis || !r.dokumen) return '';
+  return atributSumber(DOKUMEN_SUMBER[jenis][0], DOKUMEN_SUMBER[jenis][1], 'dokumen', { jenis, uuid: String(r.dokumen), cabang: cab, tanggal: String(r.tanggal).substring(0, 10) });
+}
 /** Angka satu DOKUMEN tanpa penampil sendiri → jurnal-jurnalnya (Paket 2 butir 2.6 B11). `awalan`: TB-x & TB-x-B. */
 const atributJurnalDokumen = (uuid, judul, awalan) => uuid ? atributSumber('laporan_keuangan', 'Buka jurnal ' + (judul || 'dokumen ini'), 'jurnal_dok',
   { uuid: String(uuid), judul: judul || '', awalan: !!awalan }) : '';
@@ -1959,14 +1977,16 @@ const Periode = {
   _kustom: {},
   _kal: null,
   /**
-   * @param o { id, dari, sampai?, kustom?, nilai?, bulanan?, label?, judul?, nilaiDari?, nilaiSampai?, maksHari? }
+   * @param o { id, dari, sampai?, kustom?, nilai?, bulanan?, label?, judul?, nilaiDari?, nilaiSampai?, maksHari?, semua? }
+   *   `semua: true` menambah opsi "Semua periode" PALING ATAS (PAKET 441.1) — opt-in per layar; daftar
+   *   PERIODE_PILIHAN tidak berubah, jadi dropdown layar lain tidak bertambah.
    *   `label` membungkus dropdown dalam kotak berlabel (baris saringan Poin/Keuangan);
    *   `nilaiDari/nilaiSampai` mengisi rentang kustom yang sudah pernah dipilih (Dashboard
    *   menggambar ulang barnya tiap memuat). `maksHari` membatasi panjang rentang di kalender.
    */
   html(o) {
     const nilai = o.nilai || 'hari';
-    const pil = o.bulanan ? PERIODE_BULANAN : PERIODE_PILIHAN;
+    const pil = o.bulanan ? PERIODE_BULANAN : (o.semua ? [['semua', 'Semua periode']].concat(PERIODE_PILIHAN) : PERIODE_PILIHAN);
     const aman = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
     const sel = '<select id="' + o.id + '" class="kendali-tetap periode-pilih" title="' + aman(o.judul || 'Periode') + '">' +
       pil.map(([v, l]) => '<option value="' + v + '"' + (v === nilai ? ' selected' : '') + '>' + l + '</option>').join('') +
@@ -2019,6 +2039,7 @@ const Periode = {
     if (kustom) kustom.hidden = !!r;
     if (r) { if (dari) dari.value = r.dari; if (sampai) sampai.value = r.sampai; }
     Periode.segarkan(o);
+    if (jenis === 'semua') return true;   // tanpa batas bawah: rentangnya memang tidak punya "dari"
     return !!(dari && dari.value && sampai && sampai.value && dari.value <= sampai.value);
   },
   /** Daftarkan apa yang dijalankan saat rentang kustom DITERAPKAN (tombol Terapkan, ADR-0641). */
@@ -2906,7 +2927,7 @@ const SIMPAN_LAP = 'possk_lap_v1', MAKS_LAP = 24, BATAS_LAP = 150000, TOTAL_LAP 
    pernah berubah. NAIKKAN angka ini bila bentuk jawaban yang disimpan atau
    penggambarnya berubah sehingga simpanan lama tidak boleh digambar lagi.
    Entri berkunci lain (skema lama, versi lama) dibersihkan saat menulis. */
-const SKEMA_LAP = 2;
+const SKEMA_LAP = 3;   // 3: laporan Kerugian persediaan berbentuk baru (PAKET 441) — simpanan lama tidak boleh digambar
 const kunciSkemaKini = (k) => { try { return JSON.parse(k)[1] === 'S' + SKEMA_LAP; } catch (e) { return false; } };
 const kunciLap = (jenis, par) => {
   const f = APP_STATE.flag || {};
