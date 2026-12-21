@@ -7771,8 +7771,7 @@ function gambarLapPelanggan(w, d) {
       (x) => `class="baris-klik" tabindex="0" data-pelanggan="${esc(x.kode)}" title="Buka nota ${esc(x.nama)}"`,
       `<div class="bar-alat bar-urut"><label for="lapUrutPelanggan" style="margin:0">Urutkan</label>
         <select id="lapUrutPelanggan" class="kendali-tetap">${Object.keys(URUT_PELANGGAN).map(k =>
-          `<option value="${k}"${k === urut ? ' selected' : ''}>${esc(URUT_PELANGGAN[k].label)}</option>`).join('')}</select></div>
-      ${barisKet(['klik pelanggan untuk membuka seluruh nota &amp; returnya pada rentang ini'])}`)}
+          `<option value="${k}"${k === urut ? ' selected' : ''}>${esc(URUT_PELANGGAN[k].label)}</option>`).join('')}</select></div>`)}
     <div class="kartu" data-bagian="Umum"><h3>Umum (tanpa pelanggan)</h3>
       <p style="margin:0">${um.nota} nota · Belanja ${rp(um.belanja)} · Retur ${rp(-um.retur)} · Bersih <strong>${rp(um.bersih)}</strong></p>
       <p class="petunjuk" style="margin:6px 0 0">Tidak ikut peringkat — pembeli yang tidak dipilih pelanggannya di kasir.</p></div>`;
@@ -7825,7 +7824,7 @@ function angkaProdukLaporan(d, g) {
     { label: 'Kategori terjual', nilai: g.kat.length, ekor: d.margin ? g.nProduk + ' produk' : '', atribut: ke },
     { label: 'Qty', nilai: qtyTeks(t.qty), ekor: '', atribut: ke },
     { label: 'Omzet barang', nilai: rp(t.omzet), ekor: 'sebelum diskon nota', atribut: ke },
-    d.margin ? { label: 'Laba kotor', nilai: rp(t.laba), ekor: t.margin_persen + '% margin', atribut: ke }
+    d.margin ? { label: 'Laba kotor', nilai: rp(t.laba), ekor: persenLR(t.margin_persen) + ' margin', atribut: ke }
              : { label: 'Produk terjual', nilai: g.nProduk, ekor: '', atribut: ke }
   ];
 }
@@ -7863,9 +7862,9 @@ function gambarHasilLapProduk(d) {
   $('#lapProdukKotak').innerHTML = petakAngka(angkaProdukLaporan(d, g), 'petak-4 petak-rapat');
   const buka = !!String(LAP.produkSaring.cari || '').trim();
   const sel = (k, x) => `<td class="${k.angka ? 'angka' : ''}" data-l="${esc(k.judul)}">${k.render(x)}</td>`;
-  w.innerHTML = g.kat.length ? `<div class="kartu laporan-uang isi-kerja" data-bagian="Per produk"><h3 class="judul-tab">Per produk</h3>${barisKet([petunjukStok() ? 'klik baris untuk membuka kartu stoknya' : ''], '', 'Cara omzet barang dihitung')}
+  w.innerHTML = g.kat.length ? `<div class="kartu laporan-uang isi-kerja" data-bagian="Per produk"><h3 class="judul-tab">Per produk</h3>${barisKet([], '', 'Cara omzet barang dihitung')}
     ${g.kat.map((k, i) => `<details class="nota-pelanggan"${buka || i === 0 ? ' open' : ''}>
-      <summary><span><strong>${esc(k.nama)}</strong> <small class="ket-pelanggan">${k.produk.length} produk · ${g.total.omzet ? Math.round(k.omzet / g.total.omzet * 1000) / 10 : 0}% omzet</small></span>
+      <summary><span><strong>${esc(k.nama)}</strong> <small class="ket-pelanggan">${k.produk.length} produk · ${persenLR(g.total.omzet ? Math.round(k.omzet / g.total.omzet * 1000) / 10 : 0)} omzet</small></span>
         <span>${qtyTeks(k.qty)} pcs · ${rp(k.omzet)}</span></summary>
       <div class="gulir-x"><table>
         <thead><tr>${kol.map((c) => `<th class="${c.angka ? 'angka' : ''}">${esc(c.judul)}</th>`).join('')}</tr></thead>
@@ -8026,7 +8025,7 @@ const KOLOM_LAP = {
     { judul: 'Qty', angka: true, render: x => x._total ? `<strong>${qtyTeks(x.qty)}</strong>` : qtyTeks(x.qty) },
     { judul: 'Omzet', angka: true, render: x => x._total ? `<strong>${rp(x.omzet)}</strong>` : rp(x.omzet) },
     ...(d.margin ? [{ judul: 'Laba', angka: true, render: x => rp(x.laba) },
-                    { judul: 'Margin', angka: true, render: x => x.margin_persen + '%' }] : [])
+                    { judul: 'Margin', angka: true, render: x => persenLR(x.margin_persen) }] : [])
   ],
   /* Dokumen satu pelanggan (bagian 396): isi tiap nota & returnya. */
   pelangganItem: () => [
@@ -8052,7 +8051,7 @@ const KOLOM_LAP = {
     { judul: 'Kasir', render: x => esc(x.nama) },
     { judul: 'Nota berdiskon', angka: true, render: x => esc(x.nota_diskon + ' / ' + x.nota) },
     { judul: 'Total diskon', angka: true, render: x => rp(x.diskon) },
-    { judul: 'Rata-rata', angka: true, render: x => esc(x.persen_rata + '%') },
+    { judul: 'Rata-rata', angka: true, render: x => esc(persenLR(x.persen_rata)) },
     { judul: 'Disetujui atasan', angka: true, render: x => esc(x.disetujui || '—') }
   ],
   diskonNota: () => [
@@ -8061,7 +8060,7 @@ const KOLOM_LAP = {
     { judul: 'Kasir', render: x => esc(x.kasir) },
     { judul: 'Bruto', angka: true, render: x => rp(x.subtotal) },
     { judul: 'Diskon', angka: true, render: x => rp(x.diskon) },
-    { judul: '%', angka: true, render: x => esc(x.persen + '%') },
+    { judul: '%', angka: true, render: x => esc(persenLR(x.persen)) },
     { judul: 'Disetujui', render: x => esc(x.penyetuju || '—') }
   ],
   perKasir: () => [
@@ -8098,13 +8097,13 @@ const KOLOM_LAP = {
     { judul: 'Qty', angka: true, render: x => x.qty },
     { judul: 'Omzet', angka: true, render: x => rp(x.omzet) },
     ...((d.produk_teratas || [])[0]?.margin_persen !== undefined
-      ? [{ judul: 'Margin', angka: true, render: x => x.margin_persen + '%' }] : [])
+      ? [{ judul: 'Margin', angka: true, render: x => persenLR(x.margin_persen) }] : [])
   ],
   retur: () => [
     { judul: 'Dokumen', render: x => esc(x.no_dokumen) },
     { judul: 'Tanggal', render: x => esc(tglTampil(x.tanggal)) },
     { judul: 'Nota asal', render: x => esc(x.no_nota_asal) },
-    { judul: 'Jenis', render: x => esc(x.jenis) },
+    { judul: 'Jenis', render: x => esc(labelJenisRetur(x.jenis)) },
     { judul: 'Nilai', angka: true, render: x => rp(x.nilai_retur) },
     { judul: 'Alasan', render: x => esc(x.alasan) }
   ],
@@ -8231,7 +8230,7 @@ const KOLOM_LAP = {
     { judul: 'Kode', render: x => esc(x.kode) },
     { judul: 'Nama', render: x => esc(x.nama) },
     { judul: 'Peran', render: x => esc((x.per_peran || [])
-        .map(p => p.peran + ' ' + p.poin).join(' · ') || '—') },
+        .map(p => kodeRapi(p.peran) + ' ' + p.poin).join(' · ') || '—') },
     { judul: 'Klaim', angka: true, render: x => x.klaim },
     { judul: 'Nota', angka: true, render: x => x.nota },
     { judul: 'Poin', angka: true, render: x => x.poin },
@@ -8374,8 +8373,8 @@ function gambarLapRingkas(w, d) {
       <!-- Empat tabel pendek (3–5 kolom) tidak direntang selebar layar (bagian 407):
            dua sebaris bila wadahnya cukup lebar, selebihnya satu kolom 720 px. -->
       <div class="lap-ringkas"><div class="lap-ringkas-isi">
-      ${tabel('Per hari', KOLOM_LAP.perHari(), (d.per_hari || []).slice().reverse(), 'Tidak ada penjualan di rentang ini.', b => atributSaringNota({ tanggal: b.tanggal, judul: tglTampil(b.tanggal) }), PETUNJUK_KLIK_BARIS('Klik baris untuk membuka nota-notanya.'))}
-      ${tabel('Per kasir', KOLOM_LAP.perKasir(), d.per_kasir || [], 'Tidak ada penjualan di rentang ini.', b => atributSaringNota({ id_user: b.id_user, judul: b.nama }), PETUNJUK_KLIK_BARIS('Klik baris untuk membuka nota-notanya.'))}
+      ${tabel('Per hari', KOLOM_LAP.perHari(), (d.per_hari || []).slice().reverse(), 'Tidak ada penjualan di rentang ini.', b => atributSaringNota({ tanggal: b.tanggal, judul: tglTampil(b.tanggal) }))}
+      ${tabel('Per kasir', KOLOM_LAP.perKasir(), d.per_kasir || [], 'Tidak ada penjualan di rentang ini.', b => atributSaringNota({ id_user: b.id_user, judul: b.nama }))}
       ${tabel('Per metode bayar', KOLOM_LAP.perMetode(), d.per_metode || [], 'Belum ada pembayaran.',
         /* Angka berisiko (pemilik 3 Des 2026, "Kotak asal angka"): nota bayar campur — Riwayat tidak memilah porsi
            per metode, jadi baris ini membuka asal angkanya, bukan daftar nota yang jumlahnya akan beda. */
@@ -8388,9 +8387,9 @@ function gambarLapRingkas(w, d) {
         '<p class="petunjuk" style="margin-top:-4px">Barang ke unit ecer — bukan penjualan, tidak termasuk omzet di atas.</p>',
         /* PAKET 18.1 (ADR-0682, pemilik "2 A"): rincian & Cetak A4 PINDAH ke layar Antar Unit (dulu Kiriman Internal, PAKET 21.1). */
         bolehLayar('kiriman') ? '<p class="petunjuk" id="tautanKiriman" style="margin:8px 0 0"><a href="#/kiriman" data-layar="kiriman">Buka Antar Unit ›</a></p>' : '') : ''}
-      ${tabel('Produk terlaris', KOLOM_LAP.produk(d), (d.produk_teratas || []).slice(0, 25), 'Belum ada penjualan.', b => atributKartuStok(b.sku, LAP.cabang), petunjukStok())}
-      ${tabel('Retur', KOLOM_LAP.retur(), d.retur || [], 'Tidak ada retur di rentang ini.', b => atributBukaNota(b.cabang, b.uuid_penjualan, b.uuid), petunjukNota('Klik baris untuk membuka nota asalnya.'))}
-      ${tabel('Nota void', KOLOM_LAP.batal(), d.batal || [], 'Tidak ada nota yang di-void.', b => atributBukaNota(b.cabang, b.uuid), petunjukNota())}
+      ${tabel('Produk terlaris', KOLOM_LAP.produk(d), (d.produk_teratas || []).slice(0, 25), 'Belum ada penjualan.', b => atributKartuStok(b.sku, LAP.cabang))}
+      ${tabel('Retur', KOLOM_LAP.retur(), d.retur || [], 'Tidak ada retur di rentang ini.', b => atributBukaNota(b.cabang, b.uuid_penjualan, b.uuid))}
+      ${tabel('Nota void', KOLOM_LAP.batal(), d.batal || [], 'Tidak ada nota yang di-void.', b => atributBukaNota(b.cabang, b.uuid))}
       ${tabel('Piutang yang lahir di periode ini', KOLOM_LAP.piutang(), pi.daftar || [], 'Tidak ada penjualan kredit di rentang ini.')}`;
 
   /* Grafik digambar SESUDAH innerHTML, bukan disisipkan sebagai teks: wadahnya
@@ -8472,7 +8471,7 @@ function gambarLapNotaTabel(d) {
     (!q || (n.no_nota + ' ' + n.nama_kasir + ' ' + n.kode_pelanggan).toLowerCase().includes(q)));
 
   $('#lapNotaTabel').innerHTML = lapTabel('Riwayat transaksi', KOLOM_LAP.nota(d), baris,
-                                          'Tidak ada nota pada rentang ini.', b => atributBukaNota(b.cabang, b.uuid), petunjukNota());
+                                          'Tidak ada nota pada rentang ini.', b => atributBukaNota(b.cabang, b.uuid));
 
   const h = $('#lapNotaHitung');
   if (h) {
@@ -8487,14 +8486,14 @@ function gambarLapNotaTabel(d) {
 function gambarLapShift(w, d) {
   w.innerHTML = `
     ${petakAngka(angkaShiftLaporan(d), 'petak-4 petak-rapat')}
-    ${lapTabel('Per shift', KOLOM_LAP.shift(), d.shift || [], 'Tidak ada shift pada rentang ini.', b => atributSaringNota({ cabang: b.cabang, id_shift: b.id_shift, judul: b.id_shift }), PETUNJUK_KLIK_BARIS('Klik baris untuk membuka nota-nota shift itu.'))}`;
+    ${lapTabel('Per shift', KOLOM_LAP.shift(), d.shift || [], 'Tidak ada shift pada rentang ini.', b => atributSaringNota({ cabang: b.cabang, id_shift: b.id_shift, judul: b.id_shift }))}`;
 }
 
 /* ---------- Tab: per petugas ---------- */
 
-/** Kalimat bobot peran, mis. "PENJUAL 60% · PEMASANG 40%". */
+/** Kalimat bobot peran, mis. "Penjual 60% · Pemasang 40%" (PAKET 445.1: kodenya lewat kodeRapi). */
 const kalimatBobot = (bobot) => Object.keys(bobot || {}).length
-  ? Object.keys(bobot).map(k => esc(k) + ' ' + bobot[k] + '%').join(' · ') : 'Belum diatur.';
+  ? Object.keys(bobot).map(k => esc(kodeRapi(k)) + ' ' + persenLR(bobot[k])).join(' · ') : 'Belum diatur.';
 
 function gambarLapPetugas(w, d) {
   w.innerHTML = `
@@ -8523,9 +8522,9 @@ function gambarLapVoid(w, d) {
   const rows = d.nota || [];
   w.innerHTML = `
     ${petakAngka(angkaVoidLaporan(d), 'petak-4 petak-rapat')}
-    ${lapTabel('Riwayat void', KOLOM_LAP.void(), rows, 'Tidak ada nota yang di-void pada rentang ini.', b => atributBukaNota(b.cabang, b.uuid), petunjukNota())}
+    ${lapTabel('Riwayat void', KOLOM_LAP.void(), rows, 'Tidak ada nota yang di-void pada rentang ini.', b => atributBukaNota(b.cabang, b.uuid))}
     ${lapTabel('Barang pada nota yang di-void', KOLOM_LAP.voidItem(), barisItemVoid(rows),
-               'Tidak ada rincian barang.', b => atributBukaNota(b.cabang, b.uuid_nota), petunjukNota())}`;
+               'Tidak ada rincian barang.', b => atributBukaNota(b.cabang, b.uuid_nota))}`;
 }
 
 /* ==================== TAB KERUGIAN PERSEDIAAN ====================
@@ -8919,14 +8918,13 @@ function gambarLapKerugian(w, d) {
     ${petakAngka(angkaKerugianLaporan(d), 'petak-4 petak-rapat')}
     ${lapTabel('Susut stok opname · akun 5-1200 Selisih Persediaan', KOLOM_LAP.opnameRugi(),
                d.opname || [], 'Tidak ada stok opname yang diposting pada rentang ini.',
-               b => b.uuid ? atributSumber('opname', 'Buka stok opname ' + b.no_dokumen, 'opname', { uuid: b.uuid, cabang: b.cabang }) : '',
-               bolehIzin('opname', 'lihat') ? PETUNJUK_KLIK_BARIS('Klik baris untuk membuka stok opnamenya.') : '')}
+               b => b.uuid ? atributSumber('opname', 'Buka stok opname ' + b.no_dokumen, 'opname', { uuid: b.uuid, cabang: b.cabang }) : '')}
     ${lapTabel('Barang rusak · akun 5-1300 Barang Rusak / Hilang', KOLOM_LAP.rusak(),
                d.rusak || [], 'Tidak ada barang rusak pada rentang ini.',
-               b => atributMutasi(b, b.cabang), PETUNJUK_KLIK_BARIS('Klik baris untuk membuka dokumennya.'))}
+               b => atributMutasi(b, b.cabang))}
     ${lapTabel('Jurnal lain di akun 5-1200 dan 5-1300', KOLOM_LAP.jurnalLain(),
                d.jurnal_lain || [], 'Tidak ada jurnal lain di akun kerugian pada rentang ini.',
-               b => atributJurnal(b.uuid_jurnal, b.akun), PETUNJUK_KLIK_BARIS('Klik baris untuk membuka jurnalnya.'),
+               b => atributJurnal(b.uuid_jurnal, b.akun), '',
                '<p class="petunjuk">Jurnal di akun kerugian persediaan yang tidak berasal dari stok opname atau barang rusak: barang hilang di kiriman, pemulihan dari klaim garansi, selisih harga retur beli, dan jurnal manual. Ikut dihitung di Kerugian bersih, jadi angkanya sama dengan kotak Kerugian persediaan di Dashboard. Nilai minus mengurangi kerugian.</p>')}
     ${catatanRisikoKerugian(d)}
     ${petakAngka(angkaRisikoLaporan(d), 'petak-4 petak-rapat')}
@@ -8934,7 +8932,7 @@ function gambarLapKerugian(w, d) {
       ? lapTabel('Stok yang tidak terjual pada periode ini' +
                  (dipotong ? ' · ' + KR_BATAS_DIAM + ' teratas dari ' + dm.length : ''),
                  KOLOM_LAP.diamStok(d), dm.slice(0, KR_BATAS_DIAM),
-                 'Seluruh stok bergerak pada periode ini.', b => atributKartuStok(b.sku, b.cabang), petunjukStok())
+                 'Seluruh stok bergerak pada periode ini.', b => atributKartuStok(b.sku, b.cabang))
       : `<div class="kartu"><p class="petunjuk">Stok tidak bergerak tidak bisa dihitung —
            daftar penjualan atau daftar stok gagal ditarik. Angkanya sengaja tidak
            ditebak: tanpa daftar penjualan, seluruh katalog akan terbaca sebagai
@@ -9306,9 +9304,9 @@ async function tampilkanJurnalManual() {
     </tr>`;
 
     w.innerHTML = tombolUnduh('jurnal', par) + `<div class="kartu laporan-uang isi-kerja">
-      <div class="bar-alat"><h3 class="judul-tab">Jurnal penyesuaian ${esc(par.periode)}</h3><div style="flex:1"></div><span class="ekspor-baris sekunder-hp">${Admin.tombolEkspor('jurnal', par)}</span>
+      <div class="bar-alat"><h3 class="judul-tab">Jurnal penyesuaian ${esc(teksBulan(par.periode))}</h3><div style="flex:1"></div><span class="ekspor-baris sekunder-hp">${Admin.tombolEkspor('jurnal', par)}</span>
         ${bolehUbah ? `<button type="button" class="tombol utama" id="btnJurnalBaru">${ikonAksi('tambah')}<span>Jurnal baru</span></button>` : ''}</div>
-      ${barisKet([esc(teksBulan(par.periode)), daftar.length && bolehIzin('laporan_keuangan', 'lihat') ? 'klik baris untuk membuka rincian jurnalnya' : ''], 'jurnal penyesuaian')}
+      ${barisKet([esc(teksBulan(par.periode))], 'jurnal penyesuaian')}
       ${daftar.length ? `<div class="gulir-x"><table>
         <thead><tr><th>Tanggal</th><th>Keterangan</th><th class="kanan">Nominal</th><th></th></tr></thead>
         <tbody>${daftar.map(baris).join('')}</tbody></table></div>`
@@ -9366,13 +9364,12 @@ async function tampilkanStatusPeriode() {
     if (tiket !== _perTiket) return;
     const daftar = d.periode || [];
     const kunci = daftar.filter(p => p.status === 'DIKUNCI').length;
-    const bulanTeks = (p) => (KAL_BULAN[Number(String(p).slice(5, 7)) - 1] || '') + ' ' + String(p).slice(0, 4);
     /* "Dikunci pada" = DD/MM/YY HH:MM tanpa detik (koreksi sesi diskusi, ADR-0675) — dari tglTampil + jamTampil. */
     const baris = (p) => {
       const dikunci = p.status === 'DIKUNCI';
       const lencana = dikunci ? '<span class="lencana hijau">Dikunci</span>'
         : '<span class="lencana' + (p.berjalan ? '' : ' kuning') + '">Terbuka</span>';
-      return `<tr data-periode="${esc(p.periode)}"><td data-l="Periode">${esc(bulanTeks(p.periode))}${p.berjalan ? '<br><span class="petunjuk">bulan berjalan</span>' : ''}</td>
+      return `<tr data-periode="${esc(p.periode)}"><td data-l="Periode">${esc(teksBulan(p.periode))}${p.berjalan ? '<br><span class="petunjuk">bulan berjalan</span>' : ''}</td>
         <td data-l="Status">${lencana}</td>${dikunci
           ? `<td data-l="Dikunci pada">${esc(tglTampil(p.tanggal_kunci) + (/^\d{2}:\d{2}/.test(jamTampil(p.tanggal_kunci)) ? ' ' + jamTampil(p.tanggal_kunci).slice(0, 5) : ''))}</td><td data-l="Oleh">${esc(p.oleh)}</td>`
           : '<td></td><td></td>'}</tr>`;
@@ -9411,8 +9408,8 @@ async function tampilkanKoreksi() {
       <td class="kanan" data-l="Nilai">${rp(j.nilai)}</td>
     </tr>`;
     w.innerHTML = `<div class="kartu laporan-uang isi-kerja">
-      <div class="bar-alat"><h3 class="judul-tab">Daftar koreksi ${esc(d.periode)}</h3></div>
-      ${barisKet([esc(teksBulan(d.periode)), daftar.length ? `${daftar.length} jurnal — ${ringkas}` : '', daftar.length ? 'klik baris untuk membuka rincian jurnalnya' : ''], 'daftar koreksi')}
+      <div class="bar-alat"><h3 class="judul-tab">Daftar koreksi ${esc(teksBulan(d.periode))}</h3></div>
+      ${barisKet([esc(teksBulan(d.periode)), daftar.length ? `${daftar.length} jurnal — ${ringkas}` : ''], 'daftar koreksi')}
       <p class="petunjuk petunjuk-tentang">Semua koreksi atas buku di bulan ini: jurnal koreksi, pembalik, jurnal susulan,
          dan koreksi oleh Claude. Dibaca sebelum Tutup buku. Nilai dihitung tanpa baris antar cabang.</p>
       ${daftar.length ? `<div class="gulir-x"><table>
@@ -9770,7 +9767,7 @@ function atributSaldoAwalBB(d, cabang) {
   const [th, bl] = String(d.periode).split('-').map(Number);
   const lalu = bl === 1 ? (th - 1) + '-12' : th + '-' + String(bl - 1).padStart(2, '0');
   const atr = atributBukaAkun(d.akun.kode, lalu, cabang);
-  return atr ? atr.replace(/^class="baris-klik"/, 'class="baris-klik tebal"').replace(/title="[^"]*"/, 'title="Saldo awal = saldo akhir ' + lalu + ' — buka Buku besar bulan itu"') : '';
+  return atr ? atr.replace(/^class="baris-klik"/, 'class="baris-klik tebal"').replace(/title="[^"]*"/, 'title="Saldo awal = saldo akhir ' + teksBulan(lalu) + ' — buka Buku besar bulan itu"') : '';
 }
 
 async function tampilkanBukuBesar() {
@@ -9852,9 +9849,9 @@ async function tampilkanBukuBesar() {
 
     w.innerHTML = pilih + tombolUnduh('buku_besar', { ...par, kode_akun: _bbAkun }) + `
       <div class="kartu laporan-uang isi-kerja">
-        <div class="bar-alat"><h3 class="judul-tab">${esc(d.akun.kode)} ${esc(d.akun.nama)} — ${esc(d.periode)} · ${esc(namaCabangBuku(d.cabang))}</h3>
+        <div class="bar-alat"><h3 class="judul-tab">${esc(d.akun.kode)} ${esc(d.akun.nama)} — ${esc(teksBulan(d.periode))} · ${esc(namaCabangBuku(d.cabang))}</h3>
           </div>
-        ${barisKet([esc(teksBulan(d.periode)), esc(namaCabangBuku(d.cabang)), d.baris.length ? 'klik baris untuk membuka jurnalnya' : ''], 'buku besar')}
+        ${barisKet([esc(teksBulan(d.periode)), esc(namaCabangBuku(d.cabang))], 'buku besar')}
         <div class="gulir-x gulir-buku"><table>
           <thead><tr><th>Tanggal</th><th>Sumber</th><th>Keterangan</th>
             <th class="kanan">Debit</th><th class="kanan">Kredit</th><th class="kanan">Saldo</th></tr></thead>
@@ -9953,7 +9950,7 @@ async function tampilkanLabaRugi() {
     const ketJan = String(d.periode).slice(5) === '01'
       ? ' Buku besar Januari juga memuat jurnal tutup tahun (1 Januari) yang tidak termasuk angka ini.' : '';
     const daftarAkun = (judul, rincian, total) => (rincian || []).length ? atributAsalAngka({ judul,
-      ket: 'Jumlah ' + rincian.length + ' akun, ' + d.periode + '. Ketuk akun untuk membuka Buku besarnya.' + ketJan,
+      ket: 'Jumlah ' + rincian.length + ' akun, ' + teksBulan(d.periode) + '. Ketuk akun untuk membuka Buku besarnya.' + ketJan,
       baris: rincian.map((x) => ({ label: x.kode + ' ' + x.nama, nilai: x.jumlah, atribut: bb(x.kode) })),
       total: { label: judul, nilai: total } }) : '';
     const rumus = (judul, baris, total) => atributAsalAngka({ judul, ket: 'Dihitung dari baris Laba Rugi di atas.', baris, total: { label: judul, nilai: total } });
@@ -9963,7 +9960,6 @@ async function tampilkanLabaRugi() {
        terjumlah ke kanan. Di HP hanya Cabang · Laba bersih · Margin (kelas
        rinci-lr disembunyikan). (Tanpa petik-balik di komentar ini.) */
     const pc = Array.isArray(d.per_cabang) && d.per_cabang.length > 1 ? d.per_cabang : null;
-    const persenLR = (n) => String(Number(n) || 0).replace('.', ',') + '%';
     const selLR = (n, kelas = '', tebal = false) => `<td class="angka${kelas}${n < 0 ? ' uang-minus' : ''}">${tebal ? '<b>' + rp(n) + '</b>' : rp(n)}</td>`;
     const brsCab = (nama, x, kelas = '', atr = '') => `<tr${kelas ? ' class="' + kelas + '"' : ''} ${atr}><td>${esc(nama)}</td>${selLR(x.penjualan_bersih, ' rinci-lr')}${selLR(x.laba_kotor, ' rinci-lr')}${selLR(-x.beban_operasional, ' rinci-lr')}${selLR(x.lain_lain, ' rinci-lr')}${selLR(x.laba_bersih, '', true)}<td class="angka${x.margin_bersih_persen < 0 ? ' uang-minus' : ''}">${x.penjualan_bersih ? persenLR(x.margin_bersih_persen) : '—'}</td></tr>`;
     const ringkasCab = pc ? `<div class="kartu laporan-uang" id="kartuLRCabang"><div class="bar-alat"><h3>Ringkasan per cabang</h3></div><div class="gulir-x"><table class="lr-cabang">
@@ -9971,8 +9967,8 @@ async function tampilkanLabaRugi() {
       <tbody>${pc.map((x) => brsCab(x.cabang === kodeCabangPusat() ? TEKS_KANTOR : x.cabang, x, '',
         `class="baris-klik" tabindex="0" title="Buka Laba Rugi ${esc(x.cabang)}" data-lr-cabang="${esc(x.cabang)}"`)).join('')}
       ${brsCab('Semua cabang', { penjualan_bersih: d.penjualan_bersih, laba_kotor: d.laba_kotor, beban_operasional: d.beban_operasional, lain_lain: (Number(d.pendapatan_lain) || 0) - (Number(d.beban_lain) || 0), laba_bersih: d.laba_bersih, margin_bersih_persen: d.margin_bersih_persen }, 'tebal pisah')}</tbody>
-      </table></div>${PETUNJUK_KLIK_BARIS('Klik baris cabang untuk membuka Laba Rugi cabang itu.')}<p class="ket-lr-cabang">Beban kantor hanya masuk baris ${TEKS_KANTOR} bila dicatat dengan Ditanggung oleh: ${TEKS_KANTOR}; selebihnya ikut toko pencatatnya.</p>${'<p class="ket-lr-cabang" data-ket-hpp hidden></p>'}</div>` : '';
-    w.innerHTML = tombolUnduh('laba_rugi', par) + ringkasCab + `<div class="kartu laporan-uang laporan-sempit isi-kerja"><div class="bar-alat"><h3 class="judul-tab">Laba Rugi — ${esc(d.periode)} · ${esc(namaCabangBuku(d.cabang))}</h3></div>${barisKet([esc(teksBulan(d.periode)), esc(namaCabangBuku(d.cabang)), d.rincian_beban.length && bolehIzin('laporan_keuangan', 'lihat') ? 'klik baris beban untuk membuka Buku besar akunnya' : ''], 'laporan keuangan')}<div class="gulir-x"><table>
+      </table></div><p class="ket-lr-cabang">Beban kantor hanya masuk baris ${TEKS_KANTOR} bila dicatat dengan Ditanggung oleh: ${TEKS_KANTOR}; selebihnya ikut toko pencatatnya.</p>${'<p class="ket-lr-cabang" data-ket-hpp hidden></p>'}</div>` : '';
+    w.innerHTML = tombolUnduh('laba_rugi', par) + ringkasCab + `<div class="kartu laporan-uang laporan-sempit isi-kerja"><div class="bar-alat"><h3 class="judul-tab">Laba Rugi — ${esc(teksBulan(d.periode))} · ${esc(namaCabangBuku(d.cabang))}</h3></div>${barisKet([esc(teksBulan(d.periode)), esc(namaCabangBuku(d.cabang))], 'laporan keuangan')}<div class="gulir-x"><table>
       ${brs('Penjualan Bruto', d.penjualan_bruto, '', daftarAkun('Penjualan Bruto', d.rincian_pendapatan, d.penjualan_bruto))}
       ${brs('(−) Diskon Penjualan', -d.diskon_penjualan, '', !d.akun_diskon ? '' : ketJan
         ? daftarAkun('Diskon Penjualan', [{ kode: d.akun_diskon, nama: 'Diskon Penjualan', jumlah: d.diskon_penjualan }], d.diskon_penjualan) : bb(d.akun_diskon))}
@@ -9982,7 +9978,7 @@ async function tampilkanLabaRugi() {
         { label: 'Penjualan Bruto', nilai: d.penjualan_bruto }, { label: '(−) Diskon Penjualan', nilai: -d.diskon_penjualan },
         { label: '(−) Retur Penjualan', nilai: -d.retur_penjualan }], d.penjualan_bersih))}
       ${brs('(−) Harga Pokok Penjualan', -d.hpp, '', daftarAkun('Harga Pokok Penjualan', d.rincian_hpp, d.hpp))}
-      ${brs('LABA KOTOR (' + d.margin_kotor_persen + '%)', d.laba_kotor, 'tebal pisah', rumus('Laba Kotor', [
+      ${brs('LABA KOTOR (' + persenLR(d.margin_kotor_persen) + ')', d.laba_kotor, 'tebal pisah', rumus('Laba Kotor', [
         { label: 'Penjualan Bersih', nilai: d.penjualan_bersih }, { label: '(−) Harga Pokok Penjualan', nilai: -d.hpp }], d.laba_kotor))}
       <tr class="pisah"><td colspan="2" style="color:var(--teks-redup);font-size:var(--fs-12)">BEBAN OPERASIONAL</td></tr>
       ${d.rincian_beban.map(b => brs('  ' + b.kode + ' ' + b.nama, -b.jumlah, '', bb(b.kode))).join('')}
@@ -9991,7 +9987,7 @@ async function tampilkanLabaRugi() {
         { label: 'Laba Kotor', nilai: d.laba_kotor }, { label: '(−) Total Beban Operasional', nilai: -d.beban_operasional }], d.laba_usaha))}
       ${brs('(+) Pendapatan Lain', d.pendapatan_lain, '', daftarAkun('Pendapatan Lain', d.rincian_pendapatan_lain, d.pendapatan_lain))}
       ${brs('(−) Beban Lain', -d.beban_lain, '', daftarAkun('Beban Lain', d.rincian_beban_lain, d.beban_lain))}
-      ${brs('LABA BERSIH (' + d.margin_bersih_persen + '%)', d.laba_bersih, 'tebal pisah', rumus('Laba Bersih', [
+      ${brs('LABA BERSIH (' + persenLR(d.margin_bersih_persen) + ')', d.laba_bersih, 'tebal pisah', rumus('Laba Bersih', [
         { label: 'Laba Usaha', nilai: d.laba_usaha }, { label: '(+) Pendapatan Lain', nilai: d.pendapatan_lain },
         { label: '(−) Beban Lain', nilai: -d.beban_lain }], d.laba_bersih))}
       </table></div>${pc ? '' : '<p class="ket-lr-cabang" data-ket-hpp hidden></p>'}</div>`;
@@ -10016,14 +10012,14 @@ async function tampilkanNeraca() {
     const tabel = (judul, arr, total) => { const tampil = arr.filter(a => !(String(a.kode) === '1-1200' && Math.abs(Number(a.jumlah) || 0) < 0.5));
       return `<div class="kartu laporan-uang"><div class="bar-alat"><h3>${judul}</h3></div><div class="gulir-x"><table>
       ${tampil   /* 1-1200 ditutup — hanya tampil bila tak nol (bagian 430) */
-        .map(a => `<tr ${String(a.kode) === '3-9100' ? atributAsalAngka({ ket: 'Dihitung dari Laba Rugi Januari s.d. ' + d.periode + ' — bukan satu akun. Laba Rugi per bulan ada di tab Laba Rugi.', judul: a.kode + ' ' + a.nama,
-          baris: [{ label: 'Laba Rugi Januari s.d. ' + d.periode, nilai: Number(a.jumlah) || 0, atribut: atributSumber('laporan_keuangan', 'Buka tab Laba Rugi', 'layar', { ke: 'keuangan', tab: 'labarugi' }) }] }) : atributBukaAkun(a.kode, d.periode, par.cabang)}><td>${esc(a.kode)} ${esc(a.nama)}</td><td class="angka">${rp(a.jumlah)}</td></tr>`).join('')}
+        .map(a => `<tr ${String(a.kode) === '3-9100' ? atributAsalAngka({ ket: 'Dihitung dari Laba Rugi Januari s.d. ' + teksBulan(d.periode) + ' — bukan satu akun. Laba Rugi per bulan ada di tab Laba Rugi.', judul: a.kode + ' ' + a.nama,
+          baris: [{ label: 'Laba Rugi Januari s.d. ' + teksBulan(d.periode), nilai: Number(a.jumlah) || 0, atribut: atributSumber('laporan_keuangan', 'Buka tab Laba Rugi', 'layar', { ke: 'keuangan', tab: 'labarugi' }) }] }) : atributBukaAkun(a.kode, d.periode, par.cabang)}><td>${esc(a.kode)} ${esc(a.nama)}</td><td class="angka">${rp(a.jumlah)}</td></tr>`).join('')}
       <tr class="tebal pisah"><td>TOTAL${tampil.length > 1 ? '<small class="ket-total">jumlah ' + tampil.length + ' baris di atas</small>' : ''}</td><td class="angka">${rp(total)}</td></tr></table></div></div>`; };
     w.innerHTML = tombolUnduh('neraca', par) + `
       <div class="pesan ${d.seimbang ? 'sukses' : 'galat'}">
         ${d.seimbang ? '✓ Neraca seimbang' : '✗ Neraca TIDAK seimbang — selisih ' + rp(d.selisih)}
       </div>
-      ${barisKet([esc(teksBulan(d.periode || par.periode)), esc(namaCabangBuku(d.cabang || par.cabang)), bolehIzin('laporan_keuangan', 'lihat') ? 'klik baris akun untuk membuka Buku besarnya' : ''], 'laporan keuangan')}
+      ${barisKet([esc(teksBulan(d.periode || par.periode)), esc(namaCabangBuku(d.cabang || par.cabang))], 'laporan keuangan')}
       <div class="petak laporan-sempit">${tabel('ASET', d.aset, d.total_aset)}
       <div class="kolom-neraca">${tabel('LIABILITAS', d.liabilitas, d.total_liabilitas)}${tabel('EKUITAS', d.ekuitas, d.total_ekuitas)}</div></div>`;
   };
@@ -10056,8 +10052,8 @@ async function tampilkanNeracaSaldo() {
         ${d.seimbang ? '✓ Neraca saldo seimbang — saldo akhir sisi debit sama dengan sisi kredit'
                      : '✗ Neraca saldo TIDAK seimbang — selisih ' + rp(d.selisih)}
       </div>
-      <div class="kartu laporan-uang isi-kerja"><div class="bar-alat"><h3 class="judul-tab">Neraca saldo — ${esc(d.periode)} · ${esc(namaCabangBuku(d.cabang))}</h3></div>
-      ${barisKet([esc(teksBulan(d.periode)), esc(namaCabangBuku(d.cabang)), d.akun.length ? 'klik baris akun untuk membuka Buku besarnya' : ''], 'laporan keuangan')}
+      <div class="kartu laporan-uang isi-kerja"><div class="bar-alat"><h3 class="judul-tab">Neraca saldo — ${esc(teksBulan(d.periode))} · ${esc(namaCabangBuku(d.cabang))}</h3></div>
+      ${barisKet([esc(teksBulan(d.periode)), esc(namaCabangBuku(d.cabang))], 'laporan keuangan')}
       <div class="gulir-x"><table>
         <thead><tr><th>Kode</th><th>Akun</th><th class="kanan">Saldo awal</th>
           <th class="kanan">Debit</th><th class="kanan">Kredit</th><th class="kanan">Saldo akhir</th></tr></thead>
@@ -10091,8 +10087,8 @@ function selNilaiUji(h, periode) {
   else if (t.akun) {
     const kini = String(periode) === tanggalLokal().slice(0, 7);
     const izinLayar = { stok: 'stok', piutang: 'piutang', utang: 'utang', pulsa: 'pulsa' }[t.layar];
-    atr = atributAsalAngka({ ket: kini ? 'Buku besar akhir ' + periode + ' dibanding ' + t.banding + ' sekarang.'
-        : 'Buku besar akhir ' + periode + '. ' + t.banding + ' hanya bisa dibuka untuk bulan berjalan — layarnya menunjukkan keadaan sekarang, bukan akhir ' + periode + '.',
+    atr = atributAsalAngka({ ket: kini ? 'Buku besar akhir ' + teksBulan(periode) + ' dibanding ' + t.banding + ' sekarang.'
+        : 'Buku besar akhir ' + teksBulan(periode) + '. ' + t.banding + ' hanya bisa dibuka untuk bulan berjalan — layarnya menunjukkan keadaan sekarang, bukan akhir ' + teksBulan(periode) + '.',
       judul: h.uji, baris: [{ label: 'Buku besar ' + t.akun, nilai: Number(t.nilai_gl) || 0, atribut: atributBukaAkun(t.akun, periode, '*') },
         { label: t.banding + (kini ? '' : ' (sekarang)'), nilai: Number(t.nilai_banding) || 0,
           atribut: kini ? atributSumber(izinLayar, 'Buka ' + t.banding, 'layar', { ke: t.layar }) : '' }],
@@ -10112,7 +10108,7 @@ async function tampilkanUji() {
   try {
     const d = await API.ujiKebenaran({ periode: $('#jrnPeriode').value });
     if (!masih()) return;
-    w.innerHTML = `<div class="kartu"><h3>Uji kebenaran pembukuan — ${esc(d.periode)}</h3>
+    w.innerHTML = `<div class="kartu"><h3>Uji kebenaran pembukuan — ${esc(teksBulan(d.periode))}</h3>
       <div class="gulir-x"><table><tr><th>Pemeriksaan</th><th>Nilai</th><th>Hasil</th></tr>
       ${/* TIGA keadaan. `lulus === null` berarti pemeriksaannya TIDAK BISA
            dijalankan — biasanya karena datanya gagal dibaca — dan itu bukan
@@ -10120,7 +10116,7 @@ async function tampilkanUji() {
            pemeriksaan yang mati terlihat persis sama dengan yang hidup. */''}
       ${d.hasil.map(h => `<tr><td>${esc(h.uji)}</td>${selNilaiUji(h, d.periode)}
         <td class="${h.lulus === null ? 'uji-tak' : h.lulus ? 'uji-lulus' : 'uji-gagal'}">${
-          h.lulus === null ? 'TIDAK BISA DIPERIKSA' : h.lulus ? 'LULUS' : 'GAGAL'}</td></tr>`).join('')}
+          h.lulus === null ? 'Tidak bisa diperiksa' : h.lulus ? 'Lulus' : 'Gagal'}</td></tr>`).join('')}
       </table></div></div>`;
   } catch (e) { if (masih()) w.innerHTML = `<div class="pesan galat">${esc(e.message)}</div>`; }
 }
@@ -11959,6 +11955,7 @@ function pasangEvent() {
   Periode.pasang(PERIODE_KEU, () => { tandaDihitung(null); if (keuTerakhir) keuTerakhir(); });
   /* Hitung ulang (5.10): paksa hitung bulan berjalan di server, lalu tab yang terbuka dimuat ulang. */
   $('#btnHitungUlang').innerHTML = ikonAksi('segarkan') + '<span>Hitung ulang</span>';
+  $('#btnHitungUlangBaris').innerHTML = ikonAksi('segarkan');   /* PAKET 445.2: ikon tanpa bingkai, namanya di aria-label */
   /* Dua tombol, satu tindakan: ikon di baris HP (#btnHitungUlang), tautan di baris saringan (PAKET 11.3). */
   const hitungUlangKeu = () => API.tugas(async () => {
     try {
@@ -12099,13 +12096,13 @@ function pasangEvent() {
   });
   $('#btnTutupBuku').addEventListener('click', async () => {
     const periode = $('#jrnPeriode').value;
-    if (!(await Admin.tanya(`Tutup buku periode ${periode}?`,
+    if (!(await Admin.tanya(`Tutup buku periode ${teksBulan(periode)}?`,
           '<p class="petunjuk">Setelah dikunci, tidak ada transaksi baru yang bisa masuk'
           + ' ke periode itu — koreksi harus lewat periode berjalan.</p>',
           { ya: 'Tutup buku', jenis: 'bahaya' }))) return;
     try {
       await API.tutupBuku({ periode });
-      Admin.toast('Periode ' + periode + ' dikunci.');
+      Admin.toast('Periode ' + teksBulan(periode) + ' dikunci.');
       if (jrnTab === 'periode') tampilkanStatusPeriode();   /* PAKET 16.1: bulan yang baru dikunci langsung terlihat */
     } catch (e) {
       $('#hasilUji').innerHTML = `<div class="pesan galat">${esc(e.message)}

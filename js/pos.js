@@ -1738,8 +1738,9 @@ function bulanPeriode(jenis, kini) {
 
 /* ==================== KLIK BARIS → SUMBER (bagian 538) ====================
    Dipakai app.js (Keuangan) dan admin.js (COA, Arus kas, Konsolidasi); pendengar
-   kliknya satu, di app.js. Satu baris petunjuk per tabel: HP tidak punya kursor
-   untuk memberi tahu baris mana yang bisa diklik. */
+   kliknya satu, di app.js. PAKET 445.5 (pemilik 21 Des 2026): kalimat petunjuk untuk BARIS dibuang dari
+   semua layar — membuka baris sudah kebiasaan. Penolong ini tinggal untuk petunjuk yang bukan baris
+   (angka atau nama akun di dalam sel), yang memang tidak tertebak. */
 const PETUNJUK_KLIK_BARIS = (teks) => '<p class="petunjuk-klik">' + teks + '</p>';
 
 /**
@@ -1777,12 +1778,6 @@ function atributBukaNota(cabang, uuid, retur) {
   return 'class="baris-klik" tabindex="0" title="Buka nota" data-nota="' + esc(uuid) + '" data-nota-cabang="' + esc(cabang) + '"' +
     (retur ? ' data-nota-retur="' + esc(retur) + '"' : '');
 }
-/** Petunjuk tabel yang barisnya membuka nota — kosong bila tidak berhak. */
-const petunjukNota = (teks) => (typeof bolehIzin === 'function' && bolehIzin('penjualan', 'lihat'))
-  ? PETUNJUK_KLIK_BARIS(teks || 'Klik baris untuk membuka notanya.') : '';
-/** Petunjuk tabel yang barisnya membuka kartu stok — kosong bila tidak berhak. */
-const petunjukStok = () => (typeof bolehIzin === 'function' && bolehIzin('stok', 'lihat'))
-  ? PETUNJUK_KLIK_BARIS('Klik baris untuk membuka kartu stoknya.') : '';
 /** Baris ringkasan (banyak nota) → Riwayat transaksi tersaring (bagian 541).
  *  o: { tanggal?, cabang?, id_user?, id_shift?, judul } */
 function atributSaringNota(o) {
@@ -3033,6 +3028,13 @@ function kodeRapi(k) {
   const s = t.toLowerCase().replace(/_/g, ' ').replace(SINGKATAN_KODE, (m) => m.toUpperCase());
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
+/* PAKET 445.3: SATU penulis angka berkoma dan persen — "5.81" jadi "5,81", persenLR(5.81) jadi "5,81%".
+   Dulu persenLR hidup di dalam Laba Rugi dan angkaKoma di Pengaturan; label di sebelahnya merangkai
+   angka mentah sehingga satu layar memuat "5,78%" dan "5.81%" sekaligus. */
+const angkaKoma = (v) => String(v == null ? '' : v).replace('.', ',');
+const persenLR = (n) => angkaKoma(Number(n) || 0) + '%';
+/* PAKET 445.1: jenis retur untuk kolom tabel — satu penulis untuk Riwayat retur dan Laporan Ringkasan. */
+const labelJenisRetur = (j) => j === 'KEMBALI_KI' ? 'Kembali dari unit ecer' : kodeRapi(j);
 const SIMPAN_LAP = 'possk_lap_v1', MAKS_LAP = 24, BATAS_LAP = 150000, TOTAL_LAP = 900000;
 /* Nomor SKEMA, bukan versi aplikasi (bagian 501): dengan versi di kuncinya
    setiap deploy mengosongkan simpanan, padahal bentuk datanya hampir tidak

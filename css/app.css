@@ -3285,7 +3285,7 @@ a.mini-tautan:focus-visible { outline: 2px solid var(--utama); outline-offset: 2
    kategori 3). Lebar kolom minimum m = 196 px bila empat muat (W ≥ 4 × 196 + 3 jarak); bila tidak,
    m = (W − 2 jarak) / 3 + 1 px — sedikit lebih lebar dari sepertiga, jadi auto-fit hanya bisa memberi dua.
    "Bila" ditulis lewat min(): (ambang − W) × 100000 positif-besar di bawah ambang, negatif di atasnya. Tanpa
-   container query (penahanannya menjadikan kartu wadah ⋮ baris yang position:fixed, lihat PAKET 21.12). */
+   container query (di mesin lama penahanannya menjadikan kartu wadah ⋮ baris yang position:fixed, lihat PAKET 21.12). */
 .petak.petak-4 {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, max(196px, min(calc((100% - 2 * var(--irama)) / 3 + 1px),
     calc((784px + 3 * var(--irama) - 100%) * 100000)))), 1fr));
@@ -3584,6 +3584,22 @@ table.matriks-kons .kosong { color: var(--teks-redup); opacity: .4; }
   .kartu.isi-720 > .gulir-x { margin-right: max(calc(0px - var(--tepi-x)), calc(100% - 720px + var(--tepi-x))); }
   .kartu.isi-720 > .petunjuk-tentang { max-width: 720px; margin-right: auto; }
 }
+/* PAKET 445.4 (pemilik 21 Des 2026, pilihan B): batas 720 px HANYA bila wadahnya >= 900 px. Di wadah yang lebih
+   sempit batas itu cuma memotong 35-46 px: nama tidak jadi lebih dekat ke angkanya, dan tabelnya tidak lagi
+   sejajar dengan tabel atau bar di atasnya. Diukur dari WADAH (kartu), bukan layar: sidebar bisa dilipat.
+   Aturannya menyebut nama wadahnya (batas720), jadi tidak tertukar dengan wadah lain yang lebih dekat. Aturan
+   @container TANPA nama untuk elemen di dalam kartu ini akan diukur dari kartu ini — beri nama.
+   Menu baris yang position:fixed di dalam kartu ini (Meja) tetap menempel tombolnya: container-type inline-size
+   tidak lagi memberi penahanan tata letak di Chromium dan WebKit yang dijamin (diukur, dijaga uji-kode-mentah
+   bagian 5) — kekhawatiran PAKET 21.11/21.12 berlaku untuk mesin lama.
+   Empat tempat: di sini (Komposisi beban, Meja & lini usaha), .acc-ringkas, .lap-ringkas-isi, dan Laba Rugi. */
+.kartu.isi-720, #layarKeuangan .kartu-kerja { container: batas720 / inline-size; }
+@media (min-width: 621px) {
+  @container batas720 (max-width: 899.98px) {
+    .kartu.isi-720 > .gulir-x { margin-right: calc(0px - var(--tepi-x)); }
+    .kartu.isi-720 > .petunjuk-tentang { max-width: none; }
+  }
+}
 /* PAKET 435.2 butir 1 — Konsolidasi › Accurate (Usulan A). "Keadaan berkas" selebar layar: bulan jadi KOLOM
    (matriks) bila wadahnya ≥ 1040 px, selebihnya daftar per bulan. Di bawahnya Laba Rugi | Neraca sebaris SAMA
    TINGGI bila wadah ≥ 1040 px (aturan tabel pendek ADR-0407), selain itu satu kolom. Batas 720 px ada di DAFTAR
@@ -3602,6 +3618,7 @@ table.matriks-kons .kosong { color: var(--teks-redup); opacity: .4; }
 .acc-k .aksi > .tombol { min-height: 40px; }
 .acc-k > .acc-rinci { margin-top: 12px; }
 .acc-ringkas { max-width: 720px; }
+@container (max-width: 899.98px) { .acc-ringkas { max-width: none; } }   /* PAKET 445.4: wadah #hasilAcc */
 .acc-ringkas > div { align-items: baseline; }
 .acc-ringkas > div:last-child { border-bottom: 0; }
 .acc-ringkas dd { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
@@ -3628,6 +3645,11 @@ table.matriks-kons .kosong { color: var(--teks-redup); opacity: .4; }
 /* Kartu kerja (Paket 20, ADR-0686): kartu Laba Rugi jadi isi-kerja (display: contents), jadi batas di
    kartunya tidak berlaku lagi — tabelnya sendiri yang dibatasi. */
 .kartu-kerja .kartu.laporan-sempit.isi-kerja > .gulir-x { max-width: 720px; margin-right: auto; }   /* kartu kerja rata kanan (flex-end) */
+@media (min-width: 621px) {   /* PAKET 445.4: kartu kerja < 900 px — tabel laporan selebar tabel cabang di atasnya */
+  @container batas720 (max-width: 899.98px) {
+    #layarKeuangan .kartu-kerja .kartu.laporan-sempit.isi-kerja > .gulir-x { max-width: none; margin-right: calc(0px - var(--tepi-x)); }
+  }
+}
 /* TABEL PENDEK RINGKASAN LAPORAN PENJUALAN (pemilik 15 Okt 2026, bagian 407:
    "jarak kolom terlalu lebar sehingga tidak nyaman untuk dibaca"). Per hari,
    Per kasir, Per metode bayar, Per cabang hanya 3–5 kolom; direntang 1094 px
@@ -3643,6 +3665,7 @@ table.matriks-kons .kosong { color: var(--teks-redup); opacity: .4; }
   .lap-ringkas-isi { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; }
   .lap-ringkas-isi > .kartu { max-width: none; }
 }
+@container (max-width: 899.98px) { .lap-ringkas-isi > .kartu { max-width: none; } }   /* PAKET 445.4: batas 720 hanya 900-1039 */
 /* DATA TERAKHIR DULU (bagian 365, 369): selama wadah ber-data-basi (angka
    tersimpan, belum diganti angka baru) tombol & isiannya terkunci — tidak ada
    yang dicetak, diekspor, atau dibayar dari angka lama. Penjaga sungguhannya
@@ -3656,12 +3679,11 @@ table.matriks-kons .kosong { color: var(--teks-redup); opacity: .4; }
 .baris-dihitung > span { color: var(--teks-redup); font-size: var(--fs-12); }
 .baris-dihitung > .tombol { min-height: 40px; display: inline-flex; align-items: center; gap: 6px; }
 /* PAKET 11.3 (ADR-0649): > 620 px jam + "Hitung ulang" dan Ekspor/Cetak A4 naik ke baris Periode/Cabang, rata
-   kanan, sejajar bawah kotaknya; baris sendiri di atas hanya untuk HP. Tautannya bentuk "Muat ulang" Audit,
-   sasaran ketuk 40 px. */
+   kanan, sejajar bawah kotaknya; baris sendiri di atas hanya untuk HP. Sejak PAKET 445.2 "Hitung ulang"-nya
+   ikon tanpa bingkai (lihat .ikon-sebaris). */
 .segar-keu { display: flex; align-items: center; gap: 12px; margin-left: auto; min-height: 40px; }
 .segar-keu-jam { display: inline-flex; align-items: center; gap: 8px; color: var(--teks-redup); font-size: var(--fs-12); white-space: nowrap; }
 .segar-keu-jam[hidden], .segar-keu-ekspor:empty { display: none; }
-.segar-keu-jam > .audit-muat-ulang { min-height: 40px; }
 .segar-keu-ekspor > .ekspor > .tombol, .segar-keu-ekspor > .tombol { min-height: 40px; }
 .ekspor-baris { margin-left: auto; }
 @media (min-width: 621px) {
@@ -3704,14 +3726,6 @@ table.matriks-kons .kosong { color: var(--teks-redup); opacity: .4; }
 }
 #sjDaftar td.sj-waktu { white-space: nowrap; }
 #sjDaftar .sj-cabang-kecil { display: none; }
-/* "Muat ulang" umur data (ADR-0645, PAKET 10.2) bertampang tautan. Di perangkat sentuh tombolnya 40 px sungguhan:
-   area ketuk lewat ::after tidak terukur uji-rupa dan terbaca sebagai isi yang meluber. Di baris keterangan
-   (PAKET 20a/22.5) area 40 px-nya datang dari .tautan-tentang. */
-.audit-muat-ulang { position: relative; background: none; border: 0; padding: 0; min-height: 24px; font: inherit;
-  color: var(--teks); text-decoration: underline; cursor: pointer; }
-@media (pointer: coarse), (max-width: 1100px) {
-  .audit-muat-ulang { min-height: 40px; }
-}
 @media (min-width: 621px) {   /* HP memakai daftar ringkas */
   #sjDaftar th, #sjDaftar td { padding-left: 8px; padding-right: 8px; }
   #sjDaftar td.sj-rincian { white-space: normal; min-width: 170px; }
@@ -3965,6 +3979,10 @@ table.matriks-kons tr.subtotal td.akun { background: var(--panel-2); }
    kotak sentuhnya tetap 34/40 px, tetapi margin negatif menjaga tinggi baris kalimatnya. */
 .petunjuk > .tombol-ikon.ikon-sebaris { display: inline-flex; vertical-align: middle; margin-block: -7px; }
 .petunjuk > .tombol-ikon.ikon-sebaris .ikon-svg { width: 16px; height: 16px; }
+/* PAKET 445.2: "Hitung ulang" (Laporan Keuangan) dan "Muat ulang" (Audit) yang dulu bertampang tautan kini ikon
+   yang sama, sebaris dengan jamnya. Kotak sentuh tetap 34/40 px; margin negatif menjaga tinggi barisnya. */
+.segar-keu-jam > .tombol-ikon, .baris-ket .tombol-ikon { display: inline-flex; vertical-align: middle; margin-block: -7px; }
+.segar-keu-jam > .tombol-ikon .ikon-svg, .baris-ket .tombol-ikon .ikon-svg { width: 16px; height: 16px; }
 /* Pembungkus penyaring cabang Laporan bukan kotak: select-nya yang berukuran.
    :not(.sembunyi) — id mengalahkan kelas, tanpa ini penyaringnya tak bisa disembunyikan. */
 #grupLapCabang:not(.sembunyi) { display: contents; }
@@ -5030,6 +5048,7 @@ tr.baris-pindai > td { animation: sorot-pindai 1.2s ease-out; }
     min-width: 40px; min-height: 40px;
   }
   .petunjuk > .tombol-ikon.ikon-sebaris { margin-block: -10px; }   /* PAKET 22.3: kotak 40 px, baris kalimat tetap */
+  .segar-keu-jam > .tombol-ikon, .baris-ket .tombol-ikon { margin-block: -10px; }   /* PAKET 445.2 */
   .pecahan .cip { height: 40px; }
   /* Lencana yang bisa diklik (sinkron merah "nota ditolak") adalah tombol
      yang menyamar; ia butuh area tekan 40px — tapi TIDAK boleh berubah rupa.
@@ -6564,6 +6583,14 @@ h3.judul-tab,
 :is(.kartu-kerja .kendali-tetap:has(> select), .kendali-tetap.sebut-diri) > label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 /* Aturan 3: satu baris keterangan + "Tentang …"; penjelasan panjangnya tersimpan di kartu dan dibuka di bawahnya. */
 .baris-ket { font-size: var(--fs-13); line-height: 20px; color: var(--teks-redup); margin: 0 0 10px; }
+/* PAKET 445.2: di HP baris keterangan yang memuat ikon (Muat ulang Audit) bisa patah jadi dua baris, dan kotak
+   sentuh ikon 40 px menindih kotak sentuh tautan "Tentang" tepat di bawahnya (uji-rupa, 320 dan 360 px). Jarak
+   baris 44 px (40 + 4 px sela) membuat dua kotak sentuh itu bersisian, tidak bertumpuk. */
+@media (max-width: 620px) {
+  .baris-ket:has(> .tombol-ikon) { line-height: 44px; }
+  /* Tombol itu kotak utuh: mewarisi 40 px ia jadi 60 px (40 + padding 2 × 10) dan menindih lagi. */
+  .baris-ket:has(> .tombol-ikon) > .tautan-tentang { line-height: 20px; vertical-align: middle; }
+}
 .kartu-kerja > .baris-ket, .kartu-kerja > .hasil-kerja > .baris-ket, .kartu-kerja > .hasil-kerja > .isi-kerja > .baris-ket { order: 7; margin: 0; }
 /* Sasaran sentuh 40 px tanpa menggeser baris: <button> selalu berlaku inline-block, jadi bantalan 10 px atas-bawah
    diimbangi margin -10 px — kotak tekannya 40 px, sumbangannya ke tinggi baris tetap 20 px (uji-rupa). */
@@ -6593,7 +6620,6 @@ h3.judul-tab,
 .kartu .bar-alat.bar-urut > select.kendali-tetap { flex: 0 0 160px; width: 160px; max-width: 160px !important; }
 .kartu-kerja > .saring-baris > span:not(.wadah-periode):has(> .kendali-tetap) { display: contents; }
 .kartu-kerja > .saring-baris > span > .kendali-tetap { order: 1; flex: 0 0 auto; margin: 0; }
-.baris-ket .audit-muat-ulang { min-height: 0; }
 /* Petunjuk terlipat yang menjadi butir kartu kerja: "Selengkapnya" tetap di ujung kanan barisnya, bukan baris sendiri. */
 /* Basisnya = baris penuh dikurangi tempat "Selengkapnya" (≤ 110 px + jarak), BUKAN 0: dengan basis 0 petunjuknya
    menyusup ke sisa baris mana pun — Kas › Transfer bank di HP 360 menjepitnya jadi 19 px di samping "Tentang" dan
@@ -6606,8 +6632,9 @@ h3.judul-tab,
    Uji kebenaran) masuk ⋮ menurut LEBAR KARTU, bukan lebar layar. Dulu media query 621–900: di layar 1025–1180 dengan
    sidebar terbuka kartunya cuma 713–868 px, dua kendali 160 + tiga tombol tidak muat sebaris, dan "+ Jurnal baru"
    jatuh sendirian ke baris kedua. Kelas `bar-sempit` dipasang app.js (pantauBarSempit) bila kartu < 908 px — ambang
-   diukur dengan Tutup buku tampil: 868 patah, 908 muat. BUKAN container query: penahanan tata letaknya menjadikan
-   kartu wadah menu ⋮ baris yang position:fixed. Dijaga uji-keu-baris. */
+   diukur dengan Tutup buku tampil: 868 patah, 908 muat. BUKAN container query (PAKET 21.12: di mesin lama penahanan
+   tata letaknya menjadikan kartu wadah menu ⋮ baris yang position:fixed; sejak PAKET 445.4 kartu ini container
+   juga dan letak menunya dijaga uji-kode-mentah bagian 5). Dijaga uji-keu-baris. */
 .kartu-kerja.bar-sempit .sekunder-hp { display: none !important; }
 .kartu-kerja.bar-sempit .unduh-hp:not(:empty) { display: block; }
 @media (max-width: 620px) {

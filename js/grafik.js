@@ -102,11 +102,16 @@ const Grafik = (() => {
   /* Label sumbu-X sengaja TETAP dd/MM tanpa tahun: satu grafik hanya memuat
      satu rentang, tahunnya sudah jelas dari judulnya, dan menambah "/26" pada
      90 label membuat sumbunya berdesakan. Nilai `yyyy-MM` (tren bulanan)
-     dibiarkan utuh — cabang itu yang membuat label bulanan tidak kacau. */
+     jadi singkatan bulan tanpa tahun, "Agu" (PAKET 445.6) — dulu dibiarkan
+     mentah "2026-08"; tooltip dan tabelnya memakai nama bulan penuh. */
+  const BULAN_SUMBU = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+  const bulanan = (t) => /^\d{4}-\d{2}$/.test(String(t));
   const tglPendek = (t) => {
     const b = String(t).split('-');
+    if (bulanan(t)) return BULAN_SUMBU[Number(b[1]) - 1] || String(t);
     return b.length === 3 ? b[2] + '/' + b[1] : String(t);   // DD/MM (bagian 342)
   };
+  const tglPenuh = (t) => bulanan(t) ? teksBulan(t) : tglTampil(t);
 
   /** Skala sumbu yang berakhir di angka bulat, supaya label sumbu enak dibaca. Puncaknya 1,5 · 3 · 6 · 9 · 12 ×
    *  pangkat, jadi langkah sepertiganya 0,5 · 1 · 2 · 3 · 4 — selalu bulat (PAKET 436: puncak 10 dulu memberi
@@ -251,7 +256,7 @@ const Grafik = (() => {
       sorot.setAttribute('x1', x(i)); sorot.setAttribute('x2', x(i));
       sorot.setAttribute('opacity', 1);
       tampilTip(ev.clientX, ev.clientY,
-        `<strong>${esc(tglTampil(tanggal[i]))}</strong>` +
+        `<strong>${esc(tglPenuh(tanggal[i]))}</strong>` +
         seri.map((s, si) => `<div class="tip-baris">
             <span class="tip-titik" style="background:${SERI[si % SERI.length]}"></span>
             ${esc(s.nama)}<b>${fmt(s.data[i])}</b></div>`).join(''));
@@ -366,7 +371,7 @@ const Grafik = (() => {
 
   const tabelDeret = (tanggal, seri, fmt) => `<table><thead><tr><th>Tanggal</th>${
     seri.map(s => `<th class="angka">${esc(s.nama)}</th>`).join('')}</tr></thead><tbody>${
-    tanggal.map((t, i) => `<tr><td>${esc(tglTampil(t))}</td>${
+    tanggal.map((t, i) => `<tr><td>${esc(tglPenuh(t))}</td>${
       seri.map(s => `<td class="angka">${fmt(s.data[i])}</td>`).join('')}</tr>`).join('')
     }</tbody></table>`;
 
