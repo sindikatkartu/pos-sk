@@ -1201,21 +1201,6 @@ h3:has(> .lencana) { display: flex; align-items: center; flex-wrap: wrap; gap: 4
   content: ''; width: 6px; height: 6px; border-radius: 50%;
   background: currentColor; flex-shrink: 0; opacity: .85;
 }
-/* Pemilih cabang di header. Berbentuk lencana supaya ia berdiri sejajar dengan
-   lencana cabang di sebelahnya — yang berubah cuma bahwa ia bisa ditekan.
-   `appearance: none` membuang panah bawaan peramban yang tingginya berbeda di
-   tiap mesin dan merusak barisan lencana; panahnya digambar sendiri. */
-.pilih-cabang {
-  cursor: pointer; appearance: none; -webkit-appearance: none;
-  padding-right: 22px; color: var(--teks); font-family: inherit;
-  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%),
-                    linear-gradient(135deg, currentColor 50%, transparent 50%);
-  background-position: right 10px center, right 6px center;
-  background-size: 4px 4px, 4px 4px;
-  background-repeat: no-repeat;
-}
-.pilih-cabang:hover { border-color: var(--garis-kuat); }
-.pilih-cabang:disabled { opacity: .55; cursor: progress; }
 
 .lencana.polos::before { display: none; }
 /* Lencana kosong jangan menyisakan titik melayang tanpa keterangan */
@@ -4977,10 +4962,6 @@ tr.baris-pindai > td { animation: sorot-pindai 1.2s ease-out; }
   .jumlah-baris { margin-left: 0; }
   .bar-alat > .kanan > * { width: 100%; }
   .bar-alat > .kanan > .ekspor { display: grid; }
-  /* Tombol terakhir dan ⋮ sebaris; tombol lain selebar penuh (Gaji, bagian 551). */
-  .bar-alat > .kanan.kanan-menu { grid-template-columns: 1fr auto; }
-  .bar-alat > .kanan.kanan-menu > .tombol:not(#btnSiapkanGaji) { grid-column: 1 / -1; }
-  .bar-alat > .kanan.kanan-menu > #btnSiapkanGaji:last-child { grid-column: 1 / -1; }
   .jumlah-baris { text-align: right; }
 
   /* ---- Bar alat kasir ----
@@ -5457,15 +5438,7 @@ tr.baris-pindai > td { animation: sorot-pindai 1.2s ease-out; }
    menunya; begitu kliping itu dibuang, bug lamanya tersingkap.
    `right: 0` bawaan sudah menahannya di dalam layar. */
 
-/* Baris keterangan di layar Tentang. */
-.baris-tentang {
-  display: flex; justify-content: space-between; gap: 16px;
-  padding: 10px 0; border-bottom: 1px solid var(--garis-halus); font-size: var(--fs-14);
-}
-.baris-tentang:last-child { border-bottom: none; }
-.baris-tentang span { color: var(--teks-redup); }
-.baris-tentang strong { font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
-/* PAKET 429.2: Catatan rilis — satu blok per versi; garis pemisah & ukuran huruf sama dengan .baris-tentang. */
+/* PAKET 429.2: Catatan rilis di layar Tentang — satu blok per versi. */
 .rilis-versi { padding: 10px 0; border-bottom: 1px solid var(--garis-halus); font-size: var(--fs-14); }
 .rilis-kepala { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; }
 .rilis-kepala strong { font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -6880,6 +6853,10 @@ body:has(.tirai.tampil) .pita-tumpuk, body:has(#layarKasir.aktif) .pita-tumpuk {
 :is(.kartu-dash, .kartu-cab) > h4 { align-items: baseline; }
 .cap-dash { margin-left: auto; font-size: 11px; font-weight: 500; color: var(--teks-redup); white-space: nowrap; font-variant-numeric: tabular-nums; }
 @media (max-width: 620px) { #layarDashboard .cap-dash { margin-right: 32px; } }
+/* PAKET 446.3: jam angka panel Hari ini ("per 14:05") di kanan judul Omzet. Ruang 32 px di atas itu untuk
+   panah lipat kartu, yang tidak ada di panel ini. */
+.hari-kiri > .mini .mini-label { display: flex; align-items: baseline; gap: 8px; }
+#layarDashboard .hari-kiri > .mini .cap-dash { margin-right: 0; }
 @media (max-width: 620px) {
   #layarDashboard .kartu.rapat:is(.kartu-dash, .kartu-cab) { --tepi-x: 16px; --tepi-y: 14px; }
   #layarDashboard .kartu.rapat:is(.kartu-dash, .kartu-cab) > h4 { margin-bottom: 12px; }

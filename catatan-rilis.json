@@ -1,5 +1,14 @@
 [
   {
+    "versi": "1.442.0",
+    "tanggal": "2026-12-24",
+    "isi": [
+      "Dashboard kini memperbarui angkanya sendiri tiap 5 menit selama layarnya terbuka, tanpa berkedip; jam angkanya tertulis di samping Omzet (per 14:05).",
+      "Persen ditulis rapat tanpa spasi (13,4%) di Ringkasan Gabungan, Audit, dan Pengaturan Sistem.",
+      "Tanggal di dialog Shift pulsa susulan dan sesudah memilih nota atau faktur retur kini berbentuk 25/09/26."
+    ]
+  },
+  {
     "versi": "1.441.0",
     "tanggal": "2026-12-22",
     "isi": [

@@ -2982,6 +2982,24 @@ function segarkanLencanaNav() {
 }
 
 let timerLencana = null;
+/* ==================== DASHBOARD: PENYEGARAN OTOMATIS (PAKET 446.3) ====================
+   Pemilik 23 Des 2026: "tambahkan auto refresh tiap 5 menit". Syaratnya di SINI karena layar yang terbuka
+   dan kunci layar milik berkas ini: Dashboard terbuka, tab terlihat, layar tidak terkunci, online. Jarak
+   5 menit dihitung Admin dari PERCOBAAN terakhir (pemuatan apa pun mengulangnya), jadi pewaktu ini cukup
+   bertanya tiap 30 detik. Tab yang kembali terlihat langsung bertanya. Penyegaran BUKAN aktivitas: kunci
+   layar tetap jatuh sesudah satu jam diam, dan di sana penyegaran berhenti (ADR-0406, ADR-0415). */
+let timerSegarDash = 0, segarDashTerpasang = false;
+function periksaSegarDash() {
+  if (layarKini !== 'dashboard' || document.visibilityState !== 'visible' || KunciLayar.terkunci || !API.online) return;
+  if (typeof Admin === 'undefined' || typeof Admin.segarkanDashOtomatis !== 'function') return;
+  Admin.segarkanDashOtomatis(CONFIG.DASH_POLL_MS);
+}
+function mulaiSegarDash() {
+  if (timerSegarDash) clearInterval(timerSegarDash);      // login kedua di tab yang sama tidak menumpuk pewaktu
+  timerSegarDash = setInterval(periksaSegarDash, 30000);
+  if (!segarDashTerpasang) { segarDashTerpasang = true; document.addEventListener('visibilitychange', periksaSegarDash); }
+}
+
 function mulaiLencanaNav() {
   /* clearInterval dulu: login kedua di tab yang sama akan menumpuk timer, dan
      timer yang menumpuk melipatgandakan permintaan tanpa satu pun tanda. */
@@ -4197,6 +4215,7 @@ async function mulaiSesi(d) {
      — tidak perlu berebut lantai server dengan dasbor pada detik pertama. */
   setTimeout(() => Sync.tarikStokSemuaCabang(true), 15000);
   mulaiLencanaNav();
+  mulaiSegarDash();
   await periksaShift();
   await gambarProduk('');
   gambarKeranjang();
@@ -5425,7 +5444,6 @@ function tandaiKeranjang() {
  * pergi dan struknya sudah tercetak.
  */
 const PERAN_TIM = ['PENJUAL', 'PEMASANG'];
-const LABEL_PERAN = { PENJUAL: 'Penjual', PEMASANG: 'Pemasang' };
 
 
 /**

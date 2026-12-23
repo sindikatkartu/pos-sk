@@ -7,7 +7,7 @@ window.CONFIG = {
   API_URL: 'https://script.google.com/macros/s/AKfycbyRxkGDwxskyO9FOHP4H-XUj0yH3cWSeL8TmQSmxza81Bw8oq--SRYT-CnGD8m_g34/exec',
 
   APP_NAMA: 'SINDIKAT KARTU',
-  VERSI: '1.441.0',
+  VERSI: '1.442.0',
 
   // Nama & versi database lokal (IndexedDB)
   DB_NAMA: 'possk',
@@ -21,6 +21,7 @@ window.CONFIG = {
   MASTER_POLL_MS: 300000,      // cek pembaruan master tiap 5 menit
   STOK_CABANG_POLL_MS: 600000, // segarkan stok seluruh cabang tiap 10 menit
   LENCANA_POLL_MS: 300000,     // segarkan angka lencana nav tiap 5 menit
+  DASH_POLL_MS: 300000,        // segarkan angka Dashboard (inti + monitor) tiap 5 menit — PAKET 446.3
   /* Peringatan versi (v1.186.0, KONTEKS 166). Tablet yang dibiarkan menyala
      berhari-hari tidak pernah memuat ulang, jadi ia tidak pernah tahu ada
      versi baru — spanduk lama hanya muncul saat Service Worker mengambil

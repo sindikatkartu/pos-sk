@@ -1440,6 +1440,7 @@ const Admin = (() => {
      langsung disimpan; yang gagal tidak membuang yang berhasil. Satu gambar
      ulang di akhir, bukan empat. */
   async function segarkanDashLatar(tiket) {
+    latarDashJalan++; cobaDashTerakhir = Date.now();   // PAKET 446.3
     const tugasSegar = [];
     for (const b of ['inti', 'monitor', 'berat', 'petugas']) {
       tugasSegar.push((b === 'monitor' ? ambilMonitorParalel({ latar: true })
@@ -1453,7 +1454,7 @@ const Admin = (() => {
         delete grafikMuatan['30'];
       }));
     }
-    const hasil = await Promise.allSettled(tugasSegar);
+    const hasil = await Promise.allSettled(tugasSegar).finally(() => { latarDashJalan--; });
     if (tiket !== tiketDash) return;
     const gagal = hasil.filter((r) => r.status === 'rejected');
     /* Gambar ulang HANYA bila semuanya segar: muatDashboard menyegarkan lagi
@@ -1622,6 +1623,11 @@ const Admin = (() => {
      yang sudah tergambar — tanpa tiket, mengganti periode dua kali cepat
      berakhir dengan peringkat 30 hari di bawah judul "Hari ini". */
   let tiketDash = 0;
+  /* PAKET 446.3 — penyegaran otomatis: pemuatan yang sedang berjalan dan waktu PERCOBAAN terakhir. */
+  let muatDashJalan = 0, latarDashJalan = 0, segarDashJalan = false, cobaDashTerakhir = 0;
+  /* Bagian berat menyegarkan diri sendiri tiap 10 menit — sama dengan umur cache servernya (koreksi 446.3). */
+  const BERAT_DASH_MS = 600000;
+  let beratDashJalan = false, cobaBeratTerakhir = 0;
   /* Muatan dashboard yang sedang tampil — dibaca pop-up "Lihat sebagai tabel". */
   let dataDash = null;
 
@@ -2833,9 +2839,120 @@ const Admin = (() => {
     });
   }
 
+  /* ==================== PENYEGARAN OTOMATIS (PAKET 446.3) ====================
+     Pemilik 23 Des 2026: "tambahkan auto refresh tiap 5 menit". Pewaktu dan syarat layarnya di app.js
+     (layar terbuka, tab terlihat, tidak terkunci, online); di sini hanya DUA bagian yang ditarik — inti dan
+     monitor — lalu digambar DI TEMPAT. Bukan lewat muatDashboard(): itu memasang rangka (layar berkedip,
+     gulir melompat) lalu menarik berat/petugas/grafik yang berumur lebih dari semenit. Gagal = angka dan
+     jam lama tetap, tanpa pesan; percobaan berikutnya sesudah selang yang sama. */
+  const jamSimpanDash = () => {
+    const s = bacaSimpanDash('inti');
+    if (!s || !s.waktu) return '';
+    const t = new Date(s.waktu);
+    return String(t.getHours()).padStart(2, '0') + ':' + String(t.getMinutes()).padStart(2, '0');
+  };
+  /** Kotak Omzet panel Hari ini, dengan jam angkanya ("per 14:05") di kanan judul — jam simpanan inti. */
+  function kotakOmzetDash(d) {
+    const k = (d && (d.kini || d.hari_ini)) || {}, l = (d && d.lalu) || {};
+    const jam = jamSimpanDash();
+    /* Paket 2 butir 2.6 tahap 1: Omzet membuka Riwayat transaksi dengan RENTANG dan cabang Dashboard. */
+    return kotakMini('Omzet', rp(k.omzet), ekorBandingDash(lencanaSelisih(k.omzet, l.omzet)), { atribut: saringDash(d, 'Omzet Dashboard') })
+      .replace('<div class="mini-label">Omzet</div>', () => '<div class="mini-label">Omzet' + (jam ? '<span class="cap-dash">per ' + jam + '</span>' : '') + '</div>');
+  }
+  const kodeCabDash = (d) => ((d && d.per_cabang) || []).filter(c => c && c.cabang).map(c => c.cabang).join(',');
+  /** Fokus KEYBOARD sedang di bagian yang akan diganti? Menggantinya membuang fokus itu. */
+  /* Hanya :focus-visible. Tombol yang diklik mouse tetap memegang fokus sesudah panelnya ditutup, dan
+     Dashboard yang ditinggal menyala sesudah satu klik tidak akan pernah menyegarkan diri (temuan banding). */
+  const fokusDiSegarDash = (pilih) => {
+    const a = document.activeElement;
+    let kibor = true;
+    try { kibor = !!(a && a.matches && a.matches(':focus-visible')); } catch (e) { /* peramban lama: anggap fokus keyboard */ }
+    return !!(kibor && a && a.closest && a.closest(pilih || ['#stripDash', '#panelHari .hari-kiri > .mini', '#kotakHari', '#perhatianDash', '#cabKas', '#cabJam',
+      '#cabSekilas', '#cabEcerGrosir', '#cabTren'].concat(kartuMonitorBoleh().map(k => '#' + k.id)).join(', ')));
+  };
+  /** Dipanggil pewaktu app.js. `selang` = jarak terpendek sejak percobaan terakhir (ms). true bila angka baru tergambar. */
+  /* Kartu yang diganti isiBagianBerat, dan kotak angka yang membaca dataDash.berat. */
+  const PILIH_BERAT_DASH = '#wadahStokDash, #kotakHari, #perhatianDash, #cabTerlaris, #cabPesan, [id^="cabKat-"]';
+  const umurBeratDash = () => { const s = bacaSimpanDash('berat'); return s ? Date.now() - s.waktu : Infinity; };
+  /** Koreksi 446.3 (24 Des 2026): empat kotak angka (Barang terjual, Nilai persediaan, Perlu dipesan, Kerugian
+   *  persediaan) membaca bagian berat dan tidak punya jam sendiri — tanpa ini mereka membeku di bawah jam Omzet
+   *  yang terus maju. Hitungannya SENDIRI: tidak menumpang lima menit inti + monitor, tidak menahannya, dan
+   *  gagal = tidak dicoba lagi sebelum 10 menit. Paling banyak 6 panggilan berat per jam per Dashboard terbuka. */
+  async function segarkanBeratDashOtomatis() {
+    if (beratDashJalan || muatDashJalan || latarDashJalan) return false;
+    if (!dataDash || !dataDash.inti || !dataDash.berat || !$('#panelHari')) return false;
+    if (umurBeratDash() <= BERAT_DASH_MS || Date.now() - cobaBeratTerakhir <= BERAT_DASH_MS) return false;
+    if (fokusDiSegarDash(PILIH_BERAT_DASH)) return false;
+    const tiket = tiketDash, param = JSON.stringify(paramDash());
+    beratDashJalan = true; cobaBeratTerakhir = Date.now();
+    try {
+      /* Langsung ke server, bukan lewat muatDashboardBerat: yang itu memulangkan simpanan, dan gagalnya
+         mengganti kartu dengan pesan galat. */
+      const b = await API.dashboard({ ...paramDash(), bagian: 'berat' }, { latar: true });
+      if (param !== JSON.stringify(paramDash()) || tiket !== tiketDash || !dataDash || !$('#panelHari')) return false;
+      if (!b || typeof b !== 'object' || !b.stok || !b.barang) return false;
+      if (fokusDiSegarDash(PILIH_BERAT_DASH)) { cobaBeratTerakhir = 0; return false; }
+      tulisSimpanDash('berat', b);
+      isiBagianBerat(b);
+      return true;
+    } catch (e) { return false; }
+    finally { beratDashJalan = false; }
+  }
+  async function segarkanDashOtomatis(selang) {
+    segarkanBeratDashOtomatis();                          // hitungannya sendiri; tidak ditunggu
+    if (segarDashJalan || muatDashJalan || latarDashJalan) return false;
+    if (!dataDash || !dataDash.inti || !dataDash.monitor || !$('#panelHari')) return false;
+    if (Date.now() - cobaDashTerakhir < (Number(selang) || 0)) return false;
+    if (fokusDiSegarDash()) return false;                 // ditunda ke pemeriksaan berikutnya
+    const tiket = tiketDash, param = JSON.stringify(paramDash());
+    segarDashJalan = true; cobaDashTerakhir = Date.now();
+    try {
+      const [d, m] = await Promise.all([
+        API.dashboard({ ...paramDash(), bagian: 'inti', tanpa_klaim: true }, { latar: true }),
+        /* SATU permintaan monitor, tanpa jalur mundur enam kelompok ambilMonitorParalel: server yang gagal
+           tidak dibalas dengan enam permintaan lagi tiap lima menit. Bentuk lain = dianggap gagal. */
+        API.dashboard({ ...paramDash(), bagian: 'monitor' }, { latar: true })]);
+      /* Tiket DIBACA, tidak dinaikkan: pemuatan lain (periode/cabang diganti) di tengah jalan = hasil ini dibuang. */
+      if (tiket !== tiketDash || param !== JSON.stringify(paramDash()) || !dataDash || !$('#panelHari')) return false;
+      if (!d || !(d.kini || d.hari_ini) || !m || m.bagian !== 'monitor') return false;
+      if (fokusDiSegarDash()) { cobaDashTerakhir = 0; return false; }
+      tulisSimpanDash('inti', d);
+      tulisSimpanDash('monitor', m);
+      /* Daftar cabang berubah: susunan kartunya ikut berubah — gambar penuh, dari simpanan yang baru saja ditulis. */
+      if (kodeCabDash(d) !== (cabDash ? cabDash.pc.map(c => c.cabang).join(',') : '')) { muatDashboard(); return true; }
+      dataDash.inti = d; dataDash.monitor = m;
+      /* Penggambaran yang patah di tengah (jawaban server cacat) tidak boleh meninggalkan jam baru di atas kartu
+         lama tanpa tanda: gambar penuh dari simpanan, jalur yang punya pesan gagalnya sendiri (temuan tinjauan). */
+      try {
+      const strip = $('#stripDash'); if (strip) strip.innerHTML = stripDash(d, m);
+      const om = $('#panelHari .hari-kiri > .mini'); if (om) om.outerHTML = kotakOmzetDash(d);
+      const ket = $('#panelFilterDash .keterangan-dash'); if (ket) ket.textContent = keteranganRentangDash(d);
+      segarkanRingkasDash();
+      if (cabDash) {
+        cabDash.pc = (d.per_cabang || []).filter(c => c && c.cabang);
+        cabDash.shift = d.shift_terbuka || [];
+        gantiCab('cabKas', kartuKasCab());
+        gantiCab('cabJam', kartuJamCab());
+        gantiCab('cabSekilas', kartuSekilasCab());
+        gantiCab('cabEcerGrosir', kartuEcerGrosirCab());
+        /* Garis kecil 7 hari di Cabang sekilas ikut terbuang bersama kartunya — digambar lagi dari muatan
+           grafik yang sudah ada, tanpa panggilan server. */
+        if (trenCabG) isiCabTren(trenCabG);
+      }
+      isiKartuMonitor(m);
+      isiCabShift(m);
+      /* "Gagal memperbarui … masih yang tersimpan" tidak lagi benar begitu inti + monitor segar dan berat muda. */
+      const basi = $('#dashBasi'); if (basi && umurBeratDash() <= BERAT_DASH_MS) basi.remove();
+      } catch (e) { muatDashboard(); }
+      return true;
+    } catch (e) { return false; }
+    finally { segarDashJalan = false; }
+  }
+
   async function muatDashboard() {
     rangkaDashboard();
     const tiket = ++tiketDash;
+    muatDashJalan++; cobaDashTerakhir = Date.now();   // PAKET 446.3
     try {
       /* `bagian: 'inti'` — server lama yang belum mengenalnya membalas bentuk
          penuh, dan itu ditangani: kalau peringkat dan stoknya sudah ikut,
@@ -2900,9 +3017,7 @@ const Admin = (() => {
               segarkanRingkasDash begitu tiba — tanpa panggilan server tambahan. */''}
         <div class="kartu panel-hari" id="panelHari">
           <div class="hari-kiri">
-            ${kotakMini('Omzet', rp(k.omzet), ekorBandingDash(lencanaSelisih(k.omzet, l.omzet)),
-              /* Paket 2 butir 2.6 tahap 1: Omzet membuka Riwayat transaksi dengan RENTANG dan cabang Dashboard. */
-              { atribut: saringDash(d, 'Omzet Dashboard') })}
+            ${kotakOmzetDash(d)}
             <div class="spark-hari" id="sparkHari" aria-busy="true"></div>
           </div>
           <div class="petak-mini petak-kpi" id="kotakHari">${kotakHariDash()}</div>
@@ -2961,6 +3076,7 @@ const Admin = (() => {
         segarkanDashLatar(tiket);
       }
     } catch (e) { if (tiket === tiketDash) galat('#isiDashboard', e); }   // tiket juga di jalur galat (ADR-0606)
+    finally { muatDashJalan--; }
   }
 
   async function muatDashboardBerat(tiket, adaMargin) {
@@ -2974,6 +3090,7 @@ const Admin = (() => {
          Kartunya diberi pesan, sisanya tetap terbaca. */
       const el = $('#wadahStokDash');
       if (el) el.outerHTML = `<div class="kartu rapat" id="wadahStokDash"><p class="pesan galat" style="margin:0">Kesehatan stok gagal dimuat — ${esc(e.message)}</p></div>`;
+      cobaBeratTerakhir = Date.now();                      // gagal saat memuat: penyegaran otomatis menunggu 10 menit
       if (dataDash) dataDash.berat = { gagal: e.message };
       isiCabBerat(null);
       isiPesanCab(null);
@@ -9980,7 +10097,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       }
       const naik = x.persen >= 0;
       return `<span class="delta ${naik ? 'naik' : 'turun'}">${naik ? '▲' : '▼'} ${
-        Math.abs(x.persen).toLocaleString('id-ID')} %</span>`;
+        persenLR(Math.abs(x.persen))}</span>`;
     };
     /* Bentuknya `.mini`, sama dengan miniKons() — BUKAN `.statistik` mentah.
        `.statistik` tidak menumpuk anaknya, jadi labelnya berdempet dengan
@@ -10009,7 +10126,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     };
     const lingkup = (b) => b ? 'gabungan — POS + Pulsa + Accurate' : 'buku POS + Pulsa saja';
     const bersih = gab.penjualan || 0;
-    const pst = (a, b) => b ? (Math.round(a / b * 1000) / 10).toLocaleString('id-ID') + ' %' : '—';
+    const pst = (a, b) => b ? persenLR(Math.round(a / b * 1000) / 10) : '—';
     const rasio = (label, nilai, ekor, atribut) => miniHtml(label, esc(nilai), esc(ekor || ''), atribut);
     const asalRasio = (judul, atas, nama) => atributAsalAngka({ ket: 'Dihitung dari ' + lingkup(gab.dengan_accurate) + ', ' + teksBulan(d.periode) + '.', judul,
       baris: [{ label: nama, nilai: atas || 0, atribut: keLR }, { label: '(÷) Pendapatan', nilai: bersih || 0, atribut: keLR }],
@@ -10104,14 +10221,14 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
           ${kb.length ? kb.map((x, i) => `<tr ${/* Paket 2 butir 2.6: beban gabungan per akun → asal angkanya (porsi dari total beban). */
             atributAsalAngka({ ket: 'Beban akun ini pada ' + lingkup(gab.dengan_accurate) + ', ' + teksBulan(d.periode) + '. Porsi = nominal dibagi total beban.', judul: x.kode + ' ' + x.nama,
               baris: [{ label: 'Nominal', nilai: Number(x.jumlah) || 0, atribut: /^\d-\d{4}$/.test(String(x.kode || '')) ? atributBukaAkun(x.kode, d.periode, '*') : '' },
-                      { label: '(÷) Total beban', nilai: totalKb }], total: { label: 'Porsi', nilai: x.persen.toLocaleString('id-ID') + ' %' } })}><td class="angka sempit"><strong>${i + 1}</strong></td><td class="akun">
+                      { label: '(÷) Total beban', nilai: totalKb }], total: { label: 'Porsi', nilai: persenLR(x.persen) } })}><td class="angka sempit"><strong>${i + 1}</strong></td><td class="akun">
             <span class="kode">${esc(x.kode)}</span> ${esc(x.nama)}</td>
             <td class="angka">${selK(x.jumlah)}</td>
-            <td class="angka gabung">${x.persen.toLocaleString('id-ID')} %</td></tr>`).join('')
+            <td class="angka gabung">${persenLR(x.persen)}</td></tr>`).join('')
             : '<tr><td colspan="4" class="petunjuk">Belum ada beban di periode ini.</td></tr>'}
           ${kb.length ? `<tr class="subtotal"><td></td><td class="akun">Total beban${kb.length > 1 ? '<small class="ket-total">jumlah ' + kb.length + ' baris di atas</small>' : ''}</td>
             <td class="angka">${selK(totalKb)}</td>
-            <td class="angka gabung">100 %</td></tr>` : ''}
+            <td class="angka gabung">100%</td></tr>` : ''}
         </tbody></table></div></div>
 
       <div class="kartu">
@@ -11525,8 +11642,8 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
                akun_deposit: v('deposit') > 0 ? tr.querySelector('[data-sus-akun]').value : '' };
     });
     const kas_fisik = angkaDari(m.querySelector('[data-sus="kas_fisik"]').value);
-    if (!(await tanya(`Simpan shift ${kodeRapi(jenis_shift)} ${k.cabang} tanggal ${tanggal}?`,
-      `<p>Shift ini langsung tercatat <strong>tutup</strong>, jurnalnya terbit di buku besar bertanggal ${esc(tanggal)},
+    if (!(await tanya(`Simpan shift ${kodeRapi(jenis_shift)} ${k.cabang} tanggal ${tglTampil(tanggal)}?`,
+      `<p>Shift ini langsung tercatat <strong>tutup</strong>, jurnalnya terbit di buku besar bertanggal ${esc(tglTampil(tanggal))},
          dan saldo akhirnya menjadi saldo awal shift berikutnya di ${esc(k.cabang)}.</p>`, { ya: 'Simpan shift susulan' }))) return;
     try {
       const r = await API.susulanShiftPulsa({ cabang: k.cabang, tanggal, jenis_shift, sumber, kas_fisik, alasan });
@@ -12868,7 +12985,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     wa: (v) => { const f = uraiWaDraft(v.wa_draft_kepala, v.wa_draft_kaki);   // PAKET 429.12: istilah form baru
       return f.judul && f.catatan ? 'Judul dan catatan terisi' : f.judul ? 'Judul terisi' : f.catatan ? 'Catatan terisi' : 'Kosong'; },
     penjualan: (v) => [v.izinkan_stok_minus === 'true' ? 'Stok 0 boleh dijual' : (v.izinkan_stok_minus === 'false' ? 'Stok 0 ditolak' : ''),
-      v.mdr_qris !== undefined && v.mdr_qris !== '' ? 'QRIS ' + angkaKoma(v.mdr_qris) + ' %' : ''].filter(Boolean).join(', '),
+      v.mdr_qris !== undefined && v.mdr_qris !== '' ? 'QRIS ' + angkaKoma(v.mdr_qris) + '%' : ''].filter(Boolean).join(', '),
     tampilan: (v) => { const p = (SETTING_PILIHAN.tema || []).find((x) => x[0] === v.tema); return p ? p[1] : ''; },
     'teks-berjalan': (v) => { const n = uraiTeksBerjalan(v.teks_berjalan, _warnaPesanLama).filter((x) => String(x.teks || '').trim()).length;
       return n ? n + ' pesan' : 'Tidak ada pesan'; },
@@ -13307,8 +13424,8 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
   const ketKejadian = (r) => {
     if (r.aksi === 'TUTUP_SHIFT') return 'kas fisik ' + rpKalimat(r.kas_fisik) + ' · sistem ' + rpKalimat(r.kas_sistem);   // uang di kalimat (ADR-0604)
     if (r.aksi === 'KELUAR_TANPA_TUTUP_SHIFT') return 'keluar tanpa tutup shift' + (r.ket ? ' · ' + kodeRapi(r.ket) : '');   // kode sebab lewat kodeRapi (ADR-0505)
-    if (r.aksi === 'OTORISASI_DISKON') return 'diskon ' + ribuan(r.persen) + ' %' + (r.ket ? ' · ' + r.ket : '');
-    if (r.aksi === 'TOLAK_DISKON') return 'diskon ' + ribuan(r.persen) + ' %' +
+    if (r.aksi === 'OTORISASI_DISKON') return 'diskon ' + persenLR(r.persen) + (r.ket ? ' · ' + r.ket : '');
+    if (r.aksi === 'TOLAK_DISKON') return 'diskon ' + persenLR(r.persen) +
       (r.nilai_diminta ? ' (' + rpKalimat(r.nilai_diminta) + ')' : '') + ' ditolak' + (r.ket ? ' · ' + r.ket : '');
     if (r.aksi === 'OTORISASI_DISKON_GAGAL') return 'PIN penyetuju salah' + (r.ket ? ' · ' + r.ket : '');
     return r.ket ? 'Alasan: ' + r.ket : '';
@@ -15470,7 +15587,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
   async function gambarFormRetur(nota) {
     notaTerpilih = nota;
     $('#hasilCariNota').innerHTML = nota
-      ? `<div class="pesan sukses">Nota ${esc(nota.no_nota)} · ${esc(nota.tanggal)} · ${rp(nota.total)}</div>`
+      ? `<div class="pesan sukses">Nota ${esc(nota.no_nota)} · ${esc(tglTampil(nota.tanggal))} · ${rp(nota.total)}</div>`
       : '<div class="pesan info">Retur tanpa nota asal.</div>';
 
     const barisAwal = nota
@@ -16062,7 +16179,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
   async function gambarFormReturBeli(beli) {
     beliTerpilih = beli;
     $('#hasilCariBeli').innerHTML = beli
-      ? `<div class="pesan sukses">Faktur ${esc(beli.no_dokumen)} · ${esc(beli.tanggal)} · ${rp(beli.total)}</div>`
+      ? `<div class="pesan sukses">Faktur ${esc(beli.no_dokumen)} · ${esc(tglTampil(beli.tanggal))} · ${rp(beli.total)}</div>`
       : '<div class="pesan info">Retur tanpa faktur asal — harga beli diisi manual.</div>';
 
     const baris = beli
@@ -22990,5 +23107,5 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
   const bukaPembelian = (uuid, cabang) => { if (cabang) cabangBeli[uuid] = cabang; return rincianPembelian(uuid); };
   /* menuTindakan & butirEkspor: Paket 5 butir 5.6 — ⋮ unduh di HP dibangun app.js dari kartu yang tampil. */
   /* tabPulsaBoleh & tabKasBoleh: pencarian menu (app.js, ADR-0652) menyaring tab dengan saringan yang SAMA dengan bilahnya. */
-  return { tabPulsaBoleh, tabKasBoleh, bagianSistemBoleh, adaUbahanSistem, tanyaBuangUbahanSistem, muat, pasang, toast, modal: bukaModal, panel: bukaPanel, dokumen: bukaDokumen, bukaMemuat, bukaPembelian, bukaKartuStok: lihatKartuStok, bukaOpname: bukaLayarHitung, bukaRincianBaris, bukaDokumenLuar, sukses, kartuPengajuanSaya: kartuPengajuanKoreksiSaya, tutupModal, tutupDijaga, isianPanelBerubah, jagaIsianPanel, tanya, tabel, gambarLapDiskon, menuTindakan, butirEkspor, tombolEkspor, menuEkspor };
+  return { segarkanDashOtomatis, tabPulsaBoleh, tabKasBoleh, bagianSistemBoleh, adaUbahanSistem, tanyaBuangUbahanSistem, muat, pasang, toast, modal: bukaModal, panel: bukaPanel, dokumen: bukaDokumen, bukaMemuat, bukaPembelian, bukaKartuStok: lihatKartuStok, bukaOpname: bukaLayarHitung, bukaRincianBaris, bukaDokumenLuar, sukses, kartuPengajuanSaya: kartuPengajuanKoreksiSaya, tutupModal, tutupDijaga, isianPanelBerubah, jagaIsianPanel, tanya, tabel, gambarLapDiskon, menuTindakan, butirEkspor, tombolEkspor, menuEkspor };
 })();
