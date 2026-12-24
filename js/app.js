@@ -2303,9 +2303,12 @@ const ISTILAH_LAZIM = {
     /* Bagian Pengaturan Sistem (PAKET 12.2): bukan tab, melainkan daftar bagian ([data-cari-tab]) — dicari dengan cara yang sama. */
     sistem: { 'Identitas usaha': 'Business Identity', 'Pajak & pembukuan': 'Tax & Bookkeeping', 'Struk & cetak': 'Receipt & Printing',
       'Pesan WhatsApp draft grosir': 'Wholesale WhatsApp Draft', 'Penjualan & stok': 'Sales & Stock', Tampilan: 'Appearance',
-      'Teks berjalan': 'Running Text', Absensi: 'Attendance', 'Bobot peran': 'Role Weights' }
+      'Teks berjalan': 'Running Text', Absensi: 'Attendance', 'Poin petugas': 'Staff Points' }
   }
 };
+/* Kata cari tambahan per tab (PAKET 448.8): bagian "Bobot peran" berganti nama jadi "Poin petugas" —
+   ketikan "bobot" (nama lamanya) dan "rupiah per poin" tetap menemukannya. Tidak ditampilkan. */
+const KATA_CARI_TAB = { sistem: { 'Poin petugas': 'bobot peran rupiah per poin nilai poin' } };
 /** Teks tab tanpa angka lencananya ("Gaji24" → "Slip gaji", bagian 551). */
 function teksTab(b) {
   const c = b.cloneNode(true);
@@ -2600,7 +2603,7 @@ function daftarCariMenu() {
     out.push({ id: m.id, menu: m.label, grup, tab: '', kata: [m.label, grup].concat(ing).join(' ').toLowerCase() });
     const peta = ISTILAH_LAZIM.tab[m.id] || {}, saring = TAB_TERSARING[m.id];
     Object.keys(peta).filter((t) => !saring || saring(t)).forEach((t) =>
-      tabs.push({ id: m.id, menu: m.label, grup, tab: t, kata: [m.label, grup, t, peta[t]].concat(ing).join(' ').toLowerCase() }));
+      tabs.push({ id: m.id, menu: m.label, grup, tab: t, kata: [m.label, grup, t, peta[t], (KATA_CARI_TAB[m.id] || {})[t] || ''].concat(ing).join(' ').toLowerCase() }));
     /* Topik Bantuan (PAKET 12.5): dibaca dari daftar topik yang dirakit dari index.html — satu sumber. */
     if (m.id === 'bantuan') $$('#layarBantuan [data-bt-topik]').forEach((b) =>
       tabs.push({ id: m.id, menu: m.label, grup, tab: b.dataset.cariTab, kata: [m.label, grup, b.dataset.cariTab].concat(ing).join(' ').toLowerCase() }));
@@ -3174,6 +3177,9 @@ function jagaSiapAbsen(kode) {
   const g = _absenData && _absenData.jaga;
   const w = /T(\d{2}):(\d{2})(?::(\d{2}))?/.exec(String((_absenData || {}).waktu || ''));
   if (!g || !w) return null;
+  /* PAKET 449.3: petugas berjam khusus tidak ikut hutang jam — terlambatnya dihitung server dari
+     jamnya sendiri, dan ia tidak ditanya siapa yang berjaga. */
+  if (((_absenData.petugas || []).concat(_absenData.lain || []).find((x) => x.kode === kode) || {}).khusus) return null;
   const det = Math.floor(+w[1] * 3600 + +w[2] * 60 + +(w[3] || 0) + (performance.now() - _absenData._terima) / 1000);
   const kini = Math.floor(det / 60), shift = kini < g.batas_shift ? 'PAGI' : 'MALAM';
   const mulai = shift === 'PAGI' ? g.pagi : g.malam, telat = kini - mulai;
@@ -3193,6 +3199,9 @@ function ketJagaAbsen(c, telat) {
   return 'Anda berhutang ' + lamaAbsen(telat) + ' kepada ' + c.nama + ' · tetap terlambat';
 }
 
+/** "Shift pagi" / "Shift malam"; shift KHUSUS (PAKET 449.4) tidak pernah disebut "malam". */
+const namaShiftTanyaAbsen = (s) => (s === 'KHUSUS' ? 'Jam Anda' : s === 'PAGI' ? 'Shift pagi' : 'Shift malam');
+
 /** Datang terlambat (PAKET 437.1): siapa yang berjaga sejak shift mulai? */
 function tanyaPenjagaAbsen(g) {
   const calon = g.calon || [], telat = Number(g.terlambat_menit) || 0, lama = lamaAbsen(telat);
@@ -3200,7 +3209,7 @@ function tanyaPenjagaAbsen(g) {
   $('#absAksi').hidden = true;
   $('#absPilih').hidden = false;
   const butir = (atr, judul, ket) => `<button type="button" class="tombol abs-lebar abs-pilihan" ${atr}><span>${esc(judul)}</span>${ket ? '<small>' + esc(ket) + '</small>' : ''}</button>`;
-  $('#absPilih').innerHTML = `<p class="petunjuk abs-tanya"><strong>Anda datang ${esc(lama)} terlambat.</strong> Shift ${g.shift === 'PAGI' ? 'pagi' : 'malam'} mulai ${esc(g.mulai)}, sekarang ${esc(g.jam)}.<br>` +
+  $('#absPilih').innerHTML = `<p class="petunjuk abs-tanya"><strong>Anda datang ${esc(lama)} terlambat.</strong> ${namaShiftTanyaAbsen(g.shift)} mulai ${esc(g.mulai)}, sekarang ${esc(g.jam)}.<br>` +
     `Siapa yang berjaga untuk Anda sejak ${esc(g.mulai)}?</p>` +
     calon.map((c) => butir(`data-abs-jaga="${esc(c.kode)}"`, c.nama, ketJagaAbsen(c, telat))).join('') +
     butir('data-abs-jaga=""', 'Tidak ada yang berjaga', 'tercatat terlambat ' + lama + ', tanpa hutang') +
@@ -3213,7 +3222,7 @@ function tanyaPenggantiAbsen(g) {
   $('#absAksi').hidden = true;
   $('#absPilih').hidden = false;
   const kepala = lama
-    ? `<strong>Anda pulang ${esc(lama)} lebih awal.</strong> Shift ${g.shift === 'PAGI' ? 'pagi' : 'malam'} selesai ${esc(g.selesai)}, sekarang ${esc(g.jam)}.<br>` +
+    ? `<strong>Anda pulang ${esc(lama)} lebih awal.</strong> ${namaShiftTanyaAbsen(g.shift)} selesai ${esc(g.selesai)}, sekarang ${esc(g.jam)}.<br>` +
       (calon.length ? `Siapa yang menggantikan Anda sampai ${esc(g.selesai)}?` : 'Belum ada yang bisa menggantikan. Pengganti Anda harus absen masuk dulu.')
     : 'Pulang sebelum shift selesai — digantikan siapa? Sisa jam shift tercatat sebagai hutang jam kepada teman yang dipilih.';
   const butir = (atr, judul, ket) => `<button type="button" class="tombol abs-lebar abs-pilihan" ${atr}><span>${esc(judul)}</span>${ket ? '<small>' + esc(ket) + '</small>' : ''}</button>`;
@@ -6800,6 +6809,10 @@ function kartuShiftHp(r, kolCabang, sendiri) {
 }
 const atributBukaShift = (r) => `tabindex="0" data-lapshift="${esc(r.id_shift)}" data-lapshift-cabang="${esc(r.cabang || '')}" title="Buka laporan shift ${esc(r.id_shift)}"`;
 
+/* Cadangan pembukaan pertama kotak angka Shift (PAKET 450.5): empat kotak seperti aslinya. */
+const RANGKA_KOTAK_SHIFT = '<div class="petak petak-4 petak-rapat" aria-busy="true" aria-label="Memuat">' +
+  '<div class="kartu statistik"><span class="rangka" style="width:60%"></span><div style="margin-top:8px"><span class="rangka tinggi" style="width:80%"></span></div></div>'.repeat(4) + '</div>';
+
 let _tiketDaftarShift = 0;
 async function muatDaftarShift() {
   const wadah = $('#isiRiwayatShift');
@@ -6815,8 +6828,17 @@ async function muatDaftarShift() {
   const sah = () => tiket === _tiketDaftarShift && document.contains(wadah);
   const hariIni = par.dari === par.sampai && par.sampai === tanggalLokal();
   const isiSamping = (papan, ringkas) => { $('#papanShift').innerHTML = papan; $('#ringkasShift').innerHTML = ringkas; };
-  if (!bacaSimpanLap('daftar_shift', par)) isiSamping('', '');
-  if (!bacaSimpanLap('daftar_shift', par)) Rangka.pasang(wadah, rangkaDaftar(6, ['88%', '70%', '82%', '64%']));   // bentuk asli diingat (bagian 262)
+  if (!bacaSimpanLap('daftar_shift', par)) {
+    isiSamping('', '');
+    Rangka.pasang(wadah, rangkaDaftar(6, ['88%', '70%', '82%', '64%']));   // bentuk asli diingat (bagian 262)
+    /* PAKET 450.5: papan hari ini dan kotak angka ikut berangka — dulu keduanya dikosongkan selama memuat lalu
+       mendorong daftar di bawahnya (636 → 936 px di PC, 756 → 1.374 px di HP). Syaratnya sama dengan daftarnya
+       (tanpa simpanan rentang itu), jadi papan yang sudah berisi tidak tertutup saat layar menyegarkan diri.
+       Hanya untuk pilihan yang memang menampilkannya: papan = lintas cabang, Semua cabang, Hari ini; kotak
+       angka = lintas cabang. Selebihnya wadahnya tetap kosong. */
+    if (lintas && par.cabang === '*' && hariIni) Rangka.pasang($('#papanShift'), rangkaDaftar(4));
+    if (lintas) Rangka.pasang($('#ringkasShift'), RANGKA_KOTAK_SHIFT);
+  }
   try {
     await denganSimpananLap(wadah, 'daftar_shift', par,
       () => API.daftarShift({ dari: par.dari, sampai: par.sampai, ...(lintas ? { cabang: par.cabang } : {}) }), (d, segar) => {

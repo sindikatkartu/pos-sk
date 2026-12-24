@@ -820,12 +820,21 @@ const Rangka = (() => {
       out.push([j, kiri, Math.round(r.top - rb.top), lb, Math.round(r.height), Math.round(Math.min(rad || 0, r.height / 2))]);
       ang.n--;
     };
-    const jalan = (e) => {
+    /* PAKET 450.4: teks yang dipotong "…" punya kotak sepanjang teks ASLINYA (getClientRects tidak tahu soal
+       overflow), jadi batangnya dulu menembus tepi kartu. Kotak teks dipotong pada induk-induknya yang
+       ber-overflow selain visible; bagian yang tidak terlihat tidak direkam. */
+    const iris = (a, b) => {
+      if (!b) return a;
+      const left = Math.max(a.left, b.left), top = Math.max(a.top, b.top), right = Math.min(a.right, b.right), bottom = Math.min(a.bottom, b.bottom);
+      return { left, top, right, bottom, width: Math.max(0, right - left), height: Math.max(0, bottom - top) };
+    };
+    const jalan = (e, klipInduk) => {
       if (ang.n <= 0) return;
       const r = e.getBoundingClientRect();
       if (r.top > batasY) return;
       const g = getComputedStyle(e);
       if (g.display === 'none' || g.visibility === 'hidden' || Number(g.opacity) === 0) return;
+      const klip = (g.overflowX !== 'visible' || g.overflowY !== 'visible') && g.display !== 'inline' ? iris(r, klipInduk) : klipInduk;
       /* Disembunyikan dari mata tapi tetap di HTML (kepala tabel kartu HP):
          teks di dalamnya tetap punya kotak, jadi harus dilewati di sini. */
       if ((g.clip && g.clip !== 'auto') || (g.clipPath && g.clipPath !== 'none')) return;
@@ -853,16 +862,16 @@ const Rangka = (() => {
         if (sisi[2]) garisan.push([r.left, r.bottom - 1, r.width]);
       }
       const semu = labelSemu(e, r, g);
-      if (semu) taruh('T', semu, 4);
+      if (semu) taruh('T', iris(semu, klip), 4);
       for (const n of e.childNodes) {
         if (n.nodeType === 3) {
           if (!n.nodeValue.trim()) continue;
           const rg = document.createRange(); rg.selectNodeContents(n);
-          for (const t of rg.getClientRects()) taruh('T', t, 4);
-        } else if (n.nodeType === 1) jalan(n);
+          for (const t of rg.getClientRects()) taruh('T', iris(t, klip), 4);
+        } else if (n.nodeType === 1) jalan(n, klip);
       }
     };
-    jalan(blok);
+    jalan(blok, null);
     /* Garis tabel datang per SEL — digabung per tinggi supaya satu baris tabel
        jadi satu garis, bukan dua belas keping. */
     garisan.sort((a, b) => a[1] - b[1] || a[0] - b[0]);
@@ -899,7 +908,12 @@ const Rangka = (() => {
       const jalan = (p) => { for (const e of p.children) {
         if (e === w) continue;
         if (getComputedStyle(e).display === 'contents') jalan(e);
-        else if (e.offsetParent !== null) { const b = e.getBoundingClientRect().bottom; if (b <= r[0].top + 1) dasarLuar = Math.max(dasarLuar, b); }
+        else if (e.offsetParent !== null) {
+          /* Margin bawah butir luar itu TETAP ada selama rangka terpasang (PAKET 450.3: kotak cari Nomor bahan
+             bermargin 8 px) — bukan ruang yang hilang, jadi tidak ikut dipasang lagi sebagai margin blok pertama. */
+          const kotakLuar = e.getBoundingClientRect();
+          if (kotakLuar.bottom <= r[0].top + 1) dasarLuar = Math.max(dasarLuar, kotakLuar.bottom + (parseFloat(getComputedStyle(e).marginBottom) || 0));
+        }
       } };
       jalan(kotak);
       if (dasarLuar > -Infinity) lead = Math.max(0, Math.round(r[0].top - celah - dasarLuar));
@@ -1017,32 +1031,80 @@ function orangTampil(nama, id) {
 /* ---------- Avatar petugas (bagian 552) ----------
    Foto bila diisi, siluet netral bila kosong — sama untuk semua orang. Fotonya ditarik SEKALI per
    pemuatan halaman, di latar, dan hanya disimpan di memori (bukan di perangkat). */
-let _fotoPetugas = null, _fotoMilik = '', _fotoMuat = null, _fotoLokal = {};
+let _fotoPetugas = null, _fotoMilik = '', _fotoMuat = null, _fotoLokal = {}, _karPetugas = {}, _cabPetugas = {}, _cabLokal = {};
 /* Gambar orang DIPUSATKAN di kotak 24 (bagian 576): kepala cy 8,5, bahu
    berakhir di y 20,5 — pusat gambar di y 12. Bentuk lama (bahu sampai y 24)
    duduk 2,5 px di bawah tengah lingkaran, dan di kartu gelap, tempat
    lingkarannya hampir tak terlihat, avatar terbaca "tidak sejajar lurus"
    (pemilik 27 Nov 2026, pilihan A). */
-const SILUET_PETUGAS = '<svg viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="4.1" fill="currentColor"/><path d="M5 19.3c0-3.9 3.1-6.5 7-6.5s7 2.6 7 6.5c0 .7-.5 1.2-1.2 1.2H6.2c-.7 0-1.2-.5-1.2-1.2z" fill="currentColor"/></svg>';
-const isiAvatar = (kode) => { const f = (_fotoPetugas || {})[kode]; return f ? '<img alt="" src="data:image/jpeg;base64,' + esc(f) + '">' : SILUET_PETUGAS; };
+/* PAKET 448.1 (pemilik 24 Des 2026: "avatar yang lucu dan warnanya berbeda tiap cabang", "manusia",
+   "bedakan cewek cowok"). Delapan karakter; yang berganti per cabang hanya latar {W} dan baju/hijab {G}.
+   Warna = cabang ASAL petugas, sama di kedua tema; cabang di luar daftar (dan "semua cabang") abu-abu.
+   Keluarganya mengikuti WARNA_CAB_DASH di admin.js (SK02 biru langit, 448.5). */
+const WARNA_AVATAR = { SK01: ['#8db600', '#567000'], SK02: ['#22b8f0', '#0b5f8a'], SK03: ['#8a6cf0', '#5a3fc0'],
+                       SKG01: ['#e0609f', '#a8326a'], '*': ['#8f959c', '#5b636b'] };
+const warnaAvatar = (cab) => WARNA_AVATAR[String(cab || '')] || WARNA_AVATAR['*'];
+const KARAKTER_PETUGAS = [
+  '<svg viewBox="0 0 24 24"><rect width="24" height="24" fill="{W}"/><path d="M3.5 25c0-4.600 3.600-7 8.500-7s8.500 2.400 8.500 7z" fill="{G}"/><path d="M5.300 11C4.500 3 19.500 3 18.700 11v8q-6.700 2-13.400 0z" fill="#2b2220"/><path d="M10.200 15h3.600v3.600q-1.800 1.600-3.600 0z" fill="#f6cda6"/><circle cx="6.500" cy="12.300" r="1.100" fill="#f6cda6"/><circle cx="17.500" cy="12.300" r="1.100" fill="#f6cda6"/><ellipse cx="12" cy="11.800" rx="5.400" ry="5.700" fill="#f6cda6"/><path d="M6.300 11.200C5.500 3.800 18.500 3.800 17.700 11.200 15 10.500 13.500 9.500 12.700 7.800 11.500 9.800 9 11 6.500 11.200z" fill="#2b2220"/><circle cx="9.8" cy="12.3" r="0.85" fill="#1d2226"/><circle cx="14.2" cy="12.3" r="0.85" fill="#1d2226"/><circle cx="8.300" cy="14.200" r=".9" fill="#f08a80" opacity=".7"/><circle cx="15.700" cy="14.200" r=".9" fill="#f08a80" opacity=".7"/><path d="M10.400 14.500q1.600 1.500 3.200 0" stroke="#1d2226" stroke-width=".8" fill="none" stroke-linecap="round"/></svg>',
+  '<svg viewBox="0 0 24 24"><rect width="24" height="24" fill="{W}"/><path d="M3.5 25c0-4.600 3.600-7 8.500-7s8.500 2.400 8.500 7z" fill="{G}"/><path d="M10.200 15h3.600v3.600q-1.800 1.600-3.600 0z" fill="#e9b588"/><circle cx="6.500" cy="12.300" r="1.100" fill="#e9b588"/><circle cx="17.500" cy="12.300" r="1.100" fill="#e9b588"/><ellipse cx="12" cy="11.800" rx="5.400" ry="5.700" fill="#e9b588"/><path d="M6.300 11.600C5.200 4 9 3.800 12.500 4c4.500.2 6 3 5.200 7.600-.8-1-1-2-1.200-3-3 .6-6.200.3-8.300-.6-.6 1.200-1.200 2.500-1.900 3.600z" fill="#2b2220"/><circle cx="9.8" cy="12.3" r="0.85" fill="#1d2226"/><circle cx="14.2" cy="12.3" r="0.85" fill="#1d2226"/><circle cx="8.300" cy="14.200" r=".9" fill="#f08a80" opacity=".7"/><circle cx="15.700" cy="14.200" r=".9" fill="#f08a80" opacity=".7"/><path d="M10.400 14.500q1.600 1.500 3.200 0" stroke="#1d2226" stroke-width=".8" fill="none" stroke-linecap="round"/></svg>',
+  '<svg viewBox="0 0 24 24"><rect width="24" height="24" fill="{W}"/><path d="M3.5 25c0-4.600 3.600-7 8.500-7s8.500 2.400 8.500 7z" fill="#fff"/><path d="M12 3.600c5 0 7.200 3.700 7.200 8.400 0 3.600.4 5.800 1.300 7.600-2.500 2.200-14.500 2.200-17 0 .9-1.800 1.300-4 1.300-7.600 0-4.700 2.200-8.400 7.200-8.400z" fill="{G}"/><ellipse cx="12" cy="12" rx="4.900" ry="5.300" fill="#f6cda6"/><circle cx="9.8" cy="12.3" r="0.85" fill="#1d2226"/><circle cx="14.2" cy="12.3" r="0.85" fill="#1d2226"/><circle cx="8.300" cy="14.200" r=".9" fill="#f08a80" opacity=".7"/><circle cx="15.700" cy="14.200" r=".9" fill="#f08a80" opacity=".7"/><path d="M10.400 14.500q1.600 1.500 3.200 0" stroke="#1d2226" stroke-width=".8" fill="none" stroke-linecap="round"/></svg>',
+  '<svg viewBox="0 0 24 24"><rect width="24" height="24" fill="{W}"/><path d="M3.5 25c0-4.600 3.600-7 8.500-7s8.500 2.400 8.500 7z" fill="{G}"/><path d="M10.200 15h3.600v3.600q-1.800 1.600-3.600 0z" fill="#d99f70"/><circle cx="6.500" cy="12.300" r="1.100" fill="#d99f70"/><circle cx="17.500" cy="12.300" r="1.100" fill="#d99f70"/><ellipse cx="12" cy="11.800" rx="5.400" ry="5.700" fill="#d99f70"/><path d="M6.500 10.800l-.4-3.800 2 .5.300-2.700 2.300 1.300 1.300-2.500 1.700 2.300 2.500-1.300.200 2.800 1.900-.200-.8 3.600c-3-2-8-2-11 0z" fill="#2b2220"/><circle cx="9.8" cy="12.3" r="0.85" fill="#1d2226"/><circle cx="14.2" cy="12.3" r="0.85" fill="#1d2226"/><circle cx="8.300" cy="14.200" r=".9" fill="#f08a80" opacity=".7"/><circle cx="15.700" cy="14.200" r=".9" fill="#f08a80" opacity=".7"/><path d="M10.400 14.500q1.600 1.500 3.200 0" stroke="#1d2226" stroke-width=".8" fill="none" stroke-linecap="round"/></svg>',
+  '<svg viewBox="0 0 24 24"><rect width="24" height="24" fill="{W}"/><path d="M3.5 25c0-4.600 3.600-7 8.500-7s8.500 2.400 8.500 7z" fill="{G}"/><circle cx="12" cy="4.200" r="2.500" fill="#5a3a28"/><path d="M10.200 15h3.600v3.600q-1.800 1.600-3.600 0z" fill="#e9b588"/><circle cx="6.500" cy="12.300" r="1.100" fill="#e9b588"/><circle cx="17.500" cy="12.300" r="1.100" fill="#e9b588"/><ellipse cx="12" cy="11.800" rx="5.400" ry="5.700" fill="#e9b588"/><path d="M6.400 11.400C6 4.600 18 4.600 17.600 11.400 16.500 8.600 14.500 7.900 12 7.900s-4.500.7-5.600 3.500z" fill="#5a3a28"/><path d="M8.700 12.500q1.100-1.200 2.200 0M13.100 12.500q1.100-1.200 2.200 0" stroke="#1d2226" stroke-width=".8" fill="none" stroke-linecap="round"/><circle cx="8.300" cy="14.200" r=".9" fill="#f08a80" opacity=".7"/><circle cx="15.700" cy="14.200" r=".9" fill="#f08a80" opacity=".7"/><path d="M10 14.300h4q-.4 2-2 2t-2-2z" fill="#1d2226"/></svg>',
+  '<svg viewBox="0 0 24 24"><rect width="24" height="24" fill="{W}"/><path d="M3.5 25c0-4.600 3.600-7 8.500-7s8.500 2.400 8.500 7z" fill="{G}"/><path d="M10.200 15h3.600v3.600q-1.800 1.600-3.600 0z" fill="#f6cda6"/><circle cx="6.500" cy="12.300" r="1.100" fill="#f6cda6"/><circle cx="17.500" cy="12.300" r="1.100" fill="#f6cda6"/><ellipse cx="12" cy="11.800" rx="5.400" ry="5.700" fill="#f6cda6"/><path d="M6.300 11.200C5.400 4.200 10 3.600 12.300 3.800c4.200.2 6.200 3 5.400 7.400-1.200-1.600-1.700-2.400-2-3.400-2 1.600-6 1.500-9.400 3.400z" fill="#5a3a28"/><circle cx="9.8" cy="12.3" r="0.85" fill="#1d2226"/><circle cx="14.2" cy="12.3" r="0.85" fill="#1d2226"/><circle cx="8.300" cy="14.200" r=".9" fill="#f08a80" opacity=".7"/><circle cx="15.700" cy="14.200" r=".9" fill="#f08a80" opacity=".7"/><path d="M10.400 14.500q1.600 1.500 3.200 0" stroke="#1d2226" stroke-width=".8" fill="none" stroke-linecap="round"/><g fill="none" stroke="#1d2226" stroke-width=".7"><circle cx="9.600" cy="12.300" r="1.900"/><circle cx="14.400" cy="12.300" r="1.900"/><path d="M11.500 12.200h1"/></g></svg>',
+  '<svg viewBox="0 0 24 24"><rect width="24" height="24" fill="{W}"/><path d="M3.5 25c0-4.600 3.600-7 8.500-7s8.500 2.400 8.500 7z" fill="#fff"/><path d="M12 3.600c5 0 7.200 3.700 7.200 8.400 0 3.600.4 5.800 1.300 7.600-2.500 2.200-14.500 2.200-17 0 .9-1.800 1.300-4 1.300-7.600 0-4.700 2.200-8.400 7.200-8.400z" fill="#2f3350"/><ellipse cx="12" cy="12" rx="4.900" ry="5.300" fill="#e9b588"/><path d="M8.700 12.500q1.100-1.200 2.200 0M13.100 12.500q1.100-1.200 2.200 0" stroke="#1d2226" stroke-width=".8" fill="none" stroke-linecap="round"/><circle cx="8.300" cy="14.200" r=".9" fill="#f08a80" opacity=".7"/><circle cx="15.700" cy="14.200" r=".9" fill="#f08a80" opacity=".7"/><path d="M10 14.300h4q-.4 2-2 2t-2-2z" fill="#1d2226"/></svg>',
+  '<svg viewBox="0 0 24 24"><rect width="24" height="24" fill="{W}"/><path d="M3.5 25c0-4.600 3.600-7 8.500-7s8.500 2.400 8.500 7z" fill="{G}"/><path d="M10.200 15h3.600v3.600q-1.800 1.600-3.600 0z" fill="#e9b588"/><circle cx="6.500" cy="12.300" r="1.100" fill="#e9b588"/><circle cx="17.500" cy="12.300" r="1.100" fill="#e9b588"/><ellipse cx="12" cy="11.800" rx="5.400" ry="5.700" fill="#e9b588"/><path d="M6.500 11.400c0-1.500.100-2.500.500-3.400h10c.4.900.500 1.900.500 3.400-.8-.7-1-1.300-1.200-2H7.700c-.2.700-.4 1.300-1.200 2z" fill="#2b2220"/><path d="M6.200 8.700C6.200 2.500 17.800 2.500 17.800 8.700z" fill="#fff"/><path d="M5 8.300h9.500v1.500H5q-1.200-.700 0-1.500z" fill="#dfe5e8"/><circle cx="9.8" cy="12.3" r="0.85" fill="#1d2226"/><circle cx="14.2" cy="12.3" r="0.85" fill="#1d2226"/><circle cx="8.300" cy="14.200" r=".9" fill="#f08a80" opacity=".7"/><circle cx="15.700" cy="14.200" r=".9" fill="#f08a80" opacity=".7"/><path d="M10.400 14.500q1.600 1.500 3.200 0" stroke="#1d2226" stroke-width=".8" fill="none" stroke-linecap="round"/></svg>'
+];
+/* Nama tiap karakter untuk pembaca layar; urutannya = nomor yang disimpan (kr:1 … kr:8). */
+const NAMA_KARAKTER_PETUGAS = ['Perempuan, rambut panjang', 'Laki-laki, rambut pendek', 'Perempuan, berhijab warna cabang',
+  'Laki-laki, rambut jabrik', 'Perempuan, rambut dicepol', 'Laki-laki, berkacamata', 'Perempuan, berhijab gelap', 'Laki-laki, bertopi'];
+const KELOMPOK_KARAKTER_PETUGAS = [['Laki-laki', [2, 4, 6, 8]], ['Perempuan', [1, 3, 5, 7]]];
+const POLA_KARAKTER = /^kr:([1-8])$/;
+function gambarKarakter(n, cab) {
+  const t = KARAKTER_PETUGAS[Number(n) - 1], w = warnaAvatar(cab);
+  return t ? t.split('{W}').join(w[0]).split('{G}').join(w[1]) : '';
+}
+const siluetAvatar = (cab) => '<svg viewBox="0 0 24 24"><rect width="24" height="24" fill="' + warnaAvatar(cab)[0] + '"/><circle cx="12" cy="8.5" r="4.1" fill="#fff"/><path d="M5 19.3c0-3.9 3.1-6.5 7-6.5s7 2.6 7 6.5c0 .7-.5 1.2-1.2 1.2H6.2c-.7 0-1.2-.5-1.2-1.2z" fill="#fff"/></svg>';
+/** Isi avatar dari NILAI sel foto ('kr:N', base64 JPEG, atau kosong). Urutan: foto, karakter, siluet putih berlatar warna cabang. */
+function isiAvatarDari(nilai, cab) {
+  const v = String(nilai || ''), m = POLA_KARAKTER.exec(v);
+  if (m) return gambarKarakter(m[1], cab);
+  return v ? '<img alt="" src="data:image/jpeg;base64,' + esc(v) + '">' : siluetAvatar(cab);
+}
+/** Nilai avatar petugas yang berlaku sekarang, bentuknya sama dengan sel foto. */
+const nilaiAvatarPetugas = (kode) => (_karPetugas[kode] ? 'kr:' + _karPetugas[kode] : ((_fotoPetugas || {})[kode] || ''));
+const isiAvatar = (kode) => isiAvatarDari(nilaiAvatarPetugas(kode), _cabPetugas[kode]);
+/* Yang baru disimpan di perangkat ini menang atas bacaan server yang berangkat sebelum tulisannya. */
+function _terapAvatarLokal() {
+  _fotoPetugas = Object.assign({}, _fotoPetugas);
+  Object.keys(_fotoLokal).forEach((kd) => {
+    const v = String(_fotoLokal[kd] || ''), m = POLA_KARAKTER.exec(v);
+    if (m) { _karPetugas[kd] = Number(m[1]); delete _fotoPetugas[kd]; }
+    else { delete _karPetugas[kd]; if (v) _fotoPetugas[kd] = v; else delete _fotoPetugas[kd]; }
+  });
+  Object.assign(_cabPetugas, _cabLokal);
+}
 function muatFotoPetugas() {
   const u = typeof APP_STATE !== 'undefined' && APP_STATE.user ? String(APP_STATE.user.id_user || '') : '';
-  if (_fotoMilik !== u) { _fotoPetugas = null; _fotoMuat = null; _fotoLokal = {}; _fotoMilik = u; }
+  if (_fotoMilik !== u) { _fotoPetugas = null; _fotoMuat = null; _fotoLokal = {}; _karPetugas = {}; _cabPetugas = {}; _cabLokal = {}; _fotoMilik = u; }
   if (_fotoMuat || !u || typeof API === 'undefined' || typeof API.fotoPetugas !== 'function' || !bolehIzin('petugas', 'lihat')) return;
   _fotoMuat = API.fotoPetugas({ latar: true }).then((d) => {
     if (_fotoMilik !== u) return;
-    _fotoPetugas = Object.assign({}, d && d.foto, _fotoLokal);   // yang baru disimpan menang atas bacaan sebelum tulisan
+    /* Server lama tidak mengirim karakter/cabang: avatarnya foto atau siluet abu-abu, seperti semula. */
+    _fotoPetugas = Object.assign({}, d && d.foto); _karPetugas = Object.assign({}, d && d.karakter); _cabPetugas = Object.assign({}, d && d.cabang);
+    _terapAvatarLokal();
     document.querySelectorAll('[data-av]').forEach((e) => { e.innerHTML = isiAvatar(e.dataset.av); });
   }).catch(() => { setTimeout(() => { _fotoMuat = null; }, 60000); });   // gagal: siluet tetap, dicoba lagi nanti
 }
-/** Foto yang baru disimpan langsung tampil di semua avatar petugas itu. */
-function gantiFotoPetugas(kode, foto) {
-  _fotoLokal[kode] = foto;
-  _fotoPetugas = Object.assign({}, _fotoPetugas, _fotoLokal);
+/** Avatar yang baru disimpan langsung tampil di semua avatar petugas itu. `foto` undefined = tidak diganti;
+ *  `cabang` = cabang asal yang baru (penentu warna). */
+function gantiFotoPetugas(kode, foto, cabang) {
+  if (foto !== undefined) _fotoLokal[kode] = foto;
+  if (cabang !== undefined) _cabLokal[kode] = String(cabang || '');
+  _terapAvatarLokal();
   document.querySelectorAll('[data-av]').forEach((e) => { if (e.dataset.av === String(kode)) e.innerHTML = isiAvatar(e.dataset.av); });
 }
 function avatarPetugas(kode, kelas) {
-  if (_fotoMilik !== String((APP_STATE.user || {}).id_user || '')) _fotoPetugas = null;   // ganti akun: foto akun lama tidak terlukis
+  if (_fotoMilik !== String((APP_STATE.user || {}).id_user || '')) { _fotoPetugas = null; _karPetugas = {}; _cabPetugas = {}; }   // ganti akun: avatar akun lama tidak terlukis
   if (!_fotoMuat || !_fotoPetugas) queueMicrotask(muatFotoPetugas);
   return '<span class="av ' + (kelas || '') + '" aria-hidden="true"' + (kelas === 'besar' ? '' : ' data-av="' + esc(String(kode || '')) + '"') + '>' + isiAvatar(String(kode || '')) + '</span>';
 }
@@ -3284,7 +3346,9 @@ function pasangTabKartu(wadah, kunci, label, pembuka, akar) {
   };
   bar.addEventListener('click', (e) => {
     const b = e.target.closest('[data-tab-layar]');
-    if (!b || document.body.classList.contains('tunggu')) return;
+    /* bar.inert (PAKET 450.2): bilah yang dikunci selama isinya dimuat ulang — inert menahan ketukan dan papan
+       ketik, tetapi tidak klik dari kode. */
+    if (!b || bar.inert || document.body.classList.contains('tunggu')) return;
     pilih(b.dataset.tabLayar.slice(kunci.length + 1));
   });
   pilih(aktif);

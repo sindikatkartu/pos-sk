@@ -1,5 +1,14 @@
 [
   {
+    "versi": "1.443.0",
+    "tanggal": null,
+    "isi": [
+      "Absensi: petugas dengan jam kerja sendiri kini bisa diberi jam khusus di Pengaturan Sistem, bagian Absensi; ia dihitung dari jamnya sendiri dan tidak ikut hutang jam.",
+      "Petugas tanpa foto bisa memilih satu dari delapan karakter; sisa poin kini menghitung seluruh poinnya, rupiah per poin diatur di Pengaturan Sistem, dan slip gaji cetak memuat rincian poinnya.",
+      "Poin & Performa, Shift, dan Produksi bagian Nomor bahan tidak lagi naik-turun saat memuat; menu ⋮ di Absensi dan Poin & Performa punya jalan pintas ke setelannya."
+    ]
+  },
+  {
     "versi": "1.442.0",
     "tanggal": "2026-12-24",
     "isi": [

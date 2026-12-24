@@ -135,7 +135,7 @@ const API = (() => {
     'laporan_diskon', 'laba_rugi', 'hpp_stok_minus', 'neraca', 'neraca_saldo', 'uji_kebenaran', 'ringkasan_dashboard',
     'daftar_produk', 'produk_satu', 'peta_sku', 'daftar_nama_sku', 'cek_hapus_produk', 'lencana_nav', 'produk_terjual', 'daftar_pelanggan',
     'daftar_supplier', 'daftar_user', 'daftar_peran', 'daftar_cabang_admin',
-    'daftar_gaji', 'saldo_poin_gaji', 'daftar_kasbon', 'matriks_pulsa', 'daftar_aset', 'daftar_coa',
+    'daftar_gaji', 'saldo_poin_gaji', 'poin_slip_gaji', 'daftar_kasbon', 'matriks_pulsa', 'daftar_aset', 'daftar_coa',
     'daftar_setting', 'daftar_piutang', 'daftar_utang', 'daftar_bayar_utang', 'log_audit', 'log_galat', 'harga_janggal', 'transaksi_janggal', 'stok_janggal',
     'daftar_pembelian', 'rincian_pembelian', 'daftar_petugas', 'foto_petugas', 'laporan_poin', 'daftar_transfer',
     'stok_semua_cabang', 'cek_stok_terkini', 'daftar_permintaan', 'daftar_retur_beli', 'daftar_rencana_beli', 'produk_supplier',
@@ -270,7 +270,7 @@ const API = (() => {
     'laporan_diskon', 'laba_rugi', 'hpp_stok_minus', 'neraca', 'neraca_saldo', 'uji_kebenaran', 'ringkasan_dashboard',
     'daftar_produk', 'produk_satu', 'peta_sku', 'daftar_nama_sku', 'cek_hapus_produk', 'lencana_nav', 'produk_terjual', 'daftar_pelanggan',
     'daftar_supplier', 'daftar_user', 'daftar_peran', 'daftar_cabang_admin',
-    'daftar_gaji', 'saldo_poin_gaji', 'daftar_kasbon', 'matriks_pulsa',
+    'daftar_gaji', 'saldo_poin_gaji', 'poin_slip_gaji', 'daftar_kasbon', 'matriks_pulsa',
     'daftar_aset', 'daftar_coa', 'rekon_bank', 'kotak_persetujuan',
     'daftar_setting', 'daftar_piutang', 'daftar_utang', 'daftar_bayar_utang', 'log_audit', 'log_galat', 'harga_janggal', 'transaksi_janggal', 'stok_janggal',
     'daftar_pembelian',
@@ -886,6 +886,7 @@ let _pernahJawab = false;
     siapkanGaji:       (d) => panggil('siapkan_gaji', d, { timeout: 60000 }),
     hapusGaji:         (d) => panggil('hapus_gaji', d, { timeout: 60000 }),
     saldoPoinGaji:     (d) => panggil('saldo_poin_gaji', d, { latar: true, timeout: 60000 }),   // bagian 555
+    poinSlipGaji:      (d) => panggil('poin_slip_gaji', d, { latar: true, timeout: 60000 }),    // PAKET 448.9
     simpanGaji:        (d) => panggil('simpan_gaji', d),
     bayarGaji:         (d) => panggil('bayar_gaji', d, { timeout: 60000 }),
     beriKasbon:        (d) => panggil('beri_kasbon', d, { timeout: 60000 }),

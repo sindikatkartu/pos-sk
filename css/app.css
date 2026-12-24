@@ -2005,6 +2005,11 @@ label {
 }
 .grup { margin-bottom: 12px; }
 .baris2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+/* PAKET 448.10 (pemilik 24 Des 2026: "rapikan jarak formulir"): di formulir .baris-form judul isian menempel
+   0 px pada kotak di atasnya. Dibetulkan SEKALI di sini untuk semua pemakainya (Ubah slip, Bayar gaji, Beri
+   kasbon, Catat izin / sakit, Koreksi absen, Aset tetap, Lepas aset). Judul yang tersembunyi tidak ikut. */
+.baris-form > * + label:not([hidden]):not(.sembunyi),
+.baris-form > * + div:not([hidden]):not(.sembunyi):has(> label:first-child) { margin-top: var(--irama); }
 /* Penentu SKU (bagian 264): status di bawah kolom SKU, isian "+ baru" berlatar. */
 .cek-sku { margin: 6px 0 0; font-size: 13px; color: var(--teks-redup); }
 .cek-sku.ok { color: var(--sukses); }
@@ -3092,7 +3097,28 @@ a.mini-tautan:focus-visible { outline: 2px solid var(--utama); outline-offset: 2
 /* Naik 1 px (bagian 576): tengahnya 1,3 px di bawah tengah tulisan barisnya. */
 .av.kecil { width: 20px; height: 20px; margin: -3px 8px -3px 0; vertical-align: middle; position: relative; top: -1px; }
 .av.besar { width: 40px; height: 40px; margin: 0; }
+/* PAKET 448.4, disisir ke semua daftar beravatar: nama yang memotong isinya (elipsis) ikut memotong avatar kecil
+   20 px di dalamnya, 1,2 px di atas dan 0,8 px di bawah (kartu Petugas per cabang, Dashboard). Kotak potongnya
+   dilebarkan 2 px dan ditarik balik margin yang sama: tata letak tidak bergeser. Dijaga uji-avatar. */
+.nm:has(> .av.kecil) { padding-block: 2px; margin-block: -2px; }
 .pt-foto { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+/* PAKET 448.2: pemilih Karakter di formulir Petugas — dua kelompok, tombol bulat 44 x 44, yang terpilih bercincin.
+   Di HP dua baris dengan nama kelompok di kiri. Warna gambarnya dari cabang (pos.js), bukan dari sini. */
+.pt-karakter { margin-top: 10px; }
+.pt-kar-kelompok { display: flex; flex-wrap: wrap; gap: 6px 28px; }
+.pt-kar-grup { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.pt-kar-nama { font-size: var(--fs-11); color: var(--teks-redup); }
+.pt-kar-baris { display: flex; gap: 4px; }
+.pt-kar { width: 44px; height: 44px; min-height: 0; padding: 3px; border-radius: 50%; border: 2px solid transparent; background: none;
+          cursor: pointer; flex: none; line-height: 0; }
+.pt-kar svg { width: 100%; height: 100%; display: block; border-radius: 50%; }
+.pt-kar[aria-pressed="true"] { border-color: var(--teks); }
+@media (max-width: 620px) {
+  .pt-kar-kelompok { flex-direction: column; gap: 6px; }
+  .pt-kar-grup { flex-direction: row; align-items: center; gap: 8px; }
+  .pt-kar-nama { flex: 0 0 72px; font-size: var(--fs-12); }
+  .pt-kar-baris { gap: 6px; }
+}
 
 /* Pita di atas KPI (bagian 551): netral; `.perlu` oranye bila menuntut tindakan. Tiap shift satu butir yang tidak pecah. */
 .strip-dash { display: flex; align-items: center; gap: 6px 18px; padding: 8px 14px; margin-bottom: var(--irama); flex-wrap: wrap;
@@ -5293,6 +5319,10 @@ tr.baris-pindai > td { animation: sorot-pindai 1.2s ease-out; }
   .gulir-x > table[data-hp="ringkas"]:not(#_) > tbody > tr > td[data-hp="ket"] > :is(div, .petunjuk, .meta-kecil, small) {
     display: inline !important; margin: 0 0 0 4px; font-size: inherit; }
   .gulir-x > table[data-hp="ringkas"]:not(#_) > tbody > tr > td[data-hp="ket"] { overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+  /* PAKET 448.4 (cacat lama, ADR-0608): sel daftar ringkas memotong isinya, sedangkan .av bermargin tegak
+     negatif — lingkaran avatar terpotong 1,8 px di atas dan 3,5 px di bawah. Di sini marginnya nol: selnya
+     yang menyesuaikan tinggi avatar. Dijaga uji-avatar (lingkaran utuh di dalam selnya). */
+  .gulir-x > table:is([data-hp="ringkas"], [data-hp="dua"]):not(#_) > tbody > tr > td[data-hp] .av:not(.kecil):not(.besar) { margin: 0; }
   /* Baris yang membuka dokumennya: keterangan kecil di dalam sel (jam, cabang, oleh, pelanggan)
      tidak diulang di daftar — semuanya ada di dokumen yang dibuka ketukan baris itu. */
   .gulir-x > table[data-hp="ringkas"]:not(#_) > tbody > tr:is(.baris-klik, [data-buka-sumber], [data-lapshift], [tabindex])
@@ -5936,6 +5966,29 @@ label.cek input.sakelar:focus-visible { outline: none; box-shadow: var(--cincin)
    teks + hapus sebaris, lima level di bawahnya; di layar lebar ketiganya
    sebaris, hapus paling kanan. */
 .set-pesan-jalan { grid-column: 1 / -1; }
+/* JAM KHUSUS PER PETUGAS (PAKET 449.1): petugas · masuk · pulang · berlaku mulai · hapus. Judul kolom sekali di
+   baris pertama (PC/tablet); di HP tiap baris jadi blok: petugas selebar kartu, dua jam berdampingan, tanggal dan
+   hapus sebaris. */
+.set-jam-khusus { grid-column: 1 / -1; }
+.jk-daftar { display: flex; flex-direction: column; gap: 8px; }
+.jk-daftar:empty { display: none; }
+.jk-baris { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.15fr) 40px; gap: 8px; align-items: end; }
+.jk-sel { min-width: 0; }
+.jk-sel > label { display: block; margin: 0 0 4px; font-size: var(--fs-12); font-weight: 500; color: var(--teks-redup); }
+.jk-sel > :is(select, input, .kolom-tgl) { width: 100%; min-width: 0; }
+/* Satu baris, satu tinggi (banding PAKET 449.1): select 38 px di sebelah input jam 36 px menaikkan judul "Petugas" 2 px. */
+@media (min-width: 621px) { .jk-sel > select { height: 36px; padding-top: 0; padding-bottom: 0; } }
+.jk-baris .jk-hapus { flex: none; width: 40px; height: 40px; color: var(--bahaya); }
+.set-jam-khusus > [data-jk-tambah] { justify-self: start; }
+@media (min-width: 621px) {
+  .jk-baris + .jk-baris .jk-sel > label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+}
+@media (max-width: 620px) {
+  .jk-daftar { gap: 12px; }
+  .jk-baris { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); padding-bottom: 12px; border-bottom: 1px solid var(--garis); }
+  .jk-baris > .jk-petugas { grid-column: 1 / -1; }
+  .jk-baris .jk-hapus { justify-self: end; }
+}
 .pj-daftar { display: flex; flex-direction: column; gap: 10px; margin-bottom: 10px; }
 .pj-baris { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .pj-baris .pj-teks { flex: 1 1 200px; min-width: 0; }
@@ -6046,10 +6099,10 @@ label.cek input.sakelar:focus-visible { outline: none; box-shadow: var(--cincin)
 :is(.st2, .set-baris) .petak-form > .grup > .segmen { justify-self: end; max-width: 100%; }
 :is(.st2, .set-baris) .petak-form > .grup > .set-baca { justify-content: flex-end; }
 /* Kendali lebar (pesan WhatsApp, teks berjalan, daftar centang): turun ke bawah keterangannya, selebar penuh. */
-:is(.st2, .set-baris) .petak-form > .grup:is(.set-panjang, .set-centang, .set-pesan-jalan) { grid-template-columns: minmax(0, 1fr); row-gap: 8px; }
-:is(.st2, .set-baris) .petak-form > .grup:is(.set-panjang, .set-centang, .set-pesan-jalan) > * { grid-column: 1; grid-row: auto; order: 2; }
-:is(.st2, .set-baris) .petak-form > .grup:is(.set-panjang, .set-centang, .set-pesan-jalan) > label { order: 0; }
-:is(.st2, .set-baris) .petak-form > .grup:is(.set-panjang, .set-centang, .set-pesan-jalan) > .set-bantu { order: 1; }
+:is(.st2, .set-baris) .petak-form > .grup:is(.set-panjang, .set-centang, .set-pesan-jalan, .set-jam-khusus) { grid-template-columns: minmax(0, 1fr); row-gap: 8px; }
+:is(.st2, .set-baris) .petak-form > .grup:is(.set-panjang, .set-centang, .set-pesan-jalan, .set-jam-khusus) > * { grid-column: 1; grid-row: auto; order: 2; }
+:is(.st2, .set-baris) .petak-form > .grup:is(.set-panjang, .set-centang, .set-pesan-jalan, .set-jam-khusus) > label { order: 0; }
+:is(.st2, .set-baris) .petak-form > .grup:is(.set-panjang, .set-centang, .set-pesan-jalan, .set-jam-khusus) > .set-bantu { order: 1; }
 /* Sakelar: baris polos, sakelarnya di kanan — tanpa kartu bertepi. */
 :is(.st2, .set-baris) .petak-form > label.set-cek { grid-template-columns: minmax(0, 1fr) auto; border-width: 1px 0 0; border-radius: 0;
   background: none; box-shadow: none; cursor: pointer; }
@@ -6407,6 +6460,10 @@ input[type=time] { height: 36px; }
 .kartu-kerja > .hasil-kerja, .kartu-kerja > .hasil-kerja > .isi-kerja,
 .kartu-kerja > .hasil-kerja > .isi-kerja > .bar-alat,
 .kartu-kerja > .bar-alat { display: contents; }
+/* PAKET 450.3: wadah daftar di dalam kartu isi (Produksi › Nomor bahan) — tanpa kotak sendiri, isinya tetap butir
+   kartu kerja; hanya wadah inilah yang berangka selama memuat, saringan di atasnya tetap di tempat. */
+.kartu-kerja > .hasil-kerja > .isi-kerja > .isi-lebur { display: contents; }
+.kartu-kerja > .hasil-kerja > .isi-kerja > .isi-lebur > * { flex: 1 1 100%; min-width: 0; order: 9; margin-top: 0; margin-bottom: 0; }
 .kartu-kerja > .hasil-kerja.sembunyi, .kartu-kerja > .hasil-kerja > .kartu.sembunyi,
 .kartu-kerja > .hasil-kerja > .kartu[hidden] { display: none !important; }
 .kartu-kerja > .saring-baris > *, .kartu-kerja > .saring-baris > .wadah-periode > * { order: 1; flex: 0 0 auto; margin: 0; }
@@ -6420,6 +6477,11 @@ input[type=time] { height: 36px; }
 .kartu-kerja > .bar-alat > .tombol.utama { order: 5; }
 .kartu-kerja > .bar-alat > .menu-lain, .kartu-kerja > .hasil-kerja > .isi-kerja > .bar-alat > .menu-lain { order: 6; }
 .kartu-kerja > .bar-alat > div:empty, .kartu-kerja > .bar-alat > .pengisi-bar { display: none; }
+/* PAKET 449.6/449.8: ⋮ jalan pintas ke Pengaturan Sistem duduk di bar saringan (di luar wadah hasil, jadi tidak
+   hilang saat hasilnya dimuat ulang), paling kanan sesudah kendali tab. Tab yang sudah punya ⋮ sendiri memuat
+   butirnya di menu itu, dan ⋮ ini disembunyikan: satu bar, satu ⋮. */
+.kartu-kerja > .saring-baris > .menu-pintas { order: 7; flex: 0 0 auto; margin: 0; }
+.kartu-kerja:has(> .hasil-kerja > .isi-kerja:not(.sembunyi):not([hidden]) > .bar-alat > .menu-lain) > .saring-baris > .menu-pintas { display: none; }
 /* Judul di bar kartu kerja (Utang ke supplier — total …) mengisi sisa barisnya, supaya ⋮ tetap di ujung kanan
    baris yang sama — juga di HP, tempat judul panjang dulu mendorong ⋮ ke baris sendiri. */
 .kartu-kerja > .bar-alat > h3:not(.judul-tab) { flex: 1 1 0; min-width: 0; }
@@ -6648,6 +6710,10 @@ h3.judul-tab,
   .kartu-kerja:not(:has(> .hasil-kerja:not(.sembunyi) > .isi-kerja:not([hidden]) > .bar-alat > .tombol.utama)) > .saring-baris > .aksi > .unduh-hp,
   .kartu-kerja:not(:has(> .hasil-kerja:not(.sembunyi) > .isi-kerja:not([hidden]) > .bar-alat > .tombol.utama)) > .hasil-kerja > .isi-kerja > .bar-alat > .menu-lain { order: 8; }
   .kartu-kerja:not(:has(> .hasil-kerja:not(.sembunyi) > .isi-kerja:not([hidden]) > .bar-alat > .tombol.utama)):has(.menu-lain:not(.menu-baris)) > .hasil-kerja > .isi-kerja > .baris-ket { flex: 1 1 60%; }
+  /* PAKET 449.6/449.8 di HP: ⋮ jalan pintas sebaris dengan keterangan pertama, tidak memakan baris sendiri.
+     Kartu tanpa baris keterangan (Absensi): kalimat petunjuk pertamanya yang menemani. */
+  .kartu-kerja > .saring-baris > .menu-pintas { order: 8; margin-left: auto; }
+  .kartu-kerja:has(> .saring-baris > .menu-pintas) > p.petunjuk:first-of-type { order: 7; flex: 1 1 calc(100% - 60px); }
   .kartu-kerja > .hasil-kerja > .isi-kerja > .saring-baris > .kendali-penuh,
   .kartu-kerja > .saring-baris > .kendali-penuh { flex: 1 1 100%; max-width: none; }
   /* PAKET 22.5: tombol sekunder bar kartu kerja (Kiriman: Barang kembali · Cetak A4) sebaris dengan ⋮, tidak selebar

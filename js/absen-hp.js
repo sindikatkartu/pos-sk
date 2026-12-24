@@ -265,11 +265,14 @@
     return (j ? j + ' jam' : '') + (j && m ? ' ' : '') + (m || !j ? m + ' menit' : '');
   }
 
+  /** "Shift pagi" / "Shift malam"; shift KHUSUS (PAKET 449.4) tidak pernah disebut "malam". */
+  function namaShiftTanya(s) { return s === 'KHUSUS' ? 'Jam Anda' : s === 'PAGI' ? 'Shift pagi' : 'Shift malam'; }
+
   /** Pulang sebelum shift selesai: server bertanya siapa penggantinya (nama rekan baru keluar sesudah PIN cocok). */
   function tanyaPengganti(g, peringatan) {
     const calon = g.calon || [], lama = g.sisa_menit ? lamaKata(g.sisa_menit) : '';
     const kepala = lama
-      ? '<strong>Anda pulang ' + esc(lama) + ' lebih awal.</strong> Shift ' + (g.shift === 'PAGI' ? 'pagi' : 'malam') + ' selesai ' + esc(g.selesai) + ', sekarang ' + esc(g.jam) + '.<br>' +
+      ? '<strong>Anda pulang ' + esc(lama) + ' lebih awal.</strong> ' + namaShiftTanya(g.shift) + ' selesai ' + esc(g.selesai) + ', sekarang ' + esc(g.jam) + '.<br>' +
         (calon.length ? 'Siapa yang menggantikan Anda sampai ' + esc(g.selesai) + '?' : 'Belum ada yang bisa menggantikan. Pengganti Anda harus absen masuk dulu.')
       : 'Pulang sebelum shift selesai — digantikan siapa? Sisa jam shift tercatat sebagai hutang jam kepada teman yang dipilih.';
     const butir = (atr, judul, ket) => '<button type="button" class="tombol abs-lebar abs-pilihan" ' + atr + '><span>' + esc(judul) + '</span>' + (ket ? '<small>' + esc(ket) + '</small>' : '') + '</button>';
@@ -294,8 +297,8 @@
   function tanyaPenjaga(g, peringatan) {
     const calon = g.calon || [], telat = Number(g.terlambat_menit) || 0, lama = lamaKata(telat);
     const butir = (atr, judul, ket) => '<button type="button" class="tombol abs-lebar abs-pilihan" ' + atr + '><span>' + esc(judul) + '</span>' + (ket ? '<small>' + esc(ket) + '</small>' : '') + '</button>';
-    $('#ahGanti').innerHTML = '<p class="petunjuk abs-tanya"><strong>Anda datang ' + esc(lama) + ' terlambat.</strong> Shift ' +
-      (g.shift === 'PAGI' ? 'pagi' : 'malam') + ' mulai ' + esc(g.mulai) + ', sekarang ' + esc(g.jam) + '.<br>' +
+    $('#ahGanti').innerHTML = '<p class="petunjuk abs-tanya"><strong>Anda datang ' + esc(lama) + ' terlambat.</strong> ' +
+      namaShiftTanya(g.shift) + ' mulai ' + esc(g.mulai) + ', sekarang ' + esc(g.jam) + '.<br>' +
       'Siapa yang berjaga untuk Anda sejak ' + esc(g.mulai) + '?</p>' +
       (peringatan ? '<div class="pesan peringatan abs-lebar">' + esc(peringatan) + '</div>' : '') +
       calon.map((c) => butir('data-jaga="' + esc(c.kode) + '"', c.nama, ketJaga(c, telat))).join('') +
