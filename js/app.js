@@ -653,11 +653,23 @@ async function kirimUlangDitolak(uuid) {
  * `pasangPenandaSibuk()` di bawah ini.
  */
 function rapikanTabel(akar) {
-  if (!akar || akar.nodeType !== 1) return;
-  const daftar = [];
-  if (akar.matches && akar.matches('table:not([data-rapi])')) daftar.push(akar);
-  if (akar.querySelectorAll) daftar.push(...akar.querySelectorAll('table:not([data-rapi])'));
+  /* Satu simpul ATAU daftar simpul (pengawas mengirim semua yang baru ditambahkan sekaligus, PAKET 452). */
+  const temu = new Set();
+  for (const a of Array.isArray(akar) ? akar : [akar]) {
+    if (!a || a.nodeType !== 1) continue;
+    if (a.matches && a.matches('table:not([data-rapi])')) temu.add(a);
+    if (a.querySelectorAll) a.querySelectorAll('table:not([data-rapi])').forEach((t) => temu.add(t));
+  }
+  const daftar = [...temu];
+  if (!daftar.length) return;
 
+  /* PAKET 452 (ADR-0734): BACA SEMUA DULU, BARU TULIS — untuk semua tabel yang datang bersamaan. Dulu tiap baris
+     menulis DOM lalu membaca gaya (getComputedStyle di bungkusNamaHp, lebar di lipat kolom): tiap pembacaan sesudah
+     penulisan memaksa peramban menghitung ulang seluruh halaman, 100 baris = 100 kali (Produk 3,4 detik per huruf).
+     Kini tiga tahap: (1) tulis peran, (2) baca rencana bungkus nama, (3) tulis bungkus + ⋮ baris + kode utuh; lipat
+     kolom menyusul dengan tahapnya sendiri. Jumlah hitung ulang tidak lagi ikut jumlah baris atau jumlah tabel —
+     dijaga uji-hitung-ulang.mjs. Hasil DOM-nya sama persis dengan yang lama. */
+  const kerja = [];
   for (const t of daftar) {
     t.dataset.rapi = '1';
 
@@ -707,10 +719,11 @@ function rapikanTabel(akar) {
         });
       }
     }
-    beriPeranHp(t, judul);
-    utuhkanKode(t);
-    pasangLipatKolom(t, judul);
+    kerja.push({ t, judul, hp: beriPeranHp(t, judul) });
   }
+  for (const k of kerja) if (k.hp) for (const x of k.hp) x.potong = x.sj ? rencanaNamaHp(x.sj) : 0;      /* BACA */
+  for (const k of kerja) { if (k.hp) selesaiPeranHp(k.hp); utuhkanKode(k.t); }                            /* TULIS */
+  pasangLipatKolom(kerja);
 }
 
 /* KODE DOKUMEN TIDAK PATAH (PAKET 21.11 butir 4, pemilik 13 Des 2026): "BL-" / "SK02/2612/0001" dulu patah di
@@ -913,7 +926,9 @@ function terapkanLipatKolom(t, tingkat) {
    SENDIRI (salinan isi berlebar max-content di dalam selnya; diukur dengan huruf body, Riwayat transaksi melipat
    semua kolomnya di 844–1180). Penghalusan min(…): kolom yang isinya pendek dan sudah utuh tidak memicu lipat.
    Semua salinan dipasang dulu lalu dibaca sekaligus: satu layout, bukan satu per baris. */
-function butuhSebarisKolom(t, i) {
+/* Salinan pengukur satu kolom: DIPASANG saja di sini (tulis); lebarnya dibaca pemanggil sesudah SEMUA salinan
+   dari semua tabel terpasang, lalu dilepas bersama (PAKET 452.2). */
+function pasangUkurKolom(t, i) {
   const ukur = [];
   for (const r of [...t.tBodies].flatMap((tb) => [...tb.rows]).slice(0, 40)) {
     const k = selPerKolom(r).find((x) => x.lebar === 1 && x.awal === i);
@@ -925,67 +940,101 @@ function butuhSebarisKolom(t, i) {
     k.sel.append(d);
     ukur.push(d);
   }
-  const lebar = ukur.reduce((m, d) => Math.max(m, d.getBoundingClientRect().width), 0);
-  ukur.forEach((d) => d.remove());
-  return lebar;
+  return ukur;
 }
-function hitungLipatKolom(t) {
-  const w = t.parentElement;
-  if (!t._lipat || !t.isConnected || !w || !w.clientWidth) return;
-  if (t.dataset.lkLebar === String(w.clientWidth)) return;
-  t.dataset.lkLebar = String(w.clientWidth);
-  terapkanLipatKolom(t, 0);
+/* PAKET 452.2: menerima SATU tabel atau DAFTAR tabel. Semua tabel dihitung bersama, tahap demi tahap — baca lebar
+   wadah → tingkat 0 → baca jarak dalam → pasang salinan pengukur → baca lebarnya → lepas → naikkan tingkat hanya
+   bagi yang belum muat, diulang. Satu hitung ulang per tahap, berapa pun tabelnya (13 tabel Laporan Penjualan ›
+   Per produk dulu 2 detik per ketikan). */
+function hitungLipatKolom(tabel) {
+  /* BACA: lebar wadah. */
+  let ikut = (Array.isArray(tabel) ? tabel : [tabel]).map((t) => {
+    const w = t && t.parentElement;
+    if (!t || !t._lipat || !t.isConnected || !w) return null;
+    /* DIBACA DUA KALI bila nol. Wadah di dalam <details> TERTUTUP (Laporan Penjualan › Per produk) terbaca 0 pada
+       pembacaan PERTAMA sesudah gaya isinya ditanya lalu DOM-nya ditulis; pembacaan berikutnya benar (Chrome,
+       diukur 24 Des 2026). Selagi tabel dihitung satu per satu hal itu tertutup pembacaan lain; dihitung bersama
+       (PAKET 452.2) tabel tertutup jadi dilewati — lipatannya baru dihitung saat dibuka, dan tabelnya melompat. */
+    let l = w.clientWidth;
+    if (!l) l = w.clientWidth;
+    return !l || t.dataset.lkLebar === String(l) ? null : { t, w, l, tingkat: 0 };
+  }).filter(Boolean);
+  if (!ikut.length) return;
+  /* TULIS: kembali ke tingkat 0. */
+  ikut.forEach((x) => { x.t.dataset.lkLebar = String(x.l); terapkanLipatKolom(x.t, 0); });
   if (window.matchMedia('(max-width: 620px)').matches) return;
-  const kepala = [...t.tHead.rows[0].cells];
-  /* awas '-' (PAKET 442.1): tidak ada kolom yang dipantau — tabel hanya melipat bila memang tidak muat. */
-  const pantau = t._lipat.awas === '-' ? [] : [kepala.findIndex((c) => c.dataset.hpPeran === 'judul'),
-    t._lipat.awas ? kepala.findIndex((c) => c.textContent.trim() === t._lipat.awas) : -1]
-    .filter((i, k, a) => i >= 0 && a.indexOf(i) === k)
-    .map((i) => {
-      const cs = getComputedStyle(kepala[i]);
-      return { i, butuh: Math.min(200, butuhSebarisKolom(t, i) + parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight)) };
-    });
-  const sempit = () => pantau.some((x) => { const l = kepala[x.i].getBoundingClientRect().width; return l > 0 && l < x.butuh - 0.5; });
-  let tingkat = 0;
-  while (tingkat < t._lipat.length && (w.scrollWidth > w.clientWidth || sempit())) terapkanLipatKolom(t, ++tingkat);
+  /* BACA: jarak dalam kepala kolom yang dipantau.
+     awas '-' (PAKET 442.1): tidak ada kolom yang dipantau — tabel hanya melipat bila memang tidak muat. */
+  ikut.forEach((x) => {
+    const t = x.t, kepala = x.kepala = [...t.tHead.rows[0].cells];
+    x.pantau = t._lipat.awas === '-' ? [] : [kepala.findIndex((c) => c.dataset.hpPeran === 'judul'),
+      t._lipat.awas ? kepala.findIndex((c) => c.textContent.trim() === t._lipat.awas) : -1]
+      .filter((i, k, a) => i >= 0 && a.indexOf(i) === k)
+      .map((i) => {
+        const cs = getComputedStyle(kepala[i]);
+        return { i, dalam: parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight) };
+      });
+  });
+  /* TULIS salinan pengukur → BACA lebarnya → lepas. */
+  ikut.forEach((x) => x.pantau.forEach((p) => { p.ukur = pasangUkurKolom(x.t, p.i); }));
+  ikut.forEach((x) => x.pantau.forEach((p) => {
+    p.butuh = Math.min(200, p.ukur.reduce((m, d) => Math.max(m, d.getBoundingClientRect().width), 0) + p.dalam);
+  }));
+  ikut.forEach((x) => x.pantau.forEach((p) => { p.ukur.forEach((d) => d.remove()); p.ukur = null; }));
+  /* Putaran: BACA siapa yang belum muat, lalu TULIS satu tingkat lagi untuk mereka saja. */
+  const sempit = (x) => x.pantau.some((p) => { const l = x.kepala[p.i].getBoundingClientRect().width; return l > 0 && l < p.butuh - 0.5; });
+  while (ikut.length) {
+    ikut = ikut.filter((x) => x.tingkat < x.t._lipat.length && (x.w.scrollWidth > x.w.clientWidth || sempit(x)));
+    ikut.forEach((x) => terapkanLipatKolom(x.t, ++x.tingkat));
+  }
 }
 /* Dipasang di bingkai berikutnya (requestAnimationFrame), seperti pantauBarSempit: mengubah tabel di dalam
    panggilan pengamat yang sama melahirkan galat "ResizeObserver loop". */
 const _pengamatLipatKolom = typeof ResizeObserver === 'function'
-  ? new ResizeObserver((es) => requestAnimationFrame(() => es.forEach((e) => {
-    const t = e.target.querySelector(':scope > table');
-    if (t) hitungLipatKolom(t);
-  }))) : null;
-function pasangLipatKolom(t, judul) {
-  if (!_pengamatLipatKolom || !t.parentElement || !t.parentElement.classList.contains('gulir-x')) return;
-  const lipat = kolomLipatTabel(judul);
-  if (!lipat) return;
-  const baris = [...t.tBodies].flatMap((tb) => [...tb.rows]).slice(0, 5);
+  ? new ResizeObserver((es) => requestAnimationFrame(() =>
+    hitungLipatKolom(es.map((e) => e.target.querySelector(':scope > table')).filter(Boolean)))) : null;
+/* PAKET 452.2: menerima daftar { t, judul } — semua tabel yang datang bersamaan dipasang dan dihitung bersama. */
+function pasangLipatKolom(daftar) {
+  if (!_pengamatLipatKolom) return;
+  const siap = [];
+  for (const { t, judul } of daftar) {
+    if (!t.parentElement || !t.parentElement.classList.contains('gulir-x')) continue;
+    const lipat = kolomLipatTabel(judul);
+    if (lipat) siap.push({ t, lipat });
+  }
+  if (!siap.length) return;
   /* Kolom angka = kolom RATA KANAN (aturan sesi diskusi): ia membawa nama kolomnya; lipatan di bawah kolom induk
      yang rata kanan ikut rata kanan, juga di baris kaki yang sel induknya kosong.
      Nominal di baris KETERANGAN (.meta-kecil) tidak menjadikan kolomnya kolom angka (PAKET 22, ADR-0608): "Nota
      sesudahnya" di Void Nota = lencana + nomor nota + "Rp… · 16 mnt kemudian"; terbaca angka, lipatannya diberi
      label dan ikut aturan satu-baris lipatan berlabel (app.css) — 270 px tak bisa patah, tabelnya meluber di 667. */
-  const kanan = (i) => /^(right|end)$/.test(getComputedStyle(t.tHead.rows[0].cells[i]).textAlign);
-  lipat.forEach((x) => {
-    x.kanan = kanan(x.induk);
-    x.angka = kanan(x.anak) || t.tHead.rows[0].cells[x.anak].classList.contains('angka') || baris.some((r) => {
-      const c = selPerKolom(r).find((k) => k.lebar === 1 && k.awal === x.anak);
-      return c && (c.sel.classList.contains('angka') || [...c.sel.querySelectorAll('.rp, .angka-uang')].some((e) => !e.closest('.meta-kecil'))
-        || HP_ANGKA.test(c.sel.textContent.trim()));
+  /* BACA rata kanan semua kolom yang terlibat lebih dulu: selPerKolom di bawah MENULIS (data-lk-span). */
+  for (const s of siap) {
+    const kepala = s.t.tHead.rows[0].cells, kanan = (i) => /^(right|end)$/.test(getComputedStyle(kepala[i]).textAlign);
+    s.kanan = s.lipat.map((x) => ({ induk: kanan(x.induk), anak: kanan(x.anak) }));
+  }
+  for (const s of siap) {
+    const t = s.t, baris = [...t.tBodies].flatMap((tb) => [...tb.rows]).slice(0, 5);
+    s.lipat.forEach((x, n) => {
+      x.kanan = s.kanan[n].induk;
+      x.angka = s.kanan[n].anak || t.tHead.rows[0].cells[x.anak].classList.contains('angka') || baris.some((r) => {
+        const c = selPerKolom(r).find((k) => k.lebar === 1 && k.awal === x.anak);
+        return c && (c.sel.classList.contains('angka') || [...c.sel.querySelectorAll('.rp, .angka-uang')].some((e) => !e.closest('.meta-kecil'))
+          || HP_ANGKA.test(c.sel.textContent.trim()));
+      });
     });
-  });
-  t._lipat = lipat;
-  t.dataset.lkTabel = '';
-  _pengamatLipatKolom.observe(t.parentElement);
+    t._lipat = s.lipat;
+    t.dataset.lkTabel = '';
+    _pengamatLipatKolom.observe(t.parentElement);
+  }
   /* PAKET 429.7: hitung SEKARANG, sebelum bingkai dilukis — pengamat baru berjalan sesudah layout pertama dan menunda
      ke rAF, jadi tabel tanpa lipatan sempat tampil 2 bingkai lalu melompat. Di luar callback pengamat: tidak bisa
      melahirkan galat "ResizeObserver loop". Pengamat tetap dipakai untuk perubahan ukuran sesudahnya. */
-  hitungLipatKolom(t);
+  hitungLipatKolom(siap.map((s) => s.t));
   /* Hitungan awal ini terjadi SEBELUM isi tabel selesai dirapikan (nomor utuh, lencana): tandanya dibuang supaya
      panggilan pertama pengamat (selalu datang sesudah observe) menghitung ulang atas layout akhir — tanpa ini lebar
      wadah yang sama membuatnya melewati hitungan, dan Jejak audit 768 berhenti di tingkat 2, meluber 18 px. */
-  delete t.dataset.lkLebar;
+  siap.forEach((s) => { delete s.t.dataset.lkLebar; });
 }
 
 /**
@@ -1184,24 +1233,32 @@ function aksiTabelTetap(t, judul, baris) {
    disembunyikan di daftar HP (app.css): dibuang dari DOM, sel berbaris-baris di layar lebar menyatu
    ("Oppo A18Tempered Glass" di Harga janggal — ditemukan saat memeriksa 22.9). */
 const BLOK_HP = /^(DIV|P|UL|OL|TABLE|SECTION|BR)$/;
-function bungkusNamaHp(td) {
-  if (td.querySelector(':scope > .hp-nama')) return;
+/* PAKET 452.1: rencanaNamaHp hanya MEMBACA (berapa simpul di depan blok pertama yang dibungkus; 0 = tidak
+   dibungkus), bungkusNamaHp hanya MENULIS. rapikanTabel memanggil rencana untuk semua sel judul lebih dulu. */
+function rencanaNamaHp(td) {
+  if (td.querySelector(':scope > .hp-nama')) return 0;
   const anak = [...td.childNodes];
   const i = anak.findIndex((x) => x.nodeType === 1 && (BLOK_HP.test(x.tagName) || getComputedStyle(x).display === 'block'));
-  if (i <= 0 || !anak.slice(0, i).some((x) => x.textContent.trim())) return;
+  return i <= 0 || !anak.slice(0, i).some((x) => x.textContent.trim()) ? 0 : i;
+}
+function bungkusNamaHp(td, i) {
+  if (!i) return;
+  const anak = [...td.childNodes];
   const s = document.createElement('span');
   s.className = 'hp-nama';
   if (td.dataset.no) s.dataset.no = td.dataset.no;
   anak.slice(0, i).forEach((x) => s.appendChild(x));
   td.insertBefore(s, td.firstChild);
 }
+/* Memulangkan daftar baris yang masih harus diselesaikan selesaiPeranHp (PAKET 452.1), atau null bila tabelnya
+   dibiarkan. Fungsi ini hanya MENULIS; tidak ada pembacaan gaya di dalamnya. */
 function beriPeranHp(t, judul) {
-  if (!t.parentElement || !t.parentElement.classList.contains('gulir-x')) return;
+  if (!t.parentElement || !t.parentElement.classList.contains('gulir-x')) return null;
   const th = [...t.tHead.rows[0].cells];
   const baris = [...t.tBodies].flatMap((tb) => [...tb.rows]).filter((r) => !r.querySelector(':scope > td[colspan]'));
-  if (t.dataset.hp === 'tetap') { aksiTabelTetap(t, judul, baris); return; }
+  if (t.dataset.hp === 'tetap') { aksiTabelTetap(t, judul, baris); return null; }
   /* R3: tabel isian dibiarkan. */
-  if (baris.some((r) => r.querySelector('input:not([type=checkbox]), select, textarea'))) { t.dataset.hp = 'tetap'; aksiTabelTetap(t, judul, baris); return; }
+  if (baris.some((r) => r.querySelector('input:not([type=checkbox]), select, textarea'))) { t.dataset.hp = 'tetap'; aksiTabelTetap(t, judul, baris); return null; }
   /* Kolom angka: dari kepala/kelas sel, atau dari ISI beberapa baris pertama — tabel tulisan
      tangan jarang memberi kelas `angka` pada sel uangnya (yang ada hanya rp()). */
   const contoh = baris.slice(0, 5);
@@ -1219,7 +1276,7 @@ function beriPeranHp(t, judul) {
      kolom sendiri. Atribut, bukan teks: isi sel judul tetap bersih untuk yang membacanya (urut, ukur, cari). */
   const adaNo = judul[0] === '#';
   const tulisan = t.dataset.hpPeran || peranHpTabel(judul) || (adaNo ? peranHpTabel(judul.slice(1)) : '');
-  if (tulisan === 'tetap') { t.dataset.hp = 'tetap'; aksiTabelTetap(t, judul, baris); return; }      /* R2 */
+  if (tulisan === 'tetap') { t.dataset.hp = 'tetap'; aksiTabelTetap(t, judul, baris); return null; }      /* R2 */
   const dekl = {};
   String(tulisan).split(';').forEach((bag) => {
     const m = bag.split('=');
@@ -1263,7 +1320,7 @@ function beriPeranHp(t, judul) {
   const dua = peran.filter((p) => p !== 'aksi' && p !== 'aksi-bawah' && p !== 'no').length === 2 && peran.includes('judul') && peran.includes('nilai')
     && !t.dataset.hpPeran;
   t.dataset.hp = dua ? 'dua' : 'ringkas';
-  baris.forEach((r) => {
+  return baris.map((r) => {
     let sisa = 0;
     const nilaiGanda = peran.filter((x) => x === 'nilai').length > 1;
     [...r.cells].forEach((sel, i) => {
@@ -1294,8 +1351,12 @@ function beriPeranHp(t, judul) {
       const j = r.querySelector(':scope > td[data-hp="judul"]'), n = r.cells[0] ? r.cells[0].textContent.trim() : '';
       if (j && n) j.dataset.no = n;
     }
-    const sj = r.querySelector(':scope > td[data-hp="judul"]');
-    if (sj) bungkusNamaHp(sj);
+    return { r, sisa, sj: r.querySelector(':scope > td[data-hp="judul"]'), potong: 0 };
+  });
+}
+function selesaiPeranHp(daftar) {
+  daftar.forEach(({ r, sisa, sj, potong }) => {
+    if (sj) bungkusNamaHp(sj, potong);
     satuTombolBaris(r);
     const aksi = r.querySelector(':scope > td[data-hp="aksi"]');
     if (aksi) ukurAksiHp(aksi);
@@ -1493,12 +1554,13 @@ function pasangFilterHp() {
  * Setiap .kartu-dash / .kartu-cab Dashboard bisa dilipat: judulnya (h4) jadi tombol buka/tutup
  * selebar kartu. Kartu yang tertutup tetap menampilkan judul + lencana ringkasnya (".ringkas-dash",
  * atau lencana kuning/merah di isinya; maks. 3) — "2 menunggu", "1 selisih" terbaca tanpa membuka.
- * Bawaan: hanya Cabang sekilas terbuka. Buka/tutup DIINGAT per perangkat (localStorage; gagal =
+ * Bawaan: semua kartu lipat tertutup — Cabang sekilas, yang dulu terbuka, kini bagian kartu cabang bergambar
+ * toko yang tidak dilipat (ADR-0735). Buka/tutup DIINGAT per perangkat (localStorage; gagal =
  * bawaan). Hanya tampilan: data tetap satu panggilan `monitor`. Strip peringatan dan KPI bukan
  * kartu lipat. Tablet/PC: semua kartu terbuka, judul bukan tombol (atributnya dilepas).
  */
 const KUNCI_LIPAT_DASH = 'possk-dash-lipat';
-const TERBUKA_BAWAAN_DASH = ['cabSekilas'];
+const TERBUKA_BAWAAN_DASH = [];
 function bacaLipatDash() {
   try { return JSON.parse(localStorage.getItem(KUNCI_LIPAT_DASH) || '{}') || {}; } catch (_) { return {}; }
 }
@@ -1560,15 +1622,21 @@ function pasangLipatDash() {
    "ResizeObserver loop" (iPhone 440×956, Pembelian lalu Produksi). Bawaan CSS 36px = lebar ⋮, jadi
    bingkai pertama sudah benar untuk hampir semua baris; nilainya hanya ditulis bila berubah. */
 let _pengamatAksi = null;
-function _terapkanLebarAksi(td) {
-  const tr = td.parentElement;
-  if (!td.isConnected || !tr) { _pengamatAksi.unobserve(td); return; }
-  const w = Math.ceil(td.getBoundingClientRect().width);
-  if (w > 0 && tr.style.getPropertyValue('--lebar-aksi') !== w + 'px') tr.style.setProperty('--lebar-aksi', w + 'px');
+/* PAKET 452 (sisiran pola yang sama): semua lebar DIBACA dulu, baru ditulis. Dulu tiap baris membaca lebar sel
+   aksinya lalu menulis --lebar-aksi; penulisan itu memaksa hitung ulang gaya pada pembacaan baris berikutnya —
+   100 baris = 100 hitung ulang di tiap gambar ulang tabel (ditemukan uji-hitung-ulang, bukan oleh paketnya). */
+function _terapkanLebarAksi(daftar) {
+  const ukur = [];
+  for (const td of daftar) {
+    const tr = td.parentElement;
+    if (!td.isConnected || !tr) { _pengamatAksi.unobserve(td); continue; }
+    ukur.push([tr, Math.ceil(td.getBoundingClientRect().width)]);
+  }
+  for (const [tr, w] of ukur) if (w > 0 && tr.style.getPropertyValue('--lebar-aksi') !== w + 'px') tr.style.setProperty('--lebar-aksi', w + 'px');
 }
 function ukurAksiHp(sel) {
   if (typeof ResizeObserver !== 'function') return;
-  if (!_pengamatAksi) _pengamatAksi = new ResizeObserver((es) => requestAnimationFrame(() => es.forEach((e) => _terapkanLebarAksi(e.target))));
+  if (!_pengamatAksi) _pengamatAksi = new ResizeObserver((es) => requestAnimationFrame(() => _terapkanLebarAksi(es.map((e) => e.target))));
   _pengamatAksi.observe(sel);
 }
 
@@ -1670,8 +1738,12 @@ function pasangPengawasTabel() {
   tukarTeksCariHp(document.body);
   rapikanIsian(document.body);
   new MutationObserver((daftarUbah) => {
-    for (const u of daftarUbah) for (const n of u.addedNodes) {
-      rapikanTabel(n);
+    /* PAKET 452.2: tabel dari SEMUA simpul yang datang bersamaan dirapikan bersama — 13 tabel Laporan Penjualan ›
+       Per produk datang sebagai 13 simpul; dirapikan satu per satu, lipat kolomnya dihitung 13 putaran. */
+    const baru = [];
+    for (const u of daftarUbah) for (const n of u.addedNodes) baru.push(n);
+    rapikanTabel(baru);
+    for (const n of baru) {
       rapikanTanggal(n);
       rapikanTabelUang(n);
       rapikanSelTanggal(n);
@@ -2992,15 +3064,28 @@ let timerLencana = null;
    bertanya tiap 30 detik. Tab yang kembali terlihat langsung bertanya. Penyegaran BUKAN aktivitas: kunci
    layar tetap jatuh sesudah satu jam diam, dan di sana penyegaran berhenti (ADR-0406, ADR-0415). */
 let timerSegarDash = 0, segarDashTerpasang = false;
+/** Syarat hidup Dashboard — dipakai penyegaran 5 menit, gambar toko, dan denyut nota (admin.js, ADR-0735). */
+function dashHidup() {
+  return layarKini === 'dashboard' && document.visibilityState === 'visible' && !KunciLayar.terkunci && API.online;
+}
+/* Syaratnya terpenuhi lagi (tab kembali terlihat, kunci layar dibuka, koneksi kembali): gambar toko hidup lagi
+   dan denyut nota bertanya sekali langsung. Pewaktunya milik admin.js dan hanya satu — login kedua tidak menumpuk. */
+function bangunDenyutDash() {
+  if (typeof Admin !== 'undefined' && typeof Admin.bangunDenyutDash === 'function') Admin.bangunDenyutDash();
+}
 function periksaSegarDash() {
-  if (layarKini !== 'dashboard' || document.visibilityState !== 'visible' || KunciLayar.terkunci || !API.online) return;
+  if (!dashHidup()) return;
   if (typeof Admin === 'undefined' || typeof Admin.segarkanDashOtomatis !== 'function') return;
   Admin.segarkanDashOtomatis(CONFIG.DASH_POLL_MS);
 }
 function mulaiSegarDash() {
   if (timerSegarDash) clearInterval(timerSegarDash);      // login kedua di tab yang sama tidak menumpuk pewaktu
   timerSegarDash = setInterval(periksaSegarDash, 30000);
-  if (!segarDashTerpasang) { segarDashTerpasang = true; document.addEventListener('visibilitychange', periksaSegarDash); }
+  if (!segarDashTerpasang) {
+    segarDashTerpasang = true;
+    document.addEventListener('visibilitychange', periksaSegarDash);
+    ['visibilitychange', 'kunci:lepas', 'koneksi:berubah'].forEach((j) => document.addEventListener(j, bangunDenyutDash));
+  }
 }
 
 function mulaiLencanaNav() {
@@ -3621,6 +3706,7 @@ function bukaLayar(id) {
   }
   if (layarKini !== id) Alamat.simpan(layarKini);   // PAKET 436.1 B10
   layarKini = id;
+  batalCari();         /* PAKET 452.3: gambar tabel yang masih menunggu jeda ketik dibuang saat pindah layar */
   Lompat.pindah(id);   /* PAKET 444.1: baris yang dimaksud lompatan dilepas saat pindah ke layar lain */
   /* Pita hasil back office tidak dibawa ke Kasir (bagian 473): di sana pita
      melayang, dan tiga pita sisa menutup kotak scan barcode. */
@@ -3931,6 +4017,8 @@ const KunciLayar = (() => {
     catatTerakhir(true);
     simpan('terkunci', null);
     $('#kunciLayar').hidden = true;
+    /* Kartu cabang Dashboard berhenti selama terkunci; kabar ini membangunkannya (ADR-0735). */
+    document.dispatchEvent(new Event('kunci:lepas'));
   }
   async function bukaOffline(pin) {
     /* Akun tanpa sidik (ADR-0592): ditolak lebih dulu, juga bila sidik lamanya
@@ -4033,8 +4121,8 @@ const KunciLayar = (() => {
     $('#kunciLayar').hidden = true;
   }
   return { mulai, segarkan, periksa, pulihkan, lepasPaksa, get terkunci() { return terkunci; },
-           /* Untuk uji peramban: mundurkan aktivitas terakhir tanpa menunggu sejam. */
-           _mundur: (ms) => { terakhir -= ms; } };
+           /* Untuk uji peramban: mundurkan aktivitas terakhir tanpa menunggu sejam; buka kunci tanpa PIN. */
+           _mundur: (ms) => { terakhir -= ms; }, _lepas: lepas };
 })();
 
 async function login(pakaiPassword = false) {
@@ -4663,7 +4751,16 @@ function produkDijualDiSini(p) {
   return c.split(',').some(k => k.trim().toUpperCase() === kini);
 }
 
+/* PAKET 452.4 (ADR-0734): tiap gambar BERNOMOR URUT, dan hanya yang TERBARU yang boleh menulis.
+   Fungsi ini menunggu IndexedDB tiga kali; dua panggilan yang berjalan bersamaan (jeda ketik 120 md lalu Enter,
+   atau stok:diperbarui yang datang di tengah pindaian) dulu selesai dalam urutan yang tidak tentu: daftar kata
+   LAMA menimpa daftar kata baru, dan barcode yang cocok persis masuk keranjang DUA kali (diukur uji-kasir-cari).
+   _kueriTampil = kata yang daftarnya sedang tampil — penangan Enter memakainya supaya tidak mengambil
+   produkTampil milik kata lain. */
+let _urutGambarProduk = 0, _kueriTampil = null;
 async function gambarProduk(kueri) {
+  const urut = ++_urutGambarProduk;
+  const basi = () => urut !== _urutGambarProduk;
   const semuaProduk = (await DB.all('produk')).filter(produkDijualDiSini);
   const stok = await DB.all('stok');
   const petaStok = Object.fromEntries(stok.map(s => [s.key, s.qty]));
@@ -4677,6 +4774,8 @@ async function gambarProduk(kueri) {
      diketahui, yaitu belum pernah menarik stok sama sekali. */
   const stokSiap = !!(await DB.kvGet('stok_diperbarui', null));
   const q = (kueri || '').toLowerCase().trim();
+  /* Sudah ada gambar yang lebih baru: yang ini tidak menulis apa pun dan TIDAK memasukkan barang. */
+  if (basi()) return;
 
   isiKategoriKasir(semuaProduk);
   const kat = $('#kasirKategori')?.value || '';
@@ -4714,10 +4813,12 @@ async function gambarProduk(kueri) {
 
   APP_STATE.produkTampil = hasil;
   APP_STATE.indeksSorot = 0;
+  _kueriTampil = q;
   const level = Keranjang.level;
 
   // Stok cabang lain dari cache — dipakai menandai "ada di cabang lain" saat stok di sini habis
   const lain = await DB.all('stok_cabang');
+  if (basi()) return;
   const petaLain = {};
   lain.forEach(s => {
     if (s.cabang === APP_STATE.cabang || s.qty <= 0) return;
@@ -11249,10 +11350,21 @@ function pasangEvent() {
       const barusanOtomatis = APP_STATE.baruAutoTambah;
       APP_STATE.baruAutoTambah = false;
       if (!kueri.trim() && barusanOtomatis) return;
-      if (kueri.trim()) await gambarProduk(kueri);
-      // gambarProduk mengosongkan kolom sendiri bila barcode-nya cocok persis
-      // dan barangnya sudah masuk keranjang — tidak perlu ditambah dua kali.
-      if (!$('#inpCari').value.trim() && kueri.trim()) return;
+      if (kueri.trim()) {
+        /* PAKET 452.4: gambar ini bisa DISALIP gambar lain (stok:diperbarui di tengah pindaian) dan pulang tanpa
+           menulis. Diulang sampai daftar kata INI yang tampil, atau kolomnya sudah dikosongkan (barcode persis
+           sudah masuk keranjang). */
+        const q = kueri.toLowerCase().trim();
+        for (let coba = 0; coba < 5; coba++) {
+          await gambarProduk(kueri);
+          if (!$('#inpCari').value.trim() || _kueriTampil === q) break;
+        }
+        // gambarProduk mengosongkan kolom sendiri bila barcode-nya cocok persis
+        // dan barangnya sudah masuk keranjang — tidak perlu ditambah dua kali.
+        if (!$('#inpCari').value.trim()) return;
+        /* Daftar yang tampil bukan milik kata ini: jangan mengambil produk kata lain. */
+        if (_kueriTampil !== q) return;
+      }
       const p = APP_STATE.produkTampil[APP_STATE.indeksSorot];
       if (p) { await tambahKeKeranjang(p); $('#inpCari').value = ''; gambarProduk(''); }
     }
@@ -11978,14 +12090,17 @@ function pasangEvent() {
      terus-menerus. */
   document.addEventListener('input', e => {
     if (['lapNotaCari', 'lapNotaShift', 'lapNotaKasir'].includes(e.target.id)) {
-      const d = LAP.data[LAP.tab];
-      if (d) gambarLapNotaTabel(d);
+      /* PAKET 452.3: kotak cari menunggu jeda ketik; pilihan Shift dan Kasir tetap langsung. */
+      const tab = LAP.tab;
+      const gambar = () => { const d = LAP.tab === tab && LAP.data[tab]; if (d) gambarLapNotaTabel(d); };
+      if (e.target.id === 'lapNotaCari') tundaCari(gambar, e); else { batalCari(); gambar(); }
     }
     /* Saringan tab Per produk (bagian 452): dari data yang sudah ada. */
     const kunciProduk = { lapProdukKategori: 'kategori', lapProdukRincian: 'rincian', lapProdukCari: 'cari' }[e.target.id];
     if (kunciProduk && LAP.data.produk) {
       LAP.produkSaring[kunciProduk] = e.target.value;
-      gambarHasilLapProduk(LAP.data.produk);
+      const gambar = () => { if (LAP.data.produk) gambarHasilLapProduk(LAP.data.produk); };
+      if (kunciProduk === 'cari') tundaCari(gambar, e); else { batalCari(); gambar(); }
     }
   });
   /* Keuangan: periode bulanan lewat komponen (Bulan ini · Bulan lalu · Kustom…).

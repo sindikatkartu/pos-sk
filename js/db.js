@@ -95,13 +95,40 @@ const DB = (() => {
   try {
     if (typeof BroadcastChannel !== 'undefined') {
       _siaran = new BroadcastChannel('possk-db');
-      _siaran.onmessage = (e) => { if (e.data && e.data.store) delete _cache[e.data.store]; };
+      _siaran.onmessage = (e) => { if (e.data && e.data.store) _lupakan(e.data.store); };
     }
   } catch (e) { _siaran = null; }        // peramban lama / konteks tanpa izin
 
-  function _buangCache(store) {
-    delete _cache[store];
+  /* NOMOR CACHE per store (PAKET 452.5): naik setiap cache DIBUANG — oleh penulis di tab ini maupun siaran tab
+     lain. Pembacaan dan gantiSemua yang dimulai sebelum pembuangan itu memegang nomor lama, jadi hasilnya yang
+     lebih tua tidak bisa mengisi cache sesudahnya. */
+  const _nomor = {}, _menulis = {};
+  const _lupakan = (store) => { delete _cache[store]; _nomor[store] = (_nomor[store] || 0) + 1; };
+  function _siarkan(store) {
     try { if (_siaran) _siaran.postMessage({ store: store }); } catch (e) { /* tab tutup */ }
+  }
+  function _buangCache(store) {
+    _lupakan(store);
+    _siarkan(store);
+  }
+  /* Isi yang akan ditulis SAMA PERSIS dengan cache? Urutannya boleh beda (cache berurut kunci). */
+  function _samaIsi(lama, baru) {
+    if (lama.length !== baru.length) return false;
+    const hitung = new Map();
+    for (const o of lama) { const k = JSON.stringify(o); hitung.set(k, (hitung.get(k) || 0) + 1); }
+    for (const o of baru) { const k = JSON.stringify(o), n = hitung.get(k); if (!n) return false; hitung.set(k, n - 1); }
+    return true;
+  }
+  /* Sesudah gantiSemua selesai: cache lama diganti isi baru yang DIBACA dari store (urutan kunci, seperti
+     pembacaan biasa). Selama pembacaan ini berjalan pembaca masih mendapat cache lama. Bila ada yang membuang
+     cache sejak penulisan dimulai (put sesudah penjualan), cache tidak diisi: pembaca berikutnya membaca sendiri. */
+  function _sesudahGanti(store, nomor) {
+    _menulis[store]--;
+    _siarkan(store);
+    if (!CACHEABLE[store] || !_cache[store] || _nomor[store] !== nomor) { if (_nomor[store] !== nomor) delete _cache[store]; return Promise.resolve(); }
+    return tx(store, 'readonly').then((st) => bungkus(st.getAll())).then((isi) => {
+      if (_nomor[store] === nomor) _cache[store] = isi;
+    }, () => { _lupakan(store); });
   }
 
   return {
@@ -110,8 +137,13 @@ const DB = (() => {
     async get(store, key)  { return bungkus((await tx(store, 'readonly')).get(key)); },
     async all(store) {
       if (!CACHEABLE[store]) return bungkus((await tx(store, 'readonly')).getAll());
-      if (!_cache[store]) _cache[store] = await bungkus((await tx(store, 'readonly')).getAll());
-      return _cache[store].slice();
+      if (_cache[store]) return _cache[store].slice();
+      /* Tulisan yang datang SELAGI pembacaan ini berjalan membuang cache; hasil pembacaan yang lebih tua itu
+         tidak boleh mengisinya kembali (PAKET 452.5). */
+      const nomor = _nomor[store];
+      const isi = await bungkus((await tx(store, 'readonly')).getAll());
+      if (_nomor[store] === nomor && !_cache[store]) _cache[store] = isi;
+      return isi.slice();
     },
     async put(store, obj)  { _buangCache(store); return bungkus((await tx(store, 'readwrite')).put(obj)); },
     async del(store, key)  { _buangCache(store); return bungkus((await tx(store, 'readwrite')).delete(key)); },
@@ -138,17 +170,35 @@ const DB = (() => {
      * isi LAMA atau isi BARU — tidak pernah kosong. Bonusnya, transaksi yang
      * gagal di tengah dibatalkan seluruhnya dan isi lama tetap utuh; pola lama
      * meninggalkan store kosong kalau putBanyak gagal sesudah kosongkan.
+     *
+     * PAKET 452.5 (ADR-0734) — PEMBACA TIDAK MENUNGGU PENULISAN. Dulu cache dibuang di awal, jadi ketikan di
+     * Kasir selagi stok_cabang (12.000 baris) atau produk ditulis ulang mengantre di belakang transaksi ini:
+     * 3,6–9,2 detik per huruf. Kini cache LAMA tetap dipakai pembaca sampai penulisan selesai, lalu diganti isi
+     * baru (_sesudahGanti). Isi yang sama persis dengan cache tidak ditulis sama sekali. Gagal: cache dibuang,
+     * pembaca berikutnya membaca ulang (isi lama utuh, transaksinya batal). Tab lain diberi tahu saat SELESAI.
      */
     async gantiSemua(store, objs) {
-      _buangCache(store);
+      if (CACHEABLE[store] && _cache[store] && !_menulis[store] && _samaIsi(_cache[store], objs)) return objs.length;
       const db = await buka();
+      const nomor = _nomor[store];
+      _menulis[store] = (_menulis[store] || 0) + 1;
       return new Promise((res, rej) => {
-        const t = db.transaction(store, 'readwrite');
+        /* transaction() sendiri bisa MELEMPAR (koneksi sedang ditutup): penghitung penulis wajib turun lagi, kalau
+           tidak jalan pintas "isi sama persis" mati untuk store ini sampai halaman dimuat ulang (peninjau-rilis). */
+        let t;
+        try { t = db.transaction(store, 'readwrite'); } catch (e) { _menulis[store]--; _lupakan(store); return rej(e); }
         const st = t.objectStore(store);
-        st.clear();
-        objs.forEach(o => st.put(o));
-        t.oncomplete = () => res(objs.length);
-        t.onerror = () => rej(t.error);
+        let sebab = null, sudah = false;
+        const gagal = () => { if (sudah) return; sudah = true; _menulis[store]--; _lupakan(store); rej(sebab || t.error); };
+        t.oncomplete = () => { _sesudahGanti(store, nomor).then(() => res(objs.length)); };
+        t.onerror = gagal;
+        t.onabort = gagal;
+        /* Baris tanpa kunci membuat put() MELEMPAR, bukan menggagalkan transaksinya: tanpa abort() di sini
+           clear() di atasnya tetap tersimpan dan store-nya kosong. */
+        try {
+          st.clear();
+          objs.forEach(o => st.put(o));
+        } catch (e) { sebab = e; try { t.abort(); } catch (_) { gagal(); } }
       });
     },
 

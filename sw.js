@@ -6,7 +6,7 @@
  *   - Berkas aplikasi (HTML/CSS/JS) : cache-first  -> aplikasi selalu membuka instan
  *   - Panggilan API                 : network-only -> tidak pernah di-cache, agar data tak basi
  */
-const CACHE = 'possk-v1.442.0';
+const CACHE = 'possk-v1.443.0';
 const BERKAS = [
   './', './index.html',
   './css/app.min.css',
@@ -15,7 +15,7 @@ const BERKAS = [
      pernah dimuat halaman ini — dua salinan aplikasi di satu cache, dan yang
      dipakai bukan yang diuji. */
   './js/tema.min.js', './js/config.min.js', './js/db.min.js', './js/api.min.js', './js/bt.min.js', './js/pos.min.js',
-  './js/sync.min.js', './js/print.min.js', './js/label.min.js', './js/grafik.min.js',
+  './js/sync.min.js', './js/print.min.js', './js/label.min.js', './js/grafik.min.js', './js/toko.min.js',
   './js/admin.min.js', './js/app.min.js',
   './manifest.webmanifest',
   /* Catatan rilis Akun › Tentang (PAKET 429.2) — dibaca saat layar dibuka, juga tanpa internet. */

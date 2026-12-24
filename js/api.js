@@ -132,7 +132,7 @@ const API = (() => {
     'absen_hp_lokasi',
     'ping', 'tarik_master', 'shift_aktif', 'daftar_shift', 'laporan_shift',
     'stok_terkini', 'kartu_stok', 'daftar_kas', 'laporan_penjualan', 'laporan_nota', 'laporan_pelanggan', 'laporan_kunjungan', 'laporan_produk',
-    'laporan_diskon', 'laba_rugi', 'hpp_stok_minus', 'neraca', 'neraca_saldo', 'uji_kebenaran', 'ringkasan_dashboard',
+    'laporan_diskon', 'laba_rugi', 'hpp_stok_minus', 'neraca', 'neraca_saldo', 'uji_kebenaran', 'ringkasan_dashboard', 'denyut_nota',
     'daftar_produk', 'produk_satu', 'peta_sku', 'daftar_nama_sku', 'cek_hapus_produk', 'lencana_nav', 'produk_terjual', 'daftar_pelanggan',
     'daftar_supplier', 'daftar_user', 'daftar_peran', 'daftar_cabang_admin',
     'daftar_gaji', 'saldo_poin_gaji', 'poin_slip_gaji', 'daftar_kasbon', 'matriks_pulsa', 'daftar_aset', 'daftar_coa',
@@ -267,7 +267,7 @@ const API = (() => {
     /* pembacaan */
     'ping', 'tarik_master', 'shift_aktif', 'daftar_shift', 'laporan_shift',
     'stok_terkini', 'kartu_stok', 'daftar_kas', 'laporan_penjualan', 'laporan_nota', 'laporan_pelanggan', 'laporan_kunjungan', 'laporan_produk',
-    'laporan_diskon', 'laba_rugi', 'hpp_stok_minus', 'neraca', 'neraca_saldo', 'uji_kebenaran', 'ringkasan_dashboard',
+    'laporan_diskon', 'laba_rugi', 'hpp_stok_minus', 'neraca', 'neraca_saldo', 'uji_kebenaran', 'ringkasan_dashboard', 'denyut_nota',
     'daftar_produk', 'produk_satu', 'peta_sku', 'daftar_nama_sku', 'cek_hapus_produk', 'lencana_nav', 'produk_terjual', 'daftar_pelanggan',
     'daftar_supplier', 'daftar_user', 'daftar_peran', 'daftar_cabang_admin',
     'daftar_gaji', 'saldo_poin_gaji', 'poin_slip_gaji', 'daftar_kasbon', 'matriks_pulsa',
@@ -864,6 +864,9 @@ let _pernahJawab = false;
        bagian inti tergambar — tanpa itu layar mengunci diri selama peringkat
        dan stok dihitung, padahal angkanya sudah bisa dibaca. */
     dashboard:         (d, o) => panggil('ringkasan_dashboard', d, Object.assign({ timeout: 90000 }, o || {})),
+    /* Denyut nota (ADR-0735): ditanyakan kartu cabang Dashboard tiap 20 detik. LATAR (tidak mengunci layar) dan
+       TANPA coba-ulang: yang gagal diam saja, giliran berikutnya yang mencoba lagi. */
+    denyutNota:        (d) => panggil('denyut_nota', d, { latar: true, ulang: false, timeout: 15000 }),
     daftarProduk:      (d) => panggil('daftar_produk', d, { timeout: 90000 }),
     produkSatu:        (d) => panggil('produk_satu', d),
     petaSku:           (o) => panggil('peta_sku', {}, o || {}),

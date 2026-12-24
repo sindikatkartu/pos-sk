@@ -1,11 +1,11 @@
 [
   {
     "versi": "1.443.0",
-    "tanggal": null,
+    "tanggal": "2026-12-25",
     "isi": [
-      "Absensi: petugas dengan jam kerja sendiri kini bisa diberi jam khusus di Pengaturan Sistem, bagian Absensi; ia dihitung dari jamnya sendiri dan tidak ikut hutang jam.",
-      "Petugas tanpa foto bisa memilih satu dari delapan karakter; sisa poin kini menghitung seluruh poinnya, rupiah per poin diatur di Pengaturan Sistem, dan slip gaji cetak memuat rincian poinnya.",
-      "Poin & Performa, Shift, dan Produksi bagian Nomor bahan tidak lagi naik-turun saat memuat; menu ⋮ di Absensi dan Poin & Performa punya jalan pintas ke setelannya."
+      "Dashboard: tiap cabang kini satu kartu bergambar toko. Pengunjung datang tiap ada nota, struknya tercetak, lalu omzet, nota, dan kas masuk cabang itu bertambah saat itu juga; jam ramai dan kas masuk ada di kartu yang sama. Periode dan Cabang dipilih lewat dua tombol di kanan atas.",
+      "Mengetik di kotak cari Produk, Stok, Kasir, dan laporan tidak lagi tersendat, dan tabel panjang tampil lebih cepat; Poin & Performa, Shift, dan Produksi tidak lagi naik-turun saat memuat.",
+      "Absensi: petugas dengan jam kerja sendiri bisa diberi jam khusus di Pengaturan Sistem. Petugas tanpa foto bisa memilih satu dari delapan karakter; sisa poin menghitung seluruh poinnya, dan slip gaji cetak memuat rincian poinnya."
     ]
   },
   {

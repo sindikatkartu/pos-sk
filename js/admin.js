@@ -1333,14 +1333,12 @@ const Admin = (() => {
   let periodeDash = 'hari';
   /** Cabang yang ditampilkan dashboard: '*' = semua (perilaku lama), atau satu kode. */
   let cabangDash = '*';
-  /** Panel Filter di bar atas Dashboard terbuka? Diingat di sini karena barnya
-      digambar ulang tiap memuat: memilih periode tidak boleh menutup panelnya. */
-  let filterDashBuka = false;
 
   /* v1.182: pilihan periode Dashboard = daftar standar komponen Periode (pos.js),
      termasuk Bulan lalu dan Kustom… (rentang kustom dibatasi server 92 hari). */
   /* maksHari 92 = batas rentang kustom di server (11_Admin.gs) — kalender mematikan tanggal di luarnya (ADR-0637). */
-  const PERIODE_DASH = { id: 'periodeDash', dari: 'dashDari', sampai: 'dashSampai', judul: 'Periode', maksHari: 92 };
+  /* jangkar (ADR-0735): kalender Kustom menempel ke tombol Periode — kotak bawaannya tersembunyi. */
+  const PERIODE_DASH = { id: 'periodeDash', dari: 'dashDari', sampai: 'dashSampai', judul: 'Periode', maksHari: 92, jangkar: 'btnPeriodeDash' };
   let dashKustom = { dari: '', sampai: '' };
   /* periodeDash = periode yang DIMUAT. Ia baru menjadi 'kustom' saat rentangnya lengkap — satu penugasan
      bersama dashKustom (ADR-0637). Dulu "Kustom…" langsung mengisinya, dan setiap pemuatan lain (ganti
@@ -1512,11 +1510,6 @@ const Admin = (() => {
       baris: [{ label: 'Omzet', nilai: c.omzet, atribut: saringDash(d, 'Omzet Dashboard') }, { label: '(−) PPN', nilai: -c.ppn },
               { label: '(−) Retur', nilai: -c.retur }, { label: '(−) Harga pokok barang terjual', nilai: -c.hpp }],
       total: { label: 'Laba kotor', nilai: k.laba_kotor } });
-  }
-
-  function keteranganRentangDash(d) {
-    const r = (a, b) => (a === b ? tglTampil(a) : tglTampil(a) + ' – ' + tglTampil(b));
-    return `${r(d.dari, d.sampai)} · dibanding ${r(d.dari_lalu, d.sampai_lalu)}`;
   }
 
   /**
@@ -1962,11 +1955,13 @@ const Admin = (() => {
       <p class="petunjuk" style="margin:8px 0 0">${baris.length} baris. Tidak memanggil server — angkanya sama dengan yang di kartu.</p>`);
     if (cari) {
       const inp = $('#cariTabelDash');
-      inp.addEventListener('input', () => {
+      inp.addEventListener('input', (e) => tundaCari(() => {
+        const w = $('#isiTabelDash');
+        if (!w || !inp.isConnected) return;   // panelnya sudah ditutup selagi menunggu jeda
         const q = inp.value.toLowerCase().trim();
         const teks = (r) => kolom.map(k => k.render ? k.render(r) : String(r[k.kunci] ?? '')).join(' ').replace(/<[^>]+>/g, ' ').toLowerCase();
-        $('#isiTabelDash').innerHTML = tabelPolos(kolom, q ? baris.filter(r => teks(r).indexOf(q) !== -1) : baris, opsiTabel);
-      });
+        w.innerHTML = tabelPolos(kolom, q ? baris.filter(r => teks(r).indexOf(q) !== -1) : baris, opsiTabel);
+      }, e));
       fokusAwal(inp);   // PAKET 436.1 B3
     }
   }
@@ -2069,37 +2064,44 @@ const Admin = (() => {
       <h4>${judulDash(judul, sub)}</h4><div class="isi-cab">${isi}</div>${k ? kakiTabelDash(k[0], k[1]) : ''}</div>`; };
   const kosongCab = (teks) => `<div class="dr-kosong">${esc(teks)}</div>`;
 
-  function blokCabangDash(d) {
+  /** Warna tetap sebuah cabang: urutannya di dalam jenisnya, dari daftar cabang yang diurutkan. */
+  const warnaKodeDash = (k, semua) => { const j = jenisCabDash(k);
+    return temaDash(WARNA_CAB_DASH[j][semua.filter(c => jenisCabDash(c) === j).indexOf(k)] || '#6e7781'); };
+  /** Susun cabDash dari muatan inti. Dipanggil SEBELUM templat Dashboard: kartu cabang (kartuTokoDash) digambar
+      di atas Perlu perhatian, blok Penjualan (blokCabangDash) di bawahnya — keduanya membaca cabDash yang sama. */
+  function siapkanCabDash(d) {
     const pc = ((d && d.per_cabang) || []).filter(c => c && c.cabang);
     cabDash = null;
-    /* Juga untuk SATU cabang sejak bagian 294 — kartu Tren & Jam ramai lama
-       dibuang, jadi tanpa blok ini dashboard satu cabang tidak punya keduanya. */
-    if (!pc.length) return '';
+    /* Juga untuk SATU cabang sejak bagian 294. */
+    if (!pc.length) return;
     const semua = Array.from(new Set(daftarKodeCabang().concat(pc.map(c => c.cabang)))).sort(urutNama);
     const grup = ['eceran', 'grosir', ''].map(j => ({ jenis: j, label: LABEL_JENIS_DASH[j],
       kode: pc.filter(c => jenisCabDash(c.cabang) === j).map(c => c.cabang) })).filter(g => g.kode.length);
     cabDash = {
-      pc, grup, shift: (d && d.shift_terbuka) || [],
+      pc, grup, shift: (d && d.shift_terbuka) || [], inti: d, masa: masaDash(), J: null,
       adaMargin: pc.some(c => c.laba_kotor !== undefined),
-      warna: (k) => { const j = jenisCabDash(k);
-        return temaDash(WARNA_CAB_DASH[j][semua.filter(c => jenisCabDash(c) === j).indexOf(k)] || '#6e7781'); }
+      warna: (k) => warnaKodeDash(k, semua)
     };
+    /* Nota denyut yang struknya belum sampai saat kartunya diganti: dihitung sekarang (ADR-0735). */
+    serapDenyutTunda(d);
+  }
+  function blokCabangDash(d) {
+    if (!cabDash || cabDash.inti !== d) siapkanCabDash(d);
+    if (!cabDash) return '';
+    const { grup } = cabDash;
     const duaJenis = grup.length === 2 && grup.every(g => g.jenis);
     const rangka = rangkaBaris(4, ['80%', '62%', '74%', '56%']);
-    /* Tren · Jam ramai · Kas masuk PALING ATAS, di atas Cabang sekilas —
-       keputusan pemilik 1 Okt 2026 (bagian 291), semua ukuran layar. */
-    /* PAKET 436.5: Umur piutang per cabang DIBUANG (pemilik 17 Des 2026: usahanya jarang berpiutang) — angka
-       piutang tetap ada sebagai angka pilihan "Piutang beredar" dan lencana Perlu perhatian. Laba kotor 6 bulan
-       jadi kartu sendiri (dulu tab di kartu Tren), sebaris Ecer vs grosir di PC (2 : 1). */
+    /* PAKET 451.7 (ADR-0735): Jam ramai, Kas masuk, dan Cabang sekilas pindah ke kartu cabang bergambar toko.
+       Baris Penjualan = Tren per cabang · Laba kotor · Ecer vs grosir: sebaris sama tinggi di >= 1101 px, Tren
+       selebar baris lalu dua berdampingan di 621–1100 px. Ecer vs grosir hanya bila KEDUA jenis tampil — satu
+       cabang atau satu kelompok tidak punya pembanding. */
     const adaEg = duaJenis, adaLaba = cabDash.adaMargin;
     return `<div class="dash-cabang" id="dashCabang">
-      <div class="petak-cab petak-cab-3">
+      <div class="petak-cab petak-jual" style="--k:${1 + (adaLaba ? 1 : 0) + (adaEg ? 1 : 0)}">
         ${kartuTrenCab('30 hari · jt', rangka)}
-        ${kartuJamCab()}
-        ${kartuKasCab()}
+        ${adaLaba ? kartuLabaCab() : ''}
+        ${adaEg ? kartuEcerGrosirCab() : ''}
       </div>
-      ${kartuSekilasCab()}
-      ${adaEg || adaLaba ? `<div class="petak-cab petak-eg-laba${adaEg && adaLaba ? '' : ' satu'}">${adaEg ? kartuEcerGrosirCab() : ''}${adaLaba ? kartuLabaCab() : ''}</div>` : ''}
       ${kartuCab('cabTerlaris', 'Terlaris per cabang', 'qty', rangka)}
       <div class="petak-cab petak-cab-${grup.length}">
         ${grup.map(g => kartuCab('cabKat-' + (g.jenis || 'semua'), g.jenis ? 'Kategori ' + g.label.toLowerCase() : 'Kategori per jenis',
@@ -2109,27 +2111,259 @@ const Admin = (() => {
     </div>`;
   }
 
-  /* Laba kotor 6 bulan (PAKET 436.5): grafiknya digambar isiLabaCab begitu muatan grafik 30 hari tiba. */
-  const kartuLabaCab = () => kartuCab('cabLaba', 'Laba kotor', '6 bulan · ' + (bolehCabangDash() ? 'semua cabang' : 'cabang ' + APP_STATE.cabang),
-    '<div class="kotak-laba"><div id="gLabaCab">' + rangkaBaris(4, ['80%', '62%', '74%', '56%']) + '</div></div>');
+  /* Laba kotor 6 bulan (PAKET 436.5; batang sejak PAKET 451.7): digambar isiLabaCab begitu muatan grafik tiba. */
+  const kartuLabaCab = (sub, isi) => kartuCab('cabLaba', 'Laba kotor', sub || '6 bulan · jt',
+    '<div class="kotak-laba" id="gLabaCab">' + (isi || rangkaBaris(4, ['80%', '62%', '74%', '56%'])) + '</div>');
 
-  function kartuSekilasCab() {
-    const { pc } = cabDash;
-    return kartuCab('cabSekilas', 'Cabang sekilas', 'vs periode lalu', `<div class="petak-sub kol-${Math.min(pc.length, 5)}">${pc.map(c => {
-      const j = jenisCabDash(c.cabang);
-      const margin = c.laba_kotor !== undefined && c.omzet > 0 ? c.laba_kotor / c.omzet * 100 : null;
-      const sh = cabDash.shift.find(s => s.cabang === c.cabang);
-      return `<div class="sub-cab" style="--c:${cabDash.warna(c.cabang)}" data-cab="${esc(c.cabang)}">
-        <div class="sub-atas"><strong>${esc(c.cabang)}</strong>${j ? lencanaDash(LABEL_JENIS_DASH[j], '') : ''}
-          <span class="titik-shift${sh ? ' buka' : ''}" title="${sh ? 'Ada shift terbuka' : 'Tidak ada shift terbuka'}"></span></div>
-        <div class="sub-besar">${rp(c.omzet)}</div>
-        <div class="sub-baris">${c.omzet_lalu === undefined ? '<span></span>' : (lencanaSelisih(c.omzet, c.omzet_lalu) || '<span></span>')}<span class="spark-cab" data-spark="${esc(c.cabang)}"></span></div>
-        <div class="sub-baris"><span>${c.nota} nota</span>${margin !== null ? `<span>margin <b>${desimalTampil(margin, 1)}%</b></span>` : ''}</div>
-        <div class="sub-garis"></div>
-        ${/* Baris Piutang DIBUANG (PAKET 436.5) — piutang jadi angka pilihan dan lencana Perlu perhatian. */''}
-        <div class="sub-baris" data-shift="${esc(c.cabang)}"><span>Shift</span><b>${sh ? 'buka · ' + esc(sh.nama || sh.id_user) + ' ' + esc(jamIsoDash(sh.buka)) : 'tidak ada yang buka'}</b></div>
+  /* ==================== KARTU CABANG BERGAMBAR TOKO (ADR-0735, Paket 451) ====================
+     Satu kartu menggantikan Cabang sekilas, Jam ramai per cabang, dan Kas masuk per cabang: gambar toko
+     (toko.js) di atas, satu kolom per cabang di bawahnya, kaki "Kas masuk semua cabang". Angka di kolomnya
+     milik berkas ini; toko.js hanya menggambar dan memberi tahu saat struk sebuah nota sampai di kolomnya. */
+  const jj2 = (j) => String(j).padStart(2, '0');
+  /** Rentang periode yang sedang dimuat, menurut tanggal perangkat. */
+  const rentangDash = () => (periodeDash === 'kustom' && dashKustom.dari && dashKustom.sampai)
+    ? { dari: dashKustom.dari, sampai: dashKustom.sampai } : rentangPeriode(periodeDash === 'kustom' ? 'hari' : periodeDash);
+  /** masa: 'hari' = Filter Hari ini · 'kini' = periode lain yang memuat hari ini · 'lewat' = sudah lewat. */
+  function masaDash() {
+    const r = rentangDash(), h = tanggalLokal(new Date());
+    const hari = Math.max(1, Math.round((new Date(r.sampai + 'T00:00:00') - new Date(r.dari + 'T00:00:00')) / 864e5) + 1);
+    return { dari: r.dari, sampai: r.sampai, hari, masa: r.sampai < h ? 'lewat' : (r.dari === h ? 'hari' : 'kini') };
+  }
+  /* Omzet SAAT DIHITUNG SERVER. Nota yang masuk lewat denyut menambah omzet, tetapi laba dan pembandingnya baru
+     ikut pada penyegaran berikutnya — margin dan persen selisih dihitung dari omzet awal supaya tidak bergeser
+     hanya karena kartunya digambar ulang (tema, layar diputar). */
+  const omzetAwalDash = (c) => (c._o0 !== undefined ? c._o0 : c.omzet);
+  const warnaMetodeDash = (k) => temaDash(WARNA_METODE_DASH[k]);
+  /** Kas masuk satu cabang per kelompok metode (transfer_bca dst. ikut "transfer"). */
+  const metodeCabDash = (c) => { const o = {};
+    if (c && c.metode && typeof c.metode === 'object') Object.keys(c.metode).forEach(m => { const k = metodeDasarDash(m); o[k] = (o[k] || 0) + (Number(c.metode[m]) || 0); });
+    return o; };
+  const totalKasCabDash = (c) => Object.values(metodeCabDash(c)).reduce((a, b) => a + b, 0);
+  const kasTerbesarDash = () => Math.max(0, ...cabDash.pc.map(totalKasCabDash));
+  /** Sumbu jam = JAM BUKA, tetap; penjualan di luar jam buka melebarkannya — tidak pernah dibuang (bagian 336). */
+  function sumbuJamDash(pc) {
+    let a = JAM_BUKA_DASH[0], b = JAM_BUKA_DASH[1];
+    pc.forEach(c => { if (Array.isArray(c.jam_nota) && c.jam_nota.length === 24) c.jam_nota.forEach((v, j) => { if (Number(v) > 0) { a = Math.min(a, j); b = Math.max(b, j); } }); });
+    const J = [];
+    for (let j = a; j <= b; j++) J.push(j);
+    return J;
+  }
+  /** Isi bagian Kas masuk satu kolom. Batangnya SEBANDING NOMINAL: cabang terbesar penuh (PAKET 430.11). */
+  function kasTokoDash(c, terbesar) {
+    const o = metodeCabDash(c), urut = Object.keys(WARNA_METODE_DASH).filter(k => o[k] > 0), tot = urut.reduce((a, k) => a + o[k], 0);
+    return `<p class="tk-baris"><span>Kas masuk</span><b data-kas-total>${esc(ribuan(tot))}</b></p>
+      <div class="tk-ksb">${urut.map(k => `<i style="width:${terbesar > 0 ? (o[k] / terbesar * 100).toFixed(2) : 0}%;background:${warnaMetodeDash(k)}" title="${esc(labelMetodeDash(k) + ' ' + rpTeks(o[k]))}"></i>`).join('')}</div>
+      <div class="tk-ksr">${urut.map(k => `<span><i style="background:${warnaMetodeDash(k)}"></i>${esc(labelMetodeDash(k))} ${esc(jtDash(o[k]))}</span>`).join('')}</div>`;
+  }
+  /** Kaki kartu: kas masuk semua cabang dan porsi tiap metode. Urutan metode baku (ADR-0634). */
+  function kakiTokoDash() {
+    const total = {};
+    cabDash.pc.forEach(c => { const o = metodeCabDash(c); Object.keys(o).forEach(k => { total[k] = (total[k] || 0) + o[k]; }); });
+    const urut = Object.keys(WARNA_METODE_DASH).filter(k => total[k] > 0), T = urut.reduce((a, k) => a + total[k], 0);
+    return `<span>Kas masuk semua cabang <strong data-kas-semua>${rp(T)}</strong></span>` + urut.map(k =>
+      `<span data-kas-metode="${k}"><i style="background:${warnaMetodeDash(k)}"></i>${esc(labelMetodeDash(k))} <b>${T > 0 ? Math.round(total[k] / T * 100) : 0}%</b> ${esc(jtDash(total[k]))}</span>`).join('');
+  }
+  function kolomTokoDash(c, J, terbesar) {
+    const kode = esc(c.cabang), j = jenisCabDash(c.cabang), M = cabDash.masa, lewat = M.masa === 'lewat';
+    const o0 = omzetAwalDash(c);
+    const margin = c.laba_kotor !== undefined && o0 > 0 ? c.laba_kotor / o0 * 100 : null;
+    const sh = cabDash.shift.find(s => s.cabang === c.cabang);
+    const jam = Array.isArray(c.jam_nota) && c.jam_nota.length === 24 ? J.map(x => Number(c.jam_nota[x]) || 0) : null;
+    const mx = jam ? Math.max(...jam) : 0, pk = jam ? jam.indexOf(mx) : -1;
+    /* Periode yang sudah lewat: titik shift dan baris Shift tidak berarti lagi — gantinya rata-rata sehari
+       (omzet dibagi jumlah hari periode). Satu hari (Kemarin): barisnya tidak ada. */
+    const bawah = lewat
+      ? (M.hari > 1 ? `<p class="tk-baris tk-g" data-rata-hari><span>Rata-rata sehari</span><b>${rp(c.omzet / M.hari)}</b></p>` : '')
+      : `<p class="tk-baris tk-g" data-shift="${kode}"><span>Shift</span><b>${sh ? 'buka · ' + esc(sh.nama || sh.id_user) + ' ' + esc(jamIsoDash(sh.buka)) : 'tidak ada yang buka'}</b></p>`;
+    /* Satu batang = jumlah nota pada jam itu (1 nota = 1 kunjungan, ADR-0635). Filter Hari ini: mengetuk
+       batangnya memutar ulang gambar mulai jam itu. */
+    const batang = jam ? `<div class="tk-mj${M.masa === 'hari' ? ' bisa' : ''}" data-jam-cab="${kode}" role="img" aria-label="Nota per jam ${kode}">${jam.map((v, i) =>
+        `<i style="height:${mx > 0 ? (v / mx * 100).toFixed(1) : 0}%" title="${jj2(J[i])}:00 · ${v} nota"></i>`).join('')}</div>
+      <div class="tk-mj-ket"><span>${jj2(J[0])}</span><span>${mx > 0 ? (M.hari > 1 ? 'Rata-rata ramai ' : 'Ramai jam ') + '<b>' + jj2(J[pk]) + ':00</b>' : 'Belum ada nota'}</span><span>${jj2(J[J.length - 1])}</span></div>` : '';
+    return `<div class="tk-kol" style="--c:${cabDash.warna(c.cabang)}" data-cab="${kode}">
+        <div class="tk-b1">
+          <p class="tk-atas"><b>${kode}</b>${j ? lencanaDash(LABEL_JENIS_DASH[j], '') : ''}${lewat ? '' : `<span class="titik-shift${sh ? ' buka' : ''}" title="${sh ? 'Ada shift terbuka' : 'Tidak ada shift terbuka'}"></span>`}</p>
+          <p class="tk-omzet" data-omzet>${rp(c.omzet)}</p>
+          <p class="tk-baris">${c.omzet_lalu === undefined ? '<span></span>' : (lencanaSelisih(o0, c.omzet_lalu) || '<span></span>')}<span class="spark-cab" data-spark="${kode}"></span></p>
+          <p class="tk-baris"><span data-nota>${Number(c.nota) || 0} nota</span>${margin !== null ? `<span>margin <b>${desimalTampil(margin, 1)}%</b></span>` : ''}</p>
+        </div>
+        <div class="tk-b2">${bawah}${batang}</div>
+        ${c.metode && typeof c.metode === 'object' ? `<div class="tk-ks" data-kas>${kasTokoDash(c, terbesar)}</div>` : ''}
       </div>`;
-    }).join('')}</div>`);
+  }
+  /* Bukan .kartu-cab dan tanpa h4: di HP kartu ini selalu terbuka (lipatKartuDash hanya melipat kartu ber-h4).
+     Lebih dari lima cabang: kolomnya pindah baris dan gambarnya boleh digulir di dalam kartu. */
+  function kartuTokoDash() {
+    if (!cabDash) return '';
+    const { pc } = cabDash, n = pc.length, J = cabDash.J = sumbuJamDash(pc), terbesar = kasTerbesarDash();
+    return `<div class="kartu kartu-toko" id="cabToko">
+      <div class="tk-gulir"><div class="tk-adegan" id="tokoDash"${n > 5 ? ` style="min-width:${n * 150}px"` : ''} role="img" aria-label="Gambar toko tiap cabang. Tiap pembeli yang datang berarti satu nota; angkanya ada di bawah gambar."></div></div>
+      <div class="tk-sela${n === 1 ? ' satu' : ''}${n > 5 ? ' banyak' : ''}${n > 1 && n % 2 ? ' ganjil' : ''}" id="selaToko" style="--n:${Math.min(n, 5)}">${pc.map(c => kolomTokoDash(c, J, terbesar)).join('')}</div>
+      ${n > 1 ? `<div class="tk-kaki" id="kakiToko">${kakiTokoDash()}</div>` : ''}</div>`;
+  }
+  /** Bagian Kas masuk semua kolom dan kakinya digambar ulang: batang tiap cabang sebanding cabang TERBESAR. */
+  function segarKasToko() {
+    if (!cabDash) return;
+    const t = kasTerbesarDash();
+    cabDash.pc.forEach(c => { const el = $('#selaToko > [data-cab="' + pakaiDash(c.cabang) + '"] [data-kas]'); if (el) el.innerHTML = kasTokoDash(c, t); });
+    const kk = $('#kakiToko'); if (kk) kk.innerHTML = kakiTokoDash();
+  }
+
+  /* Syarat hidup gambar dan denyut = syarat penyegaran Dashboard (app.js: Dashboard terbuka, tab terlihat, layar
+     tidak terkunci, online). Di panggung uji tanpa app.js: cukup tab terlihat. */
+  const dashHidupKini = () => (typeof dashHidup === 'function' ? !!dashHidup() : document.visibilityState === 'visible');
+  /* Putar cepat hari ini SEKALI per muat halaman. Kartu yang digambar ulang dalam 10 detik pertama (angka
+     tersimpan diganti angka segar) masih boleh memulainya lagi; sesudah selesai atau lewat 10 detik: Langsung. */
+  let tokoPutarMulai = 0, tokoPutarSelesai = false;
+  function tandaiJamToko(h) {
+    if (h === null) tokoPutarSelesai = true;
+    $$('#selaToko .tk-mj').forEach(m => Array.from(m.children).forEach((b, i) => b.classList.toggle('nanti', h !== null && i > h)));
+  }
+  function pasangTokoDash() {
+    const akar = $('#tokoDash');
+    if (!akar || !cabDash) return;
+    if (typeof TokoDash === 'undefined') { akar.parentNode.hidden = true; return; }
+    const { pc, J } = cabDash, M = cabDash.masa;
+    const putar = M.masa === 'hari' && !tokoPutarSelesai && (!tokoPutarMulai || Date.now() - tokoPutarMulai < 10000);
+    if (putar && !tokoPutarMulai) tokoPutarMulai = Date.now();
+    TokoDash.pasang(akar, {
+      toko: pc.map(c => ({ kode: c.cabang, warna: cabDash.warna(c.cabang), grosir: jenisCabDash(c.cabang) === 'grosir',
+        jam: M.masa === 'hari' && Array.isArray(c.jam_nota) && c.jam_nota.length === 24 ? J.map(x => Number(c.jam_nota[x]) || 0) : [] })),
+      buka: J[0], mode: M.masa === 'lewat' ? 'diam' : (putar ? 'putar' : 'langsung'),
+      label: periodeDash === 'kemarin' ? 'Kemarin' : 'Rata-rata sehari',
+      kartu: $('#cabToko'),
+      sasaran: (s) => { const k = $$('#selaToko > .tk-kol')[s]; return k ? k.querySelector('[data-omzet]') : null; },
+      saatTiba: (n) => terapkanDenyut(n.asal),
+      saatJam: tandaiJamToko,
+      berhenti: () => !dashHidupKini()
+    });
+    if (putar && !TokoDash.keadaan().jalan) tokoPutarSelesai = true;   // tidak ada yang diputar (belum ada nota, gambar diam)
+    if (!denyutPewaktu && !denyutJalan) jadwalDenyut(false);
+  }
+  /* Mengetuk batang jam (hanya Filter Hari ini): putar ulang gambar mulai jam itu. */
+  document.addEventListener('click', (e) => {
+    const m = e.target && e.target.closest && e.target.closest('#selaToko .tk-mj.bisa');
+    if (!m || typeof TokoDash === 'undefined' || !m.children.length) return;
+    const r = m.getBoundingClientRect(), n = m.children.length;
+    TokoDash.putarDari(Math.max(0, Math.min(n - 1, Math.floor((e.clientX - r.left) / (r.width || 1) * n))));
+  });
+
+  /* ---------- DENYUT NOTA (ADR-0735, Paket 451.3–451.5) ----------
+     Server menyimpan ringkasan nota yang baru diterima di cache (07_Sales.gs); kartu ini menanyakannya tiap
+     20 detik. TIGA BATAS: (1) berhenti bila Dashboard ditutup, tab tersembunyi, layar terkunci, atau offline —
+     saat kembali bertanya sekali langsung; (2) 10 menit tanpa nota baru → tiap 1 menit, kembali 20 detik begitu
+     ada nota; (3) tidak pernah bertumpuk, dan yang gagal diam tanpa pesan. Periode yang sudah lewat tidak bertanya.
+     TIDAK DIHITUNG DUA KALI: nota hanya ditambahkan bila capnya (w) lebih baru daripada waktu hitung muatan inti
+     (waktu_hitung) dan uuid-nya belum pernah diterapkan pada muatan itu (d._denyut). Selangnya dibaca dari CONFIG
+     supaya uji bisa memendekkannya. */
+  const selangDenyut = (kunci, bawaan) => (typeof CONFIG !== 'undefined' && Number(CONFIG[kunci]) > 0 ? Number(CONFIG[kunci]) : bawaan);
+  let denyutPewaktu = 0, denyutJalan = false, denyutNotaAkhir = Date.now(), denyutTunda = {};
+  /** Nota x BELUM terhitung pada muatan d: capnya lebih baru daripada waktu hitung server, dan uuid-nya belum
+      diterapkan pada muatan itu. Satu syarat untuk terimaDenyut dan hitungDenyut. */
+  const notaBaruDenyut = (d, x) => !!(d && x && x.u) &&
+    !(d._denyut && d._denyut[x.u]) && Number(x.w) > Number(d.waktu_hitung);
+  /** Tanggal nota x termasuk periode yang tampil (M = cabDash.masa), dan periode itu memuat hari ini. Nota offline
+      bertanggal lama tidak termasuk angka yang tampil. Satu syarat untuk terimaDenyut dan serapDenyutTunda. */
+  const dalamMasaDenyut = (M, x) => { const tg = String((x && x.tg) || '').substring(0, 10);
+    return !!M && M.masa !== 'lewat' && !(tg && (tg < M.dari || tg > M.sampai)); };
+  /** Tambahkan satu nota ke muatan inti. false = sudah pernah, sudah terhitung server, atau bukan cabang yang tampil. */
+  function hitungDenyut(d, kode, x) {
+    if (!notaBaruDenyut(d, x)) return false;
+    d._denyut = d._denyut || {};
+    const c = (d.per_cabang || []).find(z => z && z.cabang === kode);
+    if (!c) return false;
+    d._denyut[x.u] = 1;
+    const t = Number(x.t) || 0, k = d.kini || d.hari_ini;
+    if (c._o0 === undefined) c._o0 = Number(c.omzet) || 0;
+    c.omzet = (Number(c.omzet) || 0) + t;
+    c.nota = (Number(c.nota) || 0) + 1;
+    if (!c.metode || typeof c.metode !== 'object') c.metode = {};
+    (Array.isArray(x.m) ? x.m : []).forEach(p => { if (p && p[0]) c.metode[p[0]] = (Number(c.metode[p[0]]) || 0) + (Number(p[1]) || 0); });
+    if (k) { k.omzet = (Number(k.omzet) || 0) + t; k.nota = (Number(k.nota) || 0) + 1; }
+    return true;
+  }
+  /** Nota yang struknya belum sampai di kolom saat kartu digambar ulang: dihitung sekarang, tanpa gambar. */
+  function serapDenyutTunda(d) {
+    const t = denyutTunda; denyutTunda = {};
+    /* Periode bisa sudah DIGANTI selagi pembelinya berjalan (Hari ini → Kemarin): nota hari ini tidak boleh
+       masuk ke angka periode yang tidak memuatnya (temuan peninjau-rilis). Yang dibuang di sini ditanyakan
+       lagi saat periodenya kembali — capnya tetap lebih baru daripada waktu hitung muatan itu. */
+    Object.keys(t).forEach(u => { if (dalamMasaDenyut(cabDash && cabDash.masa, t[u].x)) hitungDenyut(d, t[u].kode, t[u].x); });
+  }
+  /** Struk sebuah nota sampai di kolomnya: omzet, nota, dan kas masuk cabang bertambah BERSAMA Omzet dan Nota
+      panel Hari ini. Persen, margin, dan laba menunggu penyegaran berikutnya. */
+  function terapkanDenyut(a) {
+    if (!a || !a.x) return;
+    delete denyutTunda[a.x.u];
+    const d = cabDash && cabDash.inti;
+    if (!d || !hitungDenyut(d, a.kode, a.x)) return;
+    const c = cabDash.pc.find(z => z.cabang === a.kode), k = d.kini || d.hari_ini;
+    const kol = $('#selaToko > [data-cab="' + pakaiDash(a.kode) + '"]');
+    if (kol && c) {
+      const om = kol.querySelector('[data-omzet]'), nt = kol.querySelector('[data-nota]');
+      if (om) { om.innerHTML = rp(c.omzet); om.classList.remove('tk-baru'); void om.offsetWidth; om.classList.add('tk-baru'); }
+      if (nt) nt.textContent = c.nota + ' nota';
+    }
+    segarKasToko();
+    tulisAngkaHariDash(d);
+  }
+  /** Omzet dan Nota panel Hari ini ditulis ulang dari muatan inti — angkanya saja; persennya menunggu penyegaran. */
+  function tulisAngkaHariDash(d) {
+    const k = d && (d.kini || d.hari_ini);
+    if (!k) return;
+    const omz = $('#panelHari .hari-kiri > .mini .mini-nilai');
+    if (omz) omz.innerHTML = rp(k.omzet);
+    $$('#kotakHari .mini').forEach(m => { const l = m.querySelector('.mini-label'), v = m.querySelector('.mini-nilai');
+      if (l && v && l.textContent.trim() === 'Nota') v.textContent = k.nota; });
+  }
+  function terimaDenyut(r) {
+    const d = cabDash.inti, M = cabDash.masa;
+    let baru = 0;
+    Object.keys(r.nota || {}).forEach(kode => {
+      const s = cabDash.pc.findIndex(c => c.cabang === kode);
+      if (s < 0 || !Array.isArray(r.nota[kode])) return;
+      r.nota[kode].forEach(x => {
+        if (!notaBaruDenyut(d, x) || denyutTunda[x.u]) return;
+        /* Nota di luar periode Filter (nota offline bertanggal lama) tidak termasuk angka yang tampil. */
+        if (!dalamMasaDenyut(M, x)) return;
+        baru++;
+        const m = (Array.isArray(x.m) ? x.m : []).filter(p => p && Number(p[1]) > 0);
+        const a = denyutTunda[x.u] = { kode, x };
+        /* Nota offline yang terlambat lebih dari 10 menit (x.l): angkanya bertambah tanpa pembeli dan struk. */
+        const n = { s, asal: a, cara: m.length > 1 ? 'Campuran' : (m[0] ? labelMetodeDash(metodeDasarDash(m[0][0])) : ''),
+          brg: x.b, lain: x.n, total: x.t, tanpaStruk: !!x.l };
+        if (typeof TokoDash === 'undefined' || !TokoDash.nota(n)) terapkanDenyut(a);
+      });
+    });
+    if (baru) denyutNotaAkhir = Date.now();
+  }
+  const bolehDenyut = () => !!(cabDash && cabDash.masa.masa !== 'lewat' && cabDash.inti && Number(cabDash.inti.waktu_hitung) > 0
+    && typeof API.denyutNota === 'function' && $('#cabToko') && dashHidupKini());
+  function jadwalDenyut(segera) {
+    clearTimeout(denyutPewaktu); denyutPewaktu = 0;
+    if (!bolehDenyut()) return;                               // berhenti; dibangunkan bangunDenyut atau pemuatan berikutnya
+    const sepi = Date.now() - denyutNotaAkhir >= selangDenyut('DENYUT_SEPI_SESUDAH_MS', 600000);
+    denyutPewaktu = setTimeout(tanyaDenyut, segera ? 0 : (sepi ? selangDenyut('DENYUT_SEPI_MS', 60000) : selangDenyut('DENYUT_MS', 20000)));
+  }
+  async function tanyaDenyut() {
+    denyutPewaktu = 0;
+    if (denyutJalan || !bolehDenyut()) return;                // satu pertanyaan pada satu waktu
+    denyutJalan = true;
+    const asal = cabDash;
+    try {
+      const r = await API.denyutNota({ cabang: asal.pc.map(c => c.cabang).join(','), sejak: Number(asal.inti.waktu_hitung) });
+      /* r.denyut = penanda bahwa kode denyut yang menjawab (bukan halaman lain yang kebetulan berbentuk benar). */
+      if (r && r.denyut === 1 && r.nota && cabDash === asal && $('#cabToko')) terimaDenyut(r);
+    } catch (e) { /* gagal = diam; giliran berikutnya mencoba lagi */ }
+    denyutJalan = false;
+    jadwalDenyut(false);
+  }
+  /** Dipanggil app.js saat tab terlihat lagi, kunci layar dibuka, atau koneksi kembali: bertanya sekali langsung. */
+  function bangunDenyut() {
+    if (typeof TokoDash !== 'undefined') TokoDash.periksa();
+    /* Pewaktu yang masih menunggu dibatalkan jadwalDenyut: kembali ke layar = bertanya SEKARANG, bukan menunggu sisa
+       selangnya; dan kabar yang sama saat tab disembunyikan menghentikan pewaktunya (bolehDenyut sudah false). */
+    if (!denyutJalan) jadwalDenyut(true);
   }
 
   /** Half pie SVG (PAKET 436.5 — menggantikan donat penuh): celah 2 px antar potong, dari kiri ke kanan
@@ -2157,25 +2391,27 @@ const Admin = (() => {
     const g = cabDash.grup.map(x => {
       const cs = cabDash.pc.filter(c => x.kode.includes(c.cabang));
       const s = (k) => cs.reduce((a, c) => a + (Number(c[k]) || 0), 0);
-      return { ...x, omzet: s('omzet'), nota: s('nota'),
+      return { ...x, omzet: s('omzet'), nota: s('nota'), awal: cs.reduce((a, c) => a + (Number(omzetAwalDash(c)) || 0), 0),
                lalu: cs.every(c => c.omzet_lalu !== undefined) ? s('omzet_lalu') : null,
                laba: cabDash.adaMargin ? s('laba_kotor') : null, warna: temaDash(WARNA_JENIS_DASH[x.jenis]) };
     });
     const tot = g.reduce((a, x) => a + x.omzet, 0);
+    /* PAKET 451.7: setengah lingkaran di ATAS, kotak Ecer dan Grosir di bawahnya sama tinggi (dulu tiga lajur
+       berdampingan). "Rata-rata/nota" jadi "Rata-rata". Margin dan selisih dari omzet awal (omzetAwalDash). */
     return kartuCab('cabEcerGrosir', 'Ecer vs grosir', 'porsi omzet', `<div class="eg-cab">
       <div class="eg-donat">${/* PAKET 436.5: half pie, persen jenis PERTAMA (ecer) di dalam lengkungnya; legenda tanpa persen. */
         setengahDonat(g.map(x => ({ l: x.label + ' ' + rpTeks(x.omzet), v: x.omzet, c: x.warna })), 210, 'Porsi omzet ' + g.map(x => x.label.toLowerCase()).join(' dan '),
           `<b>${tot > 0 ? Math.round(g[0].omzet / tot * 100) : 0}%</b><small>omzet dari ${esc(g[0].label.toLowerCase())}</small>`)}
         <div class="leg-cab">${g.map(x => `<span><i style="background:${x.warna}"></i>${esc(x.label)}</span>`).join('')}</div></div>
-      ${g.map(x => `<div class="sub-cab" style="--c:${x.warna}">
+      <div class="eg-dua">${g.map(x => `<div class="sub-cab" style="--c:${x.warna}">
         <div class="sub-atas"><strong>${esc(x.label)}</strong><span class="sub-ket">${esc(x.kode.join(' · '))}</span></div>
         <div class="sub-besar">${rp(x.omzet)}</div>
-        <div class="sub-baris">${x.lalu === null ? '<span></span>' : (lencanaSelisih(x.omzet, x.lalu) || '<span></span>')}</div>
+        <div class="sub-baris">${x.lalu === null ? '<span></span>' : (lencanaSelisih(x.awal, x.lalu) || '<span></span>')}</div>
         <div class="sub-baris"><span>Nota</span><b>${x.nota}</b></div>
-        <div class="sub-baris"><span>Rata-rata/nota</span><b>${rp(x.nota ? x.omzet / x.nota : 0)}</b></div>
+        <div class="sub-baris"><span>Rata-rata</span><b>${rp(x.nota ? x.omzet / x.nota : 0)}</b></div>
         ${x.laba !== null ? `<div class="sub-baris"><span>Laba kotor</span><b>${rp(x.laba)}</b></div>
-        <div class="sub-baris"><span>Margin</span><b>${x.omzet > 0 ? desimalTampil(x.laba / x.omzet * 100, 1) : '0,0'}%</b></div>` : ''}
-      </div>`).join('')}</div>`);
+        <div class="sub-baris"><span>Margin</span><b>${x.awal > 0 ? desimalTampil(x.laba / x.awal * 100, 1) : '0,0'}%</b></div>` : ''}
+      </div>`).join('')}</div></div>`);
   }
 
   /** Jam buka toko, diukur dari nota 30 hari semua cabang (rutin 336, 5 Okt
@@ -2183,98 +2419,10 @@ const Admin = (() => {
       buka tidak tercatat di mana pun, dan sumbunya melebar sendiri bila ada
       penjualan di luar rentang ini. */
   const JAM_BUKA_DASH = [8, 22];
-  function kartuJamCab() {
-    /* KUNJUNGAN per jam (ADR-0635, PAKET 8.4, pemilik: "satu parameter saja hanya kunjungan"):
-       satu batang = jumlah nota pada jam itu (1 nota = 1 kunjungan). Menggantikan dua batang
-       omzet + nota bagian 391. Server lama tanpa jam_nota: "Belum tersedia", bukan batang omzet. */
-    const SUB = 'kunjungan per jam';
-    const pc = cabDash.pc.filter(c => Array.isArray(c.jam_nota) && c.jam_nota.length === 24);
-    if (!pc.length) return kartuCab('cabJam', 'Jam ramai per cabang', SUB, kosongCab('Belum tersedia — menunggu server terbaru'));
-    const ada = [];
-    for (let j = 0; j < 24; j++) if (pc.some(c => Number(c.jam_nota[j]) > 0)) ada.push(j);
-    if (!ada.length) return kartuCab('cabJam', 'Jam ramai per cabang', SUB, kosongCab('Belum ada penjualan'));
-    /* Sumbu = JAM BUKA, tetap (bagian 336, pemilik): dulu rentangnya jam
-       pertama..terakhir yang ada penjualan, jadi pagi-pagi — baru satu-dua
-       jam — tiap batang melebar selebar kartu. Rentang tetap membuat batang
-       jam 14 selalu di tempat yang sama, sepagi apa pun dasbornya dibuka.
-       Penjualan di LUAR jam buka melebarkan sumbunya — tidak pernah dibuang. */
-    const J = [];
-    for (let j = Math.min(JAM_BUKA_DASH[0], ada[0]); j <= Math.max(JAM_BUKA_DASH[1], ada[ada.length - 1]); j++) J.push(j);
-    const jj = (j) => String(j).padStart(2, '0');
-    /* HISTOGRAM (bagian 293, contoh dari pemilik): sumbu "Jam" baris SENDIRI di
-       bawah semua cabang; nama cabang + jam puncak (kunjungan terbanyak, seri →
-       jam lebih awal) di kolom kiri; jumlah kunjungan hanya lewat sorot (title).
-       BENTUK BATANG (bagian 534, pemilik 23 Nov 2026: "kurang menarik entah itu
-       karena sudut terlalu tajam, atau saling berdempetan"): ujung atas membulat
-       3 px, satu batang selebar slot dikurangi celah 2 px (.jh-satu), garis tegak
-       per jam dibuang. Batangnya KOTAK HTML, bukan SVG yang
-       diregang: di SVG ber-preserveAspectRatio "none" sudut 3 px jadi lonjong dan
-       celah 2 px tidak bisa ditulis tetap; kotak HTML benar di lebar berapa pun
-       dan saat layar diputar, tanpa hitungan di sini. Ukurannya milik CSS (.jh-b). */
-    /* Tinggi batang dalam persen barisnya; tinggi barisnya milik CSS — 34 px di
-       HP, setinggi barisnya di PC/tablet. MIN 9: jam yang sepi di sebelah jam
-       puncak tetap terlihat sebagai batang, bukan garis. */
-    const H = 100, MIN = 9;
-    return kartuCab('cabJam', 'Jam ramai per cabang', SUB, pc.map(c => {
-      const d = J.map(j => Number(c.jam_nota[j]) || 0), mx = Math.max(...d), pk = d.indexOf(mx), w = cabDash.warna(c.cabang);
-      const batang = (v, ket) => { const t = v > 0 ? Math.max((H - 2) * v / mx, MIN) : 0;
-        return `<i class="jh-b" style="height:${t.toFixed(1)}%;background:${w}"${t ? ` title="${ket}"` : ''}></i>`; };
-      return `<div class="jh" data-jam-cab="${esc(c.cabang)}"><div class="jh-nama"><strong>${esc(c.cabang)}</strong><span>${mx > 0 ? jj(J[pk]) + ':00' : '—'}</span></div>
-        <div class="jh-baris jh-satu" role="img" aria-label="Jam ramai ${esc(c.cabang)}">${d.map((v, i) =>
-          '<div class="jh-slot">' + batang(v, esc(c.cabang) + ' ' + jj(J[i]) + ':00 · ' + v + ' kunjungan') + '</div>').join('')}</div></div>`;
-    }).join('') + `<div class="jh jh-sumbu"><div class="jh-nama">Jam</div><div class="jh-jam" style="grid-template-columns:repeat(${J.length}, minmax(0, 1fr))">${J.map(j => `<span>${jj(j)}</span>`).join('')}</div></div>`);
-  }
-
   /** Metode bayar → kelompok tetap: transfer_bca dst. ikut "transfer". */
   const metodeDasarDash = (m) => { const s = String(m || '').toLowerCase();
     return /^transfer/.test(s) ? 'transfer' : (WARNA_METODE_DASH[s] ? s : 'lainnya'); };
   const labelMetodeDash = (m) => m === 'qris' ? 'QRIS' : m.charAt(0).toUpperCase() + m.slice(1);
-
-  function kartuKasCab() {
-    const pc = cabDash.pc.filter(c => c.metode && typeof c.metode === 'object');
-    if (!pc.length) return kartuCab('cabKas', 'Kas masuk per cabang', 'per metode bayar', kosongCab('Belum tersedia — menunggu server terbaru'));
-    const per = pc.map(c => { const o = {};
-      Object.keys(c.metode).forEach(m => { const k = metodeDasarDash(m); o[k] = (o[k] || 0) + (Number(c.metode[m]) || 0); });
-      return { cabang: c.cabang, o, tot: Object.values(o).reduce((a, b) => a + b, 0) }; });
-    const total = {};
-    per.forEach(x => Object.keys(x.o).forEach(k => { total[k] = (total[k] || 0) + x.o[k]; }));
-    /* Urutan baku (ADR-0634): tunai, transfer, QRIS, piutang, lainnya — tidak berganti tiap hari menurut nominal. */
-    const urut = Object.keys(WARNA_METODE_DASH).filter(k => total[k]);
-    const semua = urut.reduce((a, k) => a + total[k], 0);
-    if (!semua) return kartuCab('cabKas', 'Kas masuk per cabang', 'per metode bayar', kosongCab('Belum ada pembayaran'));
-    const warna = (k) => temaDash(WARNA_METODE_DASH[k]);
-    /* skala (PAKET 430.11): batang cabang SEPANJANG NOMINAL — cabang terbesar penuh, yang lain sebanding;
-       bagian metode di dalamnya tetap proporsional. Ringkasan di atas tetap 100 %. */
-    const terbesar = Math.max(...per.map(x => x.tot), 0);
-    const isi = (nama, o, tot, skala = 1) => `<div class="isi">${tot > 0
-      ? urut.filter(k => o[k] > 0).map(k => `<span style="width:${(o[k] / tot * 100 * skala).toFixed(2)}%;background:${warna(k)}" title="${esc(nama + ' · ' + labelMetodeDash(k) + ' ' + Math.round(o[k] / tot * 100) + '% · ' + rpTeks(o[k]))}"></span>`).join('')
-      : '<span class="kosong"></span>'}</div>`;
-    /* Rincian metode per cabang (bagian 516): CSS hanya menampilkannya di atas
-       1100 px, tempat tinggi kartu dikunci kartu Tren (bagian 336) — di sana
-       ruang di antara batang memang kosong. Tablet & HP: sentuh batangnya.
-       Hanya untuk cabang dengan 2+ metode (PAKET 430.11): rincian satu metode
-       ("Tunai 237 rb" tepat di bawah "237 rb") menambah baris tanpa informasi. */
-    const rinci = (o) => `<div class="rinci">${urut.filter(k => o[k] > 0).map(k =>
-      `<span><i style="background:${warna(k)}"></i>${esc(labelMetodeDash(k))} ${esc(jtDash(o[k]))}</span>`).join('')}</div>`;
-    /* TANPA DONAT & BARIS TOTAL (bagian 516, pemilik memilih B): keduanya
-       menggambar angka yang sama. Gantinya angka total, satu batang, dan
-       metode bayar sebagai tabel kecil nama · persen · nominal (PAKET 430.11).
-       Persen di tabel, bukan di dalam batang: batang 10 px terlalu tipis untuk
-       tulisan, dan warna metode abu bertingkat (ADR-0543) tidak menjamin kontras. */
-    /* PAKET 436.5: daftar cabang dibungkus .kas-daftar (kotak sendiri di PC/tablet); di 621–1100 px batang total
-       diganti half pie dengan angka kas masuk di dalam lengkungnya (keputusan pemilik putaran 2). Nominal legenda
-       lewat rp() — "Rp" kecil menempel, seperti angka uang lain. */
-    const angka = `<div class="kas-angka"><span class="sub-besar">${rp(semua)}</span><small>kas masuk · ${per.length} cabang</small></div>`;
-    return kartuCab('cabKas', 'Kas masuk per cabang', 'per metode bayar', `
-      <div class="kas-ringkas">
-        ${angka}
-        ${isi('Total', total, semua)}
-        ${setengahDonat(urut.map(k => ({ l: labelMetodeDash(k) + ' ' + Math.round(total[k] / semua * 100) + '% · ' + rpTeks(total[k]), v: total[k], c: warna(k) })), 240, 'Kas masuk per metode bayar', angka)}
-        <div class="leg-cab">${urut.map(k => `<span><i style="background:${warna(k)}"></i><span class="nm">${esc(labelMetodeDash(k))}</span><b>${Math.round(total[k] / semua * 100)}%</b><small>${rp(total[k])}</small></span>`).join('')}</div>
-      </div>
-      <div class="kas-daftar">${per.map(x => `<div class="bar100-cab"><strong>${esc(x.cabang)}</strong>${isi(x.cabang, x.o, x.tot, terbesar > 0 ? x.tot / terbesar : 1)}<span class="nil">${esc(jtDash(x.tot))}</span>${urut.filter(k => x.o[k] > 0).length >= 2 ? rinci(x.o) : ''}</div>`).join('')}</div>`);
-  }
-
 
   const gantiCab = (id, html) => { const el = $('#' + id); if (el) el.outerHTML = html; };
 
@@ -2343,7 +2491,7 @@ const Admin = (() => {
   function isiCabShift(m) {
     if (!cabDash || !m || !Array.isArray(m.shift)) return;
     m.shift.forEach(s => {
-      const kotak = $('#cabSekilas [data-cab="' + pakaiDash(s.cabang) + '"]');
+      const kotak = $('#selaToko > [data-cab="' + pakaiDash(s.cabang) + '"]');
       if (!kotak) return;
       const b = kotak.querySelector('[data-shift] b'), titik = kotak.querySelector('.titik-shift');
       const st = String(s.status || '');
@@ -2395,7 +2543,7 @@ const Admin = (() => {
     const potong = (a) => hariIniKosong && a.length === nPenuh ? a.slice(0, -1) : a;
     /* Garis kecil 7 hari terakhir di tiap kotak Cabang sekilas. */
     cabDash.pc.forEach(c => {
-      const el = $('#cabSekilas [data-spark="' + pakaiDash(c.cabang) + '"]');
+      const el = $('#selaToko [data-spark="' + pakaiDash(c.cabang) + '"]');
       const d = potong(peta[c.cabang] || []).slice(-7);
       if (!el || d.length < 2) return;
       const W = 92, H = 24, mx = Math.max(...d) || 1, w = cabDash.warna(c.cabang);
@@ -2488,24 +2636,54 @@ const Admin = (() => {
     isiSparkDash(g);
   }
 
-  /** Kartu Laba kotor 6 bulan (PAKET 436.5) dari g.tren_bulanan — server hanya mengirimnya untuk peran
-      ber-lihat_margin. Di >= 1101 px kartunya sebaris Ecer vs grosir: grafik dipanjangkan sampai isi kedua
-      kartu sama tinggi (diukur sesudah gambar pertama, seperti kartu Tren). */
+  /** Kartu Laba kotor 6 bulan dari g.tren_bulanan — server hanya mengirimnya untuk peran ber-lihat_margin.
+      PAKET 451.7 (ADR-0735): enam BATANG bulanan mengisi tinggi kartu (dulu garis), nilai dalam juta di atas
+      batang, abu-abu tua (ABU2 — bukan hijau: hijau warna SK01), bulan berjalan bergaris-garis, bulan rugi ke
+      bawah garis nol. Di bawahnya dua kotak: bulan berjalan "s.d. hari ini" dan bulan lalu "sebulan penuh".
+      MENGIKUTI FILTER CABANG: tiap bulan membawa rincian per cabang (16_Grafik.gs) dan yang dijumlah hanya
+      cabang yang tampil. Server lama tanpa rincian itu: angka semua cabang, dengan keterangan "semua cabang". */
+  const BULAN_PENDEK_DASH = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
   function isiLabaCab(g, galatnya) {
-    const w = $('#gLabaCab');
-    if (!w) return;
-    if (galatnya || !g || !Array.isArray(g.tren_bulanan) || !g.tren_bulanan.length) {
-      w.innerHTML = kosongCab(galatnya ? 'Tidak tersedia' : 'Belum ada data laba');
+    if (!$('#gLabaCab')) return;
+    const tb = g && Array.isArray(g.tren_bulanan) ? g.tren_bulanan.filter(x => x && x.periode).slice(-6) : [];
+    if (galatnya || !tb.length) {
+      gantiCab('cabLaba', kartuLabaCab('', kosongCab(galatnya ? 'Tidak tersedia' : 'Belum ada data laba')));
       return;
     }
-    const gambar = (tinggi) => Grafik.garis(w, { tanggal: g.tren_bulanan.map(x => x.periode),
-      seri: [{ nama: 'Laba kotor', data: g.tren_bulanan.map(x => x.laba_kotor) }], tinggi, tanpaTabel: true });
-    gambar(160);
-    const eg = $('#cabEcerGrosir .isi-cab'), lb = $('#cabLaba .isi-cab');
-    if (eg && lb && window.matchMedia && window.matchMedia('(min-width: 1101px)').matches) {
-      const beda = Math.floor(eg.getBoundingClientRect().height - lb.getBoundingClientRect().height);
-      if (beda > 4) gambar(160 + Math.min(240, beda));
-    }
+    const kode = cabDash ? cabDash.pc.map(c => c.cabang) : [];
+    const rinci = kode.length > 0 && tb.every(x => x.per_cabang && typeof x.per_cabang === 'object');
+    const nilai = tb.map(x => {
+      if (!rinci) return { l: Number(x.laba_kotor) || 0, p: x.penjualan_bersih === undefined ? null : Number(x.penjualan_bersih) || 0 };
+      let l = 0, p = 0;
+      kode.forEach(k => { const z = x.per_cabang[k]; if (z) { l += Number(z.laba_kotor) || 0; p += Number(z.penjualan_bersih) || 0; } });
+      return { l, p };
+    });
+    const bulan = (x) => BULAN_PENDEK_DASH[Number(String(x.periode).substring(5, 7)) - 1] || String(x.periode);
+    const jt = (v) => (v / 1e6).toLocaleString('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+    const atas = Math.max(0, ...nilai.map(v => v.l)), bawah = Math.max(0, ...nilai.map(v => -v.l)), skala = Math.max(atas, bawah, 1);
+    const kini = String(tb[tb.length - 1].periode).substring(0, 7) === tanggalLokal(new Date()).substring(0, 7);
+    const w = temaDash('ABU2');
+    /* Batang = kotak HTML ber-flex (bukan persen tinggi, bukan SVG yang diregang): tingginya sebanding nilainya
+       di dalam ruang yang tersisa sesudah angkanya, pada tinggi kartu berapa pun. */
+    const kolom = (v, i) => {
+      const r = Math.abs(v.l) / skala, akhir = kini && i === nilai.length - 1;
+      const isi = `<i class="lb-b${akhir ? ' kini' : ''}" style="flex:${(r / ((v.l < 0 ? bawah : atas) / skala || 1)).toFixed(4)} 1 0;--w:${w}"></i>`;
+      const angka = `<span class="lb-n">${esc(jt(v.l))}</span>`, sisa = `<span style="flex:${(1 - r / ((v.l < 0 ? bawah : atas) / skala || 1)).toFixed(4)} 1 0"></span>`;
+      return `<div class="lb-kol" title="${esc(bulan(tb[i]) + ' · ' + rpTeks(v.l))}">
+        ${atas > 0 ? `<div class="lb-atas" style="flex:${(atas / skala).toFixed(4)} 1 0">${v.l >= 0 ? sisa + angka + isi : ''}</div>` : ''}
+        ${bawah > 0 ? `<div class="lb-bawah" style="flex:${(bawah / skala).toFixed(4)} 1 0">${v.l < 0 ? isi + angka + sisa : ''}</div>` : ''}
+        <span class="lb-bulan">${esc(bulan(tb[i]))}</span></div>`;
+    };
+    const kotak = (i, ket) => { const v = nilai[i];
+      return `<div class="sub-cab"><div class="sub-atas"><strong>${esc(bulan(tb[i]))}</strong><span class="sub-ket">${ket}</span></div>
+        <div class="sub-besar">${rp(v.l)}</div>
+        ${v.p ? `<div class="sub-baris"><span>Margin</span><b>${desimalTampil(v.l / v.p * 100, 1)}%</b></div>` : ''}</div>`; };
+    const n = nilai.length;
+    const dua = (kini ? kotak(n - 1, 's.d. hari ini') : '') + (n - (kini ? 2 : 1) >= 0 ? kotak(n - (kini ? 2 : 1), 'sebulan penuh') : '');
+    const semuaCab = !rinci && cabDash && bolehCabangDash() && cabangDash !== '*';
+    gantiCab('cabLaba', kartuLabaCab('6 bulan · jt' + (semuaCab ? ' · semua cabang' : ''),
+      `<div class="lb-batang" role="img" data-sumbu-grafik aria-label="Laba kotor ${n} bulan terakhir, dalam juta">${nilai.map(kolom).join('')}</div>
+       <div class="lb-dua">${dua}</div>`));
   }
 
   /** Grafik 30 hari dipakai BERSAMA kartu tren lama — satu permintaan, bukan dua. */
@@ -2886,8 +3064,8 @@ const Admin = (() => {
     const a = document.activeElement;
     let kibor = true;
     try { kibor = !!(a && a.matches && a.matches(':focus-visible')); } catch (e) { /* peramban lama: anggap fokus keyboard */ }
-    return !!(kibor && a && a.closest && a.closest(pilih || ['#stripDash', '#panelHari .hari-kiri > .mini', '#kotakHari', '#perhatianDash', '#cabKas', '#cabJam',
-      '#cabSekilas', '#cabEcerGrosir', '#cabTren'].concat(kartuMonitorBoleh().map(k => '#' + k.id)).join(', ')));
+    return !!(kibor && a && a.closest && a.closest(pilih || ['#stripDash', '#panelHari .hari-kiri > .mini', '#kotakHari', '#perhatianDash', '#cabToko',
+      '#cabEcerGrosir', '#cabTren'].concat(kartuMonitorBoleh().map(k => '#' + k.id)).join(', ')));
   };
   /** Dipanggil pewaktu app.js. `selang` = jarak terpendek sejak percobaan terakhir (ms). true bila angka baru tergambar. */
   /* Kartu yang diganti isiBagianBerat, dan kotak angka yang membaca dataDash.berat. */
@@ -2940,21 +3118,23 @@ const Admin = (() => {
       /* Daftar cabang berubah: susunan kartunya ikut berubah — gambar penuh, dari simpanan yang baru saja ditulis. */
       if (kodeCabDash(d) !== (cabDash ? cabDash.pc.map(c => c.cabang).join(',') : '')) { muatDashboard(); return true; }
       dataDash.inti = d; dataDash.monitor = m;
+      /* Nota denyut yang struknya belum sampai dihitung ke muatan baru SEBELUM angkanya digambar (ADR-0735). */
+      serapDenyutTunda(d);
       /* Penggambaran yang patah di tengah (jawaban server cacat) tidak boleh meninggalkan jam baru di atas kartu
          lama tanpa tanda: gambar penuh dari simpanan, jalur yang punya pesan gagalnya sendiri (temuan tinjauan). */
       try {
       const strip = $('#stripDash'); if (strip) strip.innerHTML = stripDash(d, m);
       const om = $('#panelHari .hari-kiri > .mini'); if (om) om.outerHTML = kotakOmzetDash(d);
-      const ket = $('#panelFilterDash .keterangan-dash'); if (ket) ket.textContent = keteranganRentangDash(d);
+      const ket = $('#menuPeriodeDash .kaki-pilih-dash'); if (ket) ket.textContent = bandingDash(d);
       segarkanRingkasDash();
       if (cabDash) {
         cabDash.pc = (d.per_cabang || []).filter(c => c && c.cabang);
         cabDash.shift = d.shift_terbuka || [];
-        gantiCab('cabKas', kartuKasCab());
-        gantiCab('cabJam', kartuJamCab());
-        gantiCab('cabSekilas', kartuSekilasCab());
+        cabDash.inti = d; cabDash.masa = masaDash();
+        gantiCab('cabToko', kartuTokoDash());
+        pasangTokoDash();
         gantiCab('cabEcerGrosir', kartuEcerGrosirCab());
-        /* Garis kecil 7 hari di Cabang sekilas ikut terbuang bersama kartunya — digambar lagi dari muatan
+        /* Garis kecil 7 hari di kartu cabang ikut terbuang bersama kartunya — digambar lagi dari muatan
            grafik yang sudah ada, tanpa panggilan server. */
         if (trenCabG) isiCabTren(trenCabG);
       }
@@ -3006,24 +3186,19 @@ const Admin = (() => {
       /* Seluruh muatan disimpan untuk pop-up "Lihat sebagai tabel" — pop-up
          tidak memanggil server (§159). `expired` undefined = belum tiba (kotak "…"), null = gagal. */
       dataDash = { inti: d, berat: null, monitor: null, petugas: null, expired: undefined };
+      /* Kartu cabang digambar di ATAS Perlu perhatian dan blok Penjualan di bawahnya: cabDash disusun dulu. */
+      siapkanCabDash(d);
+      denyutNotaAkhir = Date.now();
 
       $('#isiDashboard').innerHTML = `
-        ${/* Bar atas (pemilik 22 Nov 2026): sapaan di kiri, SATU tombol Filter di kanan.
-             Periode dan Cabang pindah ke panel tombol itu — kendalinya tetap komponen
-             Periode dan pilihCabangDash() yang sama (id sama, penangan sama), dan
-             setiap perubahan tetap langsung memuat. Tombolnya memajang pilihan yang
-             berlaku; tanggal rentang dan pembandingnya terbaca di dalam panel. */ ''}
+        ${/* Bar atas: sapaan di kiri; di kanan tombol Periode, tombol Cabang, dan ⋮ (ADR-0735, Paket 451.8 —
+             menggantikan satu tombol Filter berpanel). Setiap pilihan langsung memuat. */ ''}
         <div class="bar-dash">
           <div class="sapa-dash">Halo${APP_STATE.user && APP_STATE.user.nama ? ', <b>' + esc(APP_STATE.user.nama) + '</b>' : ''}</div>
           <div class="kanan-dash">
-          <div class="filter-dash">
-            <button type="button" class="tombol" id="btnFilterDash" aria-haspopup="true" aria-controls="panelFilterDash" aria-expanded="${filterDashBuka ? 'true' : 'false'}">${ikonAlat('saring')}<span>Filter</span><span class="pilihan">· ${esc(ringkasFilterDash())}</span></button>
-            <div class="panel-filter-dash" id="panelFilterDash" ${filterDashBuka ? '' : 'hidden'}>
-              ${Periode.html({ ...PERIODE_DASH, label: 'Periode', nilai: periodeDash, nilaiDari: dashKustom.dari, nilaiSampai: dashKustom.sampai })}
-              ${bolehCabangDash() ? '<div class="kendali-tetap"><label for="cabangDash">Cabang</label>' + pilihCabangDash() + '</div>' : ''}
-              <p class="petunjuk keterangan-dash" title="Dibanding periode sebelumnya yang sama panjang">${esc(keteranganRentangDash(d))}</p>
-            </div>
-          </div>
+          ${menuPeriodeDash(d)}${menuCabangDash()}
+          ${/* Kendali lama tetap ada, tersembunyi: butir menu di atas mengisi nilainya lalu menembakkan change. */''}
+          <span hidden>${Periode.html({ ...PERIODE_DASH, nilai: periodeDash, nilaiDari: dashKustom.dari, nilaiSampai: dashKustom.sampai })}${pilihCabangDash()}</span>
           ${/* PAKET 436.5: ⋮ di kanan Filter, hanya untuk pemegang setting·ubah — isinya "Atur angka Dashboard". */ menuDash()}
           </div>
         </div>
@@ -3041,6 +3216,7 @@ const Admin = (() => {
           </div>
           <div class="petak-mini petak-kpi" id="kotakHari">${kotakHariDash()}</div>
         </div>
+        ${/* PAKET 451.1: kartu cabang bergambar toko tepat di bawah panel Hari ini, di atas Perlu perhatian. */ kartuTokoDash()}
         <div class="kartu perhatian-dash" id="perhatianDash" hidden></div>
 
         <h2 class="judul-bagian-dash">Penjualan</h2>
@@ -3068,6 +3244,8 @@ const Admin = (() => {
         ${petakMonitorDash('aktivitas', 'petakMonitor', 'Aktivitas toko')}`;
 
       isiPerhatianDash();
+      pasangTokoDash();
+      if (fokusPilihDash) { const f = document.getElementById(fokusPilihDash); fokusPilihDash = ''; if (f) f.focus(); }
       muatCabTren(tiket);
       /* Peringkat petugas (bagian 268): server LAMA masih mengirimnya di inti —
          kartunya sudah tergambar di atas; selain itu diisi begitu tiba. */
@@ -3262,68 +3440,111 @@ const Admin = (() => {
   /* Muatan grafik 30 hari dipakai blok "Semua cabang" (ambilGrafik30). Kartu
      Tren & Jam ramai LAMA dibuang bagian 294 — beserta muatGrafik/pasangGrafik. */
   const grafikMuatan = {};
-  /* Panel Filter bar atas Dashboard: buka-tutup lewat tombolnya, tutup dengan klik
-     di luar, Esc, atau didiamkan 10 detik (ADR-0583). Keadaannya (filterDashBuka) dipakai lagi saat barnya digambar ulang. */
-  const ringkasFilterDash = () => {
-    const pil = (Periode.PILIHAN.find((x) => x[0] === periodeDash) || [])[1] || 'Periode';
-    const per = periodeDash === 'kustom' && dashKustom.dari && dashKustom.sampai
-      ? tglTampil(dashKustom.dari) + '–' + tglTampil(dashKustom.sampai) : pil;
-    const cab = !bolehCabangDash() ? ''
-      : (cabangDash === '*' || (KELOMPOK_DASH[cabangDash] && !adaKelompokDash())) ? 'Semua cabang'
-      : (KELOMPOK_DASH[cabangDash] || cabangDash);
-    return [per, cab].filter(Boolean).join(' · ');
+  /* DUA TOMBOL: Periode dan Cabang (ADR-0735, Paket 451.8 — menggantikan satu tombol Filter berpanel, ADR-0531).
+     Masing-masing membuka menunya sendiri; memilih langsung memuat dan menutup. Hanya satu menu terbuka; tutup
+     dengan klik di luar, Esc (penangan menu ⋮ yang sama), atau didiamkan 10 detik (ADR-0583). Pilihannya tetap
+     lewat #periodeDash dan #cabangDash yang tersembunyi: butir menu mengisi nilainya lalu menembakkan `change`,
+     jadi penangan periode, Kustom, dan cabang yang lama tetap satu-satunya jalur memuat. */
+  const tglPendekDash = (iso) => tglTampil(iso).substring(0, 5);
+  /** Keterangan kanan tiap pilihan periode: tanggal, rentang DD/MM, atau nama bulannya. */
+  function ketPeriodeDash(v) {
+    if (v === 'kustom') return periodeDash === 'kustom' && dashKustom.dari && dashKustom.sampai
+      ? tglPendekDash(dashKustom.dari) + ' – ' + tglPendekDash(dashKustom.sampai) : '';
+    const r = rentangPeriode(v);
+    if (v === 'bulan' || v === 'bulan_lalu') return KAL_BULAN[Number(r.dari.substring(5, 7)) - 1] || '';
+    return r.dari === r.sampai ? tglTampil(r.dari) : tglPendekDash(r.dari) + ' – ' + tglPendekDash(r.sampai);
+  }
+  /** Teks tombol: { pj } untuk PC dan tablet, { pd } untuk HP (CSS memilih). */
+  const labelPeriodeDash = () => {
+    if (periodeDash === 'kustom' && dashKustom.dari && dashKustom.sampai)
+      return { pj: tglTampil(dashKustom.dari) + ' – ' + tglTampil(dashKustom.sampai), pd: tglPendekDash(dashKustom.dari) + ' – ' + tglPendekDash(dashKustom.sampai) };
+    const l = (Periode.PILIHAN.find((x) => x[0] === periodeDash) || [])[1] || 'Periode';
+    return { pj: l, pd: l };
   };
-  /* TERLIPAT SENDIRI bila didiamkan (pemilik 28 Nov 2026, ADR-0583 — menggantikan
-     "tetap terbuka sampai ditutup" ADR-0531): 10 detik tanpa sentuhan. Hitungan
-     mulai dari awal tiap ada sentuhan/ketikan/pilihan di panel, dan tidak berjalan
-     selama kursor MOUSE ada di atasnya (di layar sentuh :hover bisa menempel
-     sesudah diketuk, jadi hanya dihitung bila perangkatnya punya hover). */
-  const FILTER_DASH_DIAM_MS = 10000;
-  let _diamFilterDash = 0;
-  const jadwalLipatFilterDash = () => {
-    clearTimeout(_diamFilterDash);
-    if (!filterDashBuka) return;
-    _diamFilterDash = setTimeout(() => {
-      const p = $('#panelFilterDash');
-      if (!filterDashBuka || !p) return;
-      /* Kalender rentang Kustom sedang terbuka: kotaknya ada di panel ini, jangan dilipat (ADR-0637). */
-      if (Periode._kal) return jadwalLipatFilterDash();
-      if (matchMedia('(hover: hover)').matches && p.matches(':hover')) return jadwalLipatFilterDash();
-      aturFilterDash(false);
-    }, FILTER_DASH_DIAM_MS);
-  };
-  const aturFilterDash = (buka) => {
-    filterDashBuka = !!buka;
-    const p = $('#panelFilterDash'), b = $('#btnFilterDash');
-    if (p) p.hidden = !filterDashBuka;
-    if (b) b.setAttribute('aria-expanded', filterDashBuka ? 'true' : 'false');
-    jadwalLipatFilterDash();
-  };
-  ['pointerdown', 'keydown', 'input', 'change'].forEach((jenis) => document.addEventListener(jenis, (e) => {
-    if (filterDashBuka && e.target && e.target.closest && e.target.closest('#panelFilterDash')) jadwalLipatFilterDash();
-  }, true));
+  const cabangTerpilihDash = () => (cabangDash === '*' || (KELOMPOK_DASH[cabangDash] && !adaKelompokDash())) ? '*' : cabangDash;
+  const labelCabangDash = () => { const v = cabangTerpilihDash();
+    return v === '*' ? { pj: 'Semua cabang', pd: 'Semua' } : { pj: KELOMPOK_DASH[v] || v, pd: KELOMPOK_DASH[v] || v }; };
+  const bandingDash = (d) => (d && d.dari_lalu && d.sampai_lalu)
+    ? 'Dibanding ' + (d.dari_lalu === d.sampai_lalu ? tglTampil(d.dari_lalu) : tglTampil(d.dari_lalu) + ' – ' + tglTampil(d.sampai_lalu)) : '';
+  const tombolPilihDash = (id, idMenu, ikon, label, judul) => `<button type="button" class="tombol tombol-pilih-dash" id="${id}" aria-haspopup="menu" aria-expanded="false"
+      aria-controls="${idMenu}" title="${judul}" aria-label="${judul}: ${esc(label.pj)}">${ikon}<span class="pilihan"><span class="pj">${esc(label.pj)}</span><span class="pd">${esc(label.pd)}</span></span>${ikonAksi('buka_menu')}</button>`;
+  const butirPilihDash = (atribut, terpilih, isi) => `<button type="button" class="popover-item${terpilih ? ' terpilih' : ''}" role="menuitemradio" aria-checked="${terpilih ? 'true' : 'false'}" ${atribut}>${isi}${terpilih ? ikonAksi('setujui') : ''}</button>`;
+  function menuPeriodeDash(d) {
+    return `<div class="menu-lain pilih-dash">${tombolPilihDash('btnPeriodeDash', 'menuPeriodeDash', IKON_KALENDER, labelPeriodeDash(), 'Periode')}
+      <div class="popover-akun popover-menu menu-pilih-dash" id="menuPeriodeDash" role="menu" aria-labelledby="btnPeriodeDash" hidden>
+        ${Periode.PILIHAN.map(([v, l]) => butirPilihDash(`data-periode-dash="${v}"`, v === periodeDash, `<span>${esc(l)}</span><small>${esc(ketPeriodeDash(v))}</small>`)).join('')}
+        <p class="kaki-pilih-dash" title="Dibanding periode sebelumnya yang sama panjang">${esc(bandingDash(d))}</p>
+      </div></div>`;
+  }
+  /** Tidak tampil untuk peran satu cabang. Kelompok Ecer/Grosir hanya bila KEDUA jenis punya cabang. */
+  function menuCabangDash() {
+    if (!bolehCabangDash()) return '';
+    const kini = cabangTerpilihDash(), semua = daftarKodeCabang().slice().sort(urutNama);
+    const butir = (v, teks, titik) => butirPilihDash(`data-cabang-dash="${esc(v)}"`, v === kini,
+      (titik ? `<i class="titik-cab" style="background:${titik}"></i>` : '') + `<span>${esc(teks)}</span>`);
+    return `<div class="menu-lain pilih-dash">${tombolPilihDash('btnCabangDash', 'menuCabangDash', ikonAksi('cabang'), labelCabangDash(), 'Cabang')}
+      <div class="popover-akun popover-menu menu-pilih-dash" id="menuCabangDash" role="menu" aria-labelledby="btnCabangDash" hidden>
+        ${butir('*', 'Semua cabang')}${adaKelompokDash() ? Object.keys(KELOMPOK_DASH).map(k => butir(k, KELOMPOK_DASH[k])).join('') : ''}
+        <hr class="garis-pilih-dash" role="separator">
+        ${daftarKodeCabang().map(c => butir(c, c, warnaKodeDash(c, semua))).join('')}
+      </div></div>`;
+  }
+  /* Tombol yang menunya baru dipakai: fokusnya dikembalikan sesudah Dashboard digambar ulang (muatDashboard). */
+  let fokusPilihDash = '';
   document.addEventListener('click', (e) => {
-    if (!e.target || !e.target.closest) return;
-    if (e.target.closest('#btnFilterDash')) { aturFilterDash(!filterDashBuka); return; }
-    /* Kalender rentang (.rk/.rk-tirai) menempel di body tapi milik panel ini (ADR-0637). Dibaca dari
-       composedPath(): tombol kalender digambar ulang SEBELUM klik sampai ke sini, jadi e.target sudah
-       lepas dari halaman dan closest() tidak lagi menemukan .rk. */
-    const milikPanel = e.composedPath().some((n) => n.id === 'panelFilterDash' ||
-      (n.classList && (n.classList.contains('rk') || n.classList.contains('rk-tirai'))));
-    if (filterDashBuka && !milikPanel) aturFilterDash(false);
+    const t = e.target && e.target.closest ? e.target.closest('[data-periode-dash], [data-cabang-dash]') : null;
+    if (!t) return;
+    const per = t.dataset.periodeDash !== undefined, v = per ? t.dataset.periodeDash : t.dataset.cabangDash;
+    const sel = $(per ? '#periodeDash' : '#cabangDash');
+    if (!sel) return;
+    /* Pilihan yang sama tidak memuat ulang — kecuali Kustom, yang membuka kalendernya lagi. */
+    if (per ? (v === periodeDash && v !== 'kustom') : v === cabangTerpilihDash()) return;
+    fokusPilihDash = per ? 'btnPeriodeDash' : 'btnCabangDash';
+    /* Sesudah menunya ditutup penangan menu (setTimeout 0 juga): kalender Kustom dibuka di atas layar yang
+       sudah bersih dan menempel ke tombol Periode (PERIODE_DASH.jangkar). */
+    setTimeout(() => { sel.value = v; sel.dispatchEvent(new Event('change', { bubbles: true })); }, 0);
   });
+  /* TERTUTUP SENDIRI bila didiamkan (ADR-0583): 10 detik tanpa sentuhan. Hitungan mulai dari awal tiap ada
+     sentuhan atau ketikan di tombol/menunya, dan tidak berjalan selama kursor MOUSE ada di atas menunya (di layar
+     sentuh :hover bisa menempel sesudah diketuk, jadi hanya dihitung bila perangkatnya punya hover). */
+  const FILTER_DASH_DIAM_MS = 10000;
+  let _diamPilihDash = 0;
+  const jadwalTutupPilihDash = () => {
+    clearTimeout(_diamPilihDash);
+    _diamPilihDash = setTimeout(() => {
+      const m = $$('.menu-pilih-dash').find(x => !x.hidden);
+      if (!m) return;
+      if (matchMedia('(hover: hover)').matches && m.matches(':hover')) return jadwalTutupPilihDash();
+      tutupMenuLain();
+    }, selangDenyut('FILTER_DASH_DIAM_MS', FILTER_DASH_DIAM_MS));
+  };
+  ['pointerdown', 'click', 'keydown'].forEach((jenis) => document.addEventListener(jenis, (e) => {
+    if (e.target && e.target.closest && e.target.closest('.pilih-dash')) jadwalTutupPilihDash();
+  }, true));
+  /* Panah atas/bawah, Home, End di dalam menu; panah bawah pada tombolnya membuka menu. Enter = klik bawaan tombol. */
   document.addEventListener('keydown', (e) => {
-    if (e.key !== 'Escape' || !filterDashBuka || !$('#panelFilterDash')) return;
-    aturFilterDash(false);
-    const b = $('#btnFilterDash'); if (b) b.focus();
+    if (!e.target || !e.target.closest || !['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
+    const w = e.target.closest('.pilih-dash');
+    if (!w) return;
+    const m = w.querySelector('.menu-pilih-dash'), b = w.querySelector('.tombol-pilih-dash');
+    if (!m || !b) return;
+    e.preventDefault();
+    if (m.hidden) { if (e.key === 'ArrowDown') b.click(); return; }
+    const item = Array.from(m.querySelectorAll('.popover-item')), i = item.indexOf(document.activeElement);
+    const j = e.key === 'Home' ? 0 : e.key === 'End' ? item.length - 1
+      : e.key === 'ArrowDown' ? (i + 1) % item.length : (i - 1 + item.length) % item.length;
+    if (item[j]) item[j].focus();
   });
 
   /* Tema berubah: warna yang ditulis ke elemen berbeda antar tema (lime, pink, hijau SK02,
      abu metode), jadi kartu cabang yang memakainya digambar ulang dari data yang ada. */
   document.addEventListener('tema:berubah', () => {
     if (!cabDash) return;
-    gantiCab('cabKas', kartuKasCab());
-    gantiCab('cabJam', kartuJamCab());
+    serapDenyutTunda(cabDash.inti);
+    gantiCab('cabToko', kartuTokoDash());
+    pasangTokoDash();
+    tulisAngkaHariDash(cabDash.inti);
+    { const mc = $('#menuCabangDash'); if (mc && mc.parentNode) mc.parentNode.outerHTML = menuCabangDash(); }
     gantiCab('cabEcerGrosir', kartuEcerGrosirCab());
     if (trenCabG) isiCabTren(trenCabG);
   });
@@ -8362,11 +8583,12 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     /* Hanya TABELNYA yang digambar ulang saat mengetik — kotak carinya
        tidak ikut dibuang, jadi kursor dan huruf yang sedang diketik aman. */
     const saring = () => {
+      if (!$('#mitraCari') || !$('#mitraJenis')) return;   // layarnya sudah digambar ulang selagi menunggu jeda
       w._pelSaring = { jenis: $('#mitraJenis').value, kata: $('#mitraCari').value };
       gambarTabelMitraPelanggan();
     };
-    $('#mitraJenis').addEventListener('change', saring);
-    $('#mitraCari').addEventListener('input', saring);
+    $('#mitraJenis').addEventListener('change', () => { batalCari(); saring(); });
+    $('#mitraCari').addEventListener('input', (e) => tundaCari(saring, e));   // PAKET 452.3
   }
 
   function gambarSupplier() {
@@ -16777,11 +16999,17 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
           : 'Hanya Owner yang menambah dan mengubah akun.'}${nMinta && d.boleh_ubah ? ` <strong>${nMinta} pengajuan menunggu keputusan Anda.</strong>` : ''}</p>
       </div>`;
     const cari = $('#coaCari');
-    if (cari) cari.addEventListener('input', () => {
+    if (cari) cari.addEventListener('input', (ev) => {
       saringCoa.q = cari.value;
-      const pos = cari.selectionStart;
-      gambarCoa();
-      const c2 = $('#coaCari'); if (c2) { c2.focus(); try { c2.setSelectionRange(pos, pos); } catch (e) { /* jenis search */ } }
+      /* PAKET 452.3: bagan digambar ulang (bersama kotak carinya) sesudah jeda ketik. Fokus dan letak kursor dibaca
+         SAAT menggambar, bukan saat huruf diketik — selama jeda kursornya bisa sudah bergeser. Fokus hanya
+         dikembalikan bila memang masih di kotak ini (× mengurus fokusnya sendiri). */
+      tundaCari(() => {
+        if (!cari.isConnected) return;
+        const fokus = document.activeElement === cari || !!ev.hapusCari, pos = cari.selectionStart;
+        gambarCoa();
+        const c2 = $('#coaCari'); if (c2 && fokus) { c2.focus(); try { c2.setSelectionRange(pos, pos); } catch (e) { /* jenis search */ } }
+      }, ev);
     });
     const tp = $('#coaTipe');
     if (tp) tp.addEventListener('change', () => { saringCoa.tipe = tp.value; gambarCoa(); });
@@ -17749,7 +17977,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     document.addEventListener('input', (e) => {
       if (e.target.closest && e.target.closest('#kartuProduksi') && !e.target.classList.contains('cari-prd')) hitungPerkiraanProduksi();
       if (['prodJadi', 'prodGagal', 'prodNomorAwal'].includes(e.target.id)) segarkanNomorProduksi();   /* PAKET 12.1 */
-      if (e.target.id === 'nbCari') { halNomor.reset(); gambarNomorTab(); }
+      if (e.target.id === 'nbCari') tundaCari(() => { if ($('#nbCari')) { halNomor.reset(); gambarNomorTab(); } }, e);   // PAKET 452.3
       if (['knAwal', 'knJumlah'].includes(e.target.id)) {
         const a = nbAkhir(($('#knAwal')?.value || '').trim(), Number($('#knJumlah')?.value));
         $('#knSd').innerHTML = a === null ? '<span class="sd-galat">melimpah — panjang nomor berubah</span>' : a ? `s.d. <strong>${esc(a)}</strong>` : '';
@@ -23126,18 +23354,19 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
        penjualan sekali sebelum menggambar ulang. */
     document.addEventListener('input', async (e) => {
       if (e.target.id === 'cariProduk') {
-        /* Tanpa jeda, tanpa panggilan server, tanpa menggambar ulang kolomnya
-           sendiri. Katalognya sudah di tangan sejak layar dibuka; yang berubah
-           cuma baris mana yang ditampilkan. Jeda 300ms dulu ada karena tiap
-           ketikan menembak server — sekarang tidak ada yang perlu ditunggu, dan
-           menunda 300ms hanya membuat huruf terasa tertinggal. */
+        /* Tanpa panggilan server, tanpa menggambar ulang kolomnya sendiri. Katalognya sudah di tangan sejak
+           layar dibuka; yang berubah cuma baris mana yang ditampilkan.
+           JEDA 120 md (PAKET 452.3, ADR-0734): dulu "tanpa jeda" karena tidak ada server yang ditunggu. Yang
+           ditunggu ternyata GAMBARNYA: tiap huruf menggambar ulang seluruh tabel, dan huruf berikutnya antre di
+           belakangnya — ketikan tersendat di PC toko. Hurufnya tetap muncul seketika; tabelnya menyusul SEKALI
+           sesudah huruf terakhir, sama dengan kotak cari Kasir. (Jeda 300 md yang lebih lama lagi dulu dibuang
+           karena huruf terasa tertinggal — itu sebabnya angkanya 120, bukan 300.) */
         kueriProduk = e.target.value;
         /* Kembali ke halaman 1 setiap kali saringannya berubah. Tanpa ini,
            mengetik saat sedang di halaman 12 menampilkan halaman 12 dari hasil
            yang baru — yang hampir selalu kosong, dan terbaca sebagai "tidak ada
            produk cocok" padahal cocoknya ada di halaman 1. */
-        halProduk.reset();
-        gambarBarisProduk();
+        tundaCari(() => { if (!$('#cariProduk')) return; halProduk.reset(); gambarBarisProduk(); }, e);
         return;
       }
       /* Kategori dimuat seketika, tanpa jeda: ini pilihan yang ditekan sekali,
@@ -23244,8 +23473,13 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       }
       if (e.target.id === 'rsFoto') return pilihFotoRusak(e.target);   // PAKET 430.2
       if (e.target.id === 'cariStok' || e.target.id === 'stokKategori') {
-        halStok.reset();     // saringan berubah = mulai dari halaman pertama
-        gambarBarisStok();
+        const gambar = () => {
+          if (!$('#cariStok')) return;
+          halStok.reset();     // saringan berubah = mulai dari halaman pertama
+          gambarBarisStok();
+        };
+        /* PAKET 452.3: kotak cari menunggu jeda ketik; pilihan kategori tetap langsung. */
+        if (e.target.id === 'cariStok') tundaCari(gambar, e); else { batalCari(); gambar(); }
       }
       if (e.target.closest('#barisBeli .seri-blok')) hitungSeriBeli(e.target.closest('.seri-blok'));   /* PAKET 12.1 */
       if (e.target.closest('#barisBeli') || ['beliDiskon', 'beliPpn'].includes(e.target.id)) {
@@ -23255,11 +23489,15 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       if (e.target.closest('#barisRb')) hitungReturBeli();
 
       if (e.target.id === 'opCari') {
-        const q = e.target.value.toLowerCase();
-        $$('[data-baris-hitung]').forEach(tr => {
-          const cocok = tr.dataset.sku.toLowerCase().includes(q) || tr.dataset.nama.includes(q);
-          tr.style.display = cocok ? '' : 'none';
-        });
+        const kotak = e.target;
+        tundaCari(() => {   // PAKET 452.3
+          if (!kotak.isConnected) return;
+          const q = kotak.value.toLowerCase();
+          $$('[data-baris-hitung]').forEach(tr => {
+            const cocok = tr.dataset.sku.toLowerCase().includes(q) || tr.dataset.nama.includes(q);
+            tr.style.display = cocok ? '' : 'none';
+          });
+        }, e);
       }
       // Tandai baris yang sudah diisi agar petugas tahu sampai mana ia menghitung
       if (e.target.dataset && e.target.dataset.hitung !== undefined) {
@@ -23423,5 +23661,5 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
   const bukaPembelian = (uuid, cabang) => { if (cabang) cabangBeli[uuid] = cabang; return rincianPembelian(uuid); };
   /* menuTindakan & butirEkspor: Paket 5 butir 5.6 — ⋮ unduh di HP dibangun app.js dari kartu yang tampil. */
   /* tabPulsaBoleh & tabKasBoleh: pencarian menu (app.js, ADR-0652) menyaring tab dengan saringan yang SAMA dengan bilahnya. */
-  return { segarkanDashOtomatis, tabPulsaBoleh, tabKasBoleh, bagianSistemBoleh, adaUbahanSistem, tanyaBuangUbahanSistem, muat, pasang, toast, modal: bukaModal, panel: bukaPanel, dokumen: bukaDokumen, bukaMemuat, bukaPembelian, bukaKartuStok: lihatKartuStok, bukaOpname: bukaLayarHitung, bukaRincianBaris, bukaDokumenLuar, sukses, kartuPengajuanSaya: kartuPengajuanKoreksiSaya, tutupModal, tutupDijaga, isianPanelBerubah, jagaIsianPanel, tanya, tabel, gambarLapDiskon, menuTindakan, butirEkspor, tombolEkspor, menuEkspor };
+  return { segarkanDashOtomatis, bangunDenyutDash: bangunDenyut, tabPulsaBoleh, tabKasBoleh, bagianSistemBoleh, adaUbahanSistem, tanyaBuangUbahanSistem, muat, pasang, toast, modal: bukaModal, panel: bukaPanel, dokumen: bukaDokumen, bukaMemuat, bukaPembelian, bukaKartuStok: lihatKartuStok, bukaOpname: bukaLayarHitung, bukaRincianBaris, bukaDokumenLuar, sukses, kartuPengajuanSaya: kartuPengajuanKoreksiSaya, tutupModal, tutupDijaga, isianPanelBerubah, jagaIsianPanel, tanya, tabel, gambarLapDiskon, menuTindakan, butirEkspor, tombolEkspor, menuEkspor };
 })();

@@ -2241,7 +2241,7 @@ const Periode = {
     document.body.appendChild(k.el);
     k.tutupLuar = (e) => {
       if (!Periode._kal || k.el.contains(e.target) || (k.tirai && e.target === k.tirai)) return;
-      const kotak = document.getElementById(o.id + 'Kotak');
+      const kotak = document.getElementById(o.jangkar || (o.id + 'Kotak'));
       /* Ketukan di kotaknya sendiri MENUTUP: klik yang menyusul jangan membukanya lagi. */
       if (kotak && kotak.contains(e.target)) { e.preventDefault(); e.stopPropagation(); Periode._tutupDiKotak = Date.now(); }
       Periode.tutupKalender(true);
@@ -2269,7 +2269,7 @@ const Periode = {
     window.removeEventListener('resize', k.posisi);
     if (k.el) k.el.remove();
     if (k.tirai) k.tirai.remove();
-    const kotak = document.getElementById(k.o.id + 'Kotak');
+    const kotak = document.getElementById(k.o.jangkar || (k.o.id + 'Kotak'));
     try { if (kotak && kotak.offsetParent) kotak.focus(); } catch (e) { /* kotaknya sudah digambar ulang */ }
     if (batal && k.batal) k.batal();
   },
@@ -2312,7 +2312,7 @@ const Periode = {
     const k = Periode._kal;
     if (!k || !k.el) return;
     if (k.tirai) return;   // di tengah lewat CSS (.rk-tengah)
-    const kotak = document.getElementById(k.o.id + 'Kotak');
+    const kotak = document.getElementById(k.o.jangkar || (k.o.id + 'Kotak'));
     const r = kotak ? kotak.getBoundingClientRect() : { left: 12, right: 12, top: 12, bottom: 12 };
     const w = k.el.offsetWidth, h = k.el.offsetHeight;
     k.el.style.left = Math.max(12, Math.min(window.innerWidth - w - 12, r.right - w)) + 'px';
@@ -2742,6 +2742,24 @@ function ikonAksi(nama) {
  * Kolom yang belum punya wadah dibungkus span.kotak-hapus saat digambar — satu pengamat
  * (MutationObserver) untuk seluruh dokumen, jadi templat layar tidak disunting satu per satu.
  * Lebar/flex/margin dari style sebaris kolom pindah ke pembungkus: kotaknya tidak bergeser. */
+/**
+ * JEDA KOTAK CARI BERTABEL (PAKET 452.3, ADR-0734) — satu penolong untuk semua layar.
+ * Huruf selalu muncul seketika; tabelnya digambar SEKALI, 120 md sesudah huruf terakhir (angka yang sama dengan
+ * kotak cari Kasir). Tanpa ini tiap huruf menggambar ulang seluruh tabel, dan di tabel ratusan baris huruf
+ * berikutnya menunggu gambar huruf sebelumnya selesai — ketikan terasa tersendat.
+ *   tundaCari(fn, e)  e = event input-nya. Tombol × (pasangHapusCari) menandai event-nya hapusCari: LANGSUNG digambar.
+ *   batalCari()       membuang yang tertunda — dipanggil bukaLayar (pindah layar) dan saringan lain yang langsung.
+ * fn membaca isi kotaknya SAAT dijalankan dan wajib tahan bila layarnya sudah berganti.
+ */
+var _jedaCari = null;
+var JEDA_CARI_MD = 120;
+function batalCari() { if (_jedaCari) clearTimeout(_jedaCari); _jedaCari = null; }
+function tundaCari(fn, e) {
+  batalCari();
+  if (e && e.hapusCari) return fn();
+  _jedaCari = setTimeout(function () { _jedaCari = null; fn(); }, JEDA_CARI_MD);
+}
+
 var HAPUS_CARI_SASARAN = [
   '#inpCariMenu', '#inpCari', '#cariNotaRiwayat', '#cariBantuan', '#cariPelanggan',
   '#lapProdukCari', '#lapNotaCari', '#cariTabelDash', '#cariProduk', '#labCari', '.cari-prd',
@@ -2816,7 +2834,10 @@ function pasangPengamatHapusCari() {
     if (!inp) return;
     inp.value = '';
     /* Penangan layar menggambar ulang daftarnya seperti kolom dikosongkan dengan tangan. */
-    inp.dispatchEvent(new Event('input', { bubbles: true }));
+    /* PAKET 452.3: ditandai, supaya kotak cari berjeda menggambar LANGSUNG — mengosongkan itu satu ketukan, bukan ketikan. */
+    const ev = new Event('input', { bubbles: true });
+    ev.hapusCari = true;
+    inp.dispatchEvent(ev);
     /* #coaCari menggambar ulang kolomnya sendiri pada event itu: fokuskan kolom yang BARU. */
     const kini = inp.isConnected ? inp : (inp.id && document.getElementById(inp.id));
     if (kini && document.activeElement !== kini) kini.focus();
