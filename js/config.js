@@ -7,7 +7,7 @@ window.CONFIG = {
   API_URL: 'https://script.google.com/macros/s/AKfycbyRxkGDwxskyO9FOHP4H-XUj0yH3cWSeL8TmQSmxza81Bw8oq--SRYT-CnGD8m_g34/exec',
 
   APP_NAMA: 'SINDIKAT KARTU',
-  VERSI: '1.443.0',
+  VERSI: '1.444.0',
 
   // Nama & versi database lokal (IndexedDB)
   DB_NAMA: 'possk',
@@ -41,4 +41,14 @@ window.CONFIG = {
   // Tampilan
   LOCALE: 'id-ID',
   MATA_UANG: 'Rp'
+};
+
+/* iPhone atau iPad? Memulangkan "iPhone", "iPad", atau "" (PAKET 454). Dipakai petunjuk izin lokasi dan kamera:
+   langkahnya di iOS lewat app Pengaturan, bukan lewat ikon di kiri alamat situs seperti di Android. iPadOS mengaku
+   "Macintosh", jadi dikenali dari layar sentuhnya. Satu penolong untuk absen.html dan aplikasi utama. */
+window.perangkatApple = function () {
+  var n = window.navigator || {}, ua = String(n.userAgent || '');
+  if (/iPhone|iPod/.test(ua)) return 'iPhone';
+  if (/iPad/.test(ua) || (/Macintosh/.test(ua) && Number(n.maxTouchPoints) > 1)) return 'iPad';
+  return '';
 };

@@ -18,6 +18,8 @@
  */
 (function () {
   'use strict';
+  /* config.js lama dari cache (sebelum v1.444.0) belum punya perangkatApple: tanpanya petunjuk bawaan, bukan galat. */
+  const appleKini = () => (typeof window.perangkatApple === 'function' ? window.perangkatApple() : '');
   const $ = (q) => document.querySelector(q);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const pesan = (wadah, teks, jenis) => { $(wadah).innerHTML = teks ? '<div class="pesan ' + (jenis || 'info') + '">' + esc(teks) + '</div>' : ''; };
@@ -101,6 +103,10 @@
   function pesanKamera(e) {
     const n = e && e.name;
     if (n === 'NotAllowedError' || n === 'SecurityError') {
+      /* iPhone/iPad: izinnya di app Pengaturan (PAKET 454; nama menu dari halaman bantuan Apple berbahasa Indonesia). */
+      const ap = appleKini();
+      if (ap) return 'Kamera belum diizinkan. Buka Pengaturan ' + ap + ' → App → Safari (atau Chrome) → Kamera, lalu izinkan. ' +
+             'Kalau pilihan App tidak ada, Safari dan Chrome ada langsung di daftar Pengaturan. Sesudah itu muat ulang halaman ini.';
       return 'Kamera belum diizinkan. Ketuk ikon di kiri alamat situs → Izin → Kamera → Izinkan, lalu muat ulang halaman ini. ' +
              'Kalau HP menulis "Situs ini tidak dapat meminta izin Anda", tutup dulu tombol atau balon yang mengambang di layar, lalu coba lagi.';
     }
@@ -124,10 +130,17 @@
   /* ---------- Lokasi ---------- */
   function pesanLokasi(e) {
     if (e && e.code === 1) {
+      const ap = appleKini();
+      if (ap) return 'Lokasi belum diizinkan. Buka Pengaturan ' + ap + ' → Privasi & Keamanan → Layanan Lokasi, nyalakan. ' +
+             'Lalu pilih Situs Web Safari (atau Chrome) → Saat Menggunakan App. Sesudah itu muat ulang halaman ini. Tanpa lokasi, absenlah lewat tablet toko.';
       return 'Lokasi belum diizinkan. Ketuk ikon di kiri alamat situs → Izin → Lokasi → Izinkan, lalu muat ulang halaman ini. Tanpa lokasi, absenlah lewat tablet toko.';
     }
     return 'Lokasi HP belum terbaca. Nyalakan lokasi (GPS), lalu tunggu sebentar atau muat ulang halaman ini.';
   }
+  /* Server menolak lokasi yang kurang teliti. Di iPhone sebab lazimnya sakelar Lokasi Tepat mati (PAKET 454.3). */
+  const petunjukTelitiApple = (r) => { const ap = appleKini();
+    return ap && r && r.cocok === false && /kurang teliti/.test(String(r.pesan || ''))
+      ? ' Di ' + ap + ': Pengaturan → Privasi & Keamanan → Layanan Lokasi → Situs Web Safari (atau Chrome), nyalakan Lokasi Tepat.' : ''; };
   /** Jarak kasar dua titik, meter — hanya untuk memutuskan perlu bertanya ulang ke server atau tidak. */
   const geser = (a, b) => !a || !b ? Infinity
     : Math.hypot((a.lat - b.lat) * 111320, (a.lng - b.lng) * 111320 * Math.cos(a.lat * Math.PI / 180));
@@ -161,7 +174,7 @@
       pasangTema(r.tema);
       lokTolak = r.cocok === false;
       terapkanTombol();
-      if (!lokSelesai) pesan('#ahLokasi', r.pesan, r.cocok ? 'sukses' : 'galat');
+      if (!lokSelesai) pesan('#ahLokasi', r.pesan + petunjukTelitiApple(r), r.cocok ? 'sukses' : 'galat');
     } catch (e) {
       lokDikirim = null;                                  // boleh ditanyakan lagi — sesudah jedanya
       lokTolak = false;                                   // tidak ada jawaban = tidak tahu; server yang memeriksa saat absen

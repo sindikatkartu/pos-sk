@@ -549,6 +549,12 @@ function waktuTampil(v) {
   const tgl = tglTampil(s);
   return tgl === s ? s : tgl + jam;
 }
+/** Seperti waktuTampil, jamnya sampai MENIT (`DD/MM/YY HH:mm`) — untuk kolom sempit yang tidak butuh detik
+ *  (Riwayat persetujuan, PAKET 455). Dirakit dari waktuTampil supaya bentuk tanggalnya tetap satu sumber. */
+function waktuMenit(v) {
+  const t = waktuTampil(v);
+  return /\d\d:\d\d:\d\d$/.test(t) ? t.slice(0, -3) : t;
+}
 
 /**
  * Bagian JAM saja, `HH:mm:ss`. Untuk kalimat yang tanggalnya sudah jelas dari
@@ -976,7 +982,11 @@ const Rangka = (() => {
     if (w._rekamRangka) w._rekamRangka.disconnect();
     let t = null;
     const selesai = Date.now() + 15000;
-    const obs = new MutationObserver(() => {
+    const obs = new MutationObserver((ms) => {
+      /* Bagian yang BERGERAK TERUS (gambar toko Dashboard, PAKET 456: orang, kendaraan, hujan ditambah dan dibuang
+         beberapa kali per detik) tidak ikut menunda rekaman. Tanpa ini jeda 350 ms tidak pernah tercapai, bentuk
+         yang diingat berhenti di keadaan setengah terisi, dan pemuatan berikutnya melompat (uji-rangka, 25 Des 2026). */
+      if (ms.every((m) => m.target.nodeType === 1 && m.target.closest('[data-rangka-abai]'))) return;
       clearTimeout(t);
       if (Date.now() > selesai) { obs.disconnect(); w._rekamRangka = null; return; }
       t = setTimeout(() => {
@@ -2490,6 +2500,9 @@ var IKON_SUMBER = {
   atur_akses: 'sliders-horizontal',
   /* PAKET 436.5: "Atur angka Dashboard" (⋮ bar Dashboard) — settings-2 belum dipakai arti lain. */
   atur_angka: 'settings-2',
+  /* Suara laci saat nota tercetak di gambar toko Dashboard (⋮ Dashboard): nyala / mati. */
+  suara     : 'volume-2',
+  suara_mati: 'volume-x',
   /* --- Tindakan back office: baris tabel dan kaki dialog --- */
   ubah      : 'square-pen',
   simpan    : 'save',
@@ -2679,6 +2692,8 @@ var IKON = {
   reset_pin : '<path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/> <circle cx="16.5" cy="7.5" r=".5" fill="currentColor"/>',
   atur_akses: '<path d="M10 5H3"/> <path d="M12 19H3"/> <path d="M14 3v4"/> <path d="M16 17v4"/> <path d="M21 12h-9"/> <path d="M21 19h-5"/> <path d="M21 5h-7"/> <path d="M8 10v4"/> <path d="M8 12H3"/>',
   atur_angka: '<path d="M14 17H5"/><path d="M19 7h-9"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/>',
+  suara     : '<path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z"/> <path d="M16 9a5 5 0 0 1 0 6"/> <path d="M19.364 18.364a9 9 0 0 0 0-12.728"/>',
+  suara_mati: '<path d="M11 4.702a.7.7 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.7.7 0 0 0 11 19.298z"/> <path d="m16.5 14.5 5-5"/> <path d="m16.5 9.5 5 5"/>',
   /* --- Kendali antarmuka. Dulu digambar sebaris di admin.js dan index.html --- */
   aset      : '<path d="M19 9V6a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2v3"/> <path d="M3 16a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-5a2 2 0 0 0-4 0v1.5a.5.5 0 0 1-.5.5h-9a.5.5 0 0 1-.5-.5V11a2 2 0 0 0-4 0z"/> <path d="M5 18v2"/> <path d="M19 18v2"/>',
   coa       : '<path d="M8 5h13"/><path d="M13 12h8"/><path d="M13 19h8"/><path d="M3 10a2 2 0 0 0 2 2h3"/><path d="M3 5v12a2 2 0 0 0 2 2h3"/>',

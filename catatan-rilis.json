@@ -1,5 +1,14 @@
 [
   {
+    "versi": "1.444.0",
+    "tanggal": "2026-12-26",
+    "isi": [
+      "Persetujuan: ada tab Riwayat. Di sana terlihat siapa yang menyetujui atau menolak tiap permintaan dan kapan, bisa disaring menurut jenis, hasil, dan periode.",
+      "Absen di iPhone dan iPad: bila lokasi atau kamera ditolak, petunjuknya kini menyebut langkah di app Pengaturan iPhone (Privasi & Keamanan → Layanan Lokasi, dan Lokasi Tepat).",
+      "Dashboard: gambar toko kini memuat lalu lintas, pembeli yang datang berkendara, dan cuaca hari ini; petugas terlihat di dalam toko dan pelanggan berdiri di depannya selama struk tercetak. Tiap struk tercetak ada bunyi laci kasir — bisa dimatikan lewat ⋮ › Suara nota. Dua angka Laba kotor pindah ke bawah grafiknya, dan tulisan Kas masuk mengikuti pilihan Cabang."
+    ]
+  },
+  {
     "versi": "1.443.0",
     "tanggal": "2026-12-25",
     "isi": [

@@ -6,7 +6,7 @@
  *   - Berkas aplikasi (HTML/CSS/JS) : cache-first  -> aplikasi selalu membuka instan
  *   - Panggilan API                 : network-only -> tidak pernah di-cache, agar data tak basi
  */
-const CACHE = 'possk-v1.443.0';
+const CACHE = 'possk-v1.444.0';
 const BERKAS = [
   './', './index.html',
   './css/app.min.css',
@@ -87,8 +87,10 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
 
   // Jangan pernah meng-cache panggilan API — kasir harus selalu bicara ke server sungguhan.
+  /* api.met.no (cuaca gambar toko, PAKET 456): jawaban lintas asal tidak pernah disimpan di sini — klien
+     menyimpan ringkasannya sendiri dan menghormati Expires. */
   if (url.hostname.includes('script.google.com') ||
-      url.hostname.includes('googleusercontent.com')) {
+      url.hostname.includes('googleusercontent.com') || url.hostname === 'api.met.no') {
     return;   // biarkan browser menanganinya; kegagalan ditangani lapisan API
   }
 

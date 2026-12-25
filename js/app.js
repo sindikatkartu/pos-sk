@@ -2357,6 +2357,7 @@ const ISTILAH_LAZIM = {
     pembelian: { 'Daftar pembelian': 'Purchase List', Prapesan: 'Pre-Order' },
     returbeli: { 'Riwayat retur beli': 'Purchase Return History', 'Klaim garansi': 'Warranty Claims' },
     rusak: { Pengajuan: 'Requests', Riwayat: 'History' },   // PAKET 441.1
+    persetujuan: { Menunggu: 'Pending', Riwayat: 'History' },   // PAKET 455
     kiriman: { Pengiriman: 'Shipments', 'Mutasi Saldo': 'Balance Movements', Rekonsiliasi: 'Reconciliation' },
     utang: { 'Belum lunas': 'Unpaid', 'Riwayat pembayaran': 'Payment History' },
     jurnal: { 'Jurnal penyesuaian': 'Adjusting Entries', 'Daftar koreksi': 'Corrections', 'Status periode': 'Period Status' },
@@ -2384,7 +2385,7 @@ const KATA_CARI_TAB = { sistem: { 'Poin petugas': 'bobot peran rupiah per poin n
 /** Teks tab tanpa angka lencananya ("Gaji24" → "Slip gaji", bagian 551). */
 function teksTab(b) {
   const c = b.cloneNode(true);
-  c.querySelectorAll('[data-lencana-tab]').forEach((x) => x.remove());
+  c.querySelectorAll('[data-lencana-tab], [data-jumlah-tab]').forEach((x) => x.remove());
   return c.textContent.replace(/\s+/g, ' ').trim();
 }
 const istilahTab = (idMenu, teks) => ((ISTILAH_LAZIM.tab[idMenu] || {})[teks]) || teks;
@@ -3167,6 +3168,9 @@ function klikLuarAbsen(e) { if (e.target === e.currentTarget && !_absenMenunggu)
 function pesanKameraAbsen(e) {
   const n = e && e.name;
   if (n === 'NotAllowedError' || n === 'SecurityError') {
+    const ap = perangkatApple();   /* PAKET 454: di iPhone/iPad izinnya di app Pengaturan */
+    if (ap) return 'Kamera belum diizinkan. Buka Pengaturan ' + ap + ' → App → Safari (atau Chrome) → Kamera, lalu izinkan. ' +
+           'Kalau pilihan App tidak ada, Safari dan Chrome ada langsung di daftar Pengaturan. Sesudah itu buka Absen lagi.';
     return 'Kamera belum diizinkan. Ketuk ikon di kiri alamat situs → Izin → Kamera → Izinkan, lalu buka Absen lagi. ' +
            'Kalau tablet menulis "Situs ini tidak dapat meminta izin Anda", tutup dulu tombol atau balon yang ' +
            'mengambang di layar (pintasan pena, balon chat), lalu coba lagi.';

@@ -142,7 +142,7 @@ const API = (() => {
     'cari_pembelian', 'data_grafik', 'ukuran_berkas', 'daftar_opname', 'detail_opname',
     'shift_belum_setor', 'arus_kas', 'filter_opname', 'daftar_retur', 'pantau_retur', 'cari_nota', 'daftar_perangkat',
     'daftar_minta_void', 'daftar_lini', 'keadaan_pulsa_pos', 'daftar_sumber_pulsa',
-    'daftar_rusak', 'foto_rusak', 'daftar_expired', 'riwayat_rusak', 'kerugian_persediaan',   /* PAKET 441 — membaca saja */
+    'daftar_rusak', 'foto_rusak', 'daftar_expired', 'riwayat_rusak', 'kerugian_persediaan', 'riwayat_persetujuan',   /* PAKET 441 — membaca saja */
     'daftar_klaim', 'sumber_klaim', 'ringkas_klaim', 'utang_klaim',   /* PAKET 435.1 — membaca saja */
     'shift_pulsa_aktif', 'daftar_shift_pulsa', 'riwayat_koreksi_shift_pulsa', 'foto_pulsa',
     'rincian_shift_pulsa', 'saldo_pulsa_cabang', 'ringkasan_konsolidasi', 'accurate_periode',
@@ -271,7 +271,7 @@ const API = (() => {
     'daftar_produk', 'produk_satu', 'peta_sku', 'daftar_nama_sku', 'cek_hapus_produk', 'lencana_nav', 'produk_terjual', 'daftar_pelanggan',
     'daftar_supplier', 'daftar_user', 'daftar_peran', 'daftar_cabang_admin',
     'daftar_gaji', 'saldo_poin_gaji', 'poin_slip_gaji', 'daftar_kasbon', 'matriks_pulsa',
-    'daftar_aset', 'daftar_coa', 'rekon_bank', 'kotak_persetujuan',
+    'daftar_aset', 'daftar_coa', 'rekon_bank', 'kotak_persetujuan', 'riwayat_persetujuan',
     'daftar_setting', 'daftar_piutang', 'daftar_utang', 'daftar_bayar_utang', 'log_audit', 'log_galat', 'harga_janggal', 'transaksi_janggal', 'stok_janggal',
     'daftar_pembelian',
     'rincian_pembelian', 'daftar_petugas', 'foto_petugas', 'laporan_poin', 'daftar_transfer',
@@ -826,6 +826,8 @@ let _pernahJawab = false;
     /* cepat = orang membuka layarnya: server memramuat serentak (bagian 492).
        Muat ulang otomatis & lonceng TANPA cepat — kuota Sheets API bersama. */
     kotakPersetujuan:  (o) => panggil('kotak_persetujuan', o && o.cepat === true ? { cepat: true } : {}, { latar: true }),
+    /* PAKET 455: riwayat keputusan — membaca saja, dimuat saat tab Riwayat dibuka. */
+    riwayatPersetujuan: (d) => panggil('riwayat_persetujuan', d || {}, { timeout: 60000 }),
     koreksiHppBulan: (d) => panggil('hpp_stok_minus', d, { latar: true, timeout: 60000 }),   // bagian 554
     labaRugi:        (d) => panggil('laba_rugi', d, { timeout: 60000 }),
     neraca:          (d) => panggil('neraca', d, { timeout: 60000 }),

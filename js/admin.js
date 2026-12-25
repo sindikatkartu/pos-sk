@@ -2112,8 +2112,9 @@ const Admin = (() => {
   }
 
   /* Laba kotor 6 bulan (PAKET 436.5; batang sejak PAKET 451.7): digambar isiLabaCab begitu muatan grafik tiba. */
-  const kartuLabaCab = (sub, isi) => kartuCab('cabLaba', 'Laba kotor', sub || '6 bulan · jt',
-    '<div class="kotak-laba" id="gLabaCab">' + (isi || rangkaBaris(4, ['80%', '62%', '74%', '56%'])) + '</div>');
+  /* bawah = dua kotak bulan, DI LUAR bingkai grafik (PAKET 453.1: bingkai berisi batang saja). */
+  const kartuLabaCab = (sub, isi, bawah) => kartuCab('cabLaba', 'Laba kotor', sub || '6 bulan · jt',
+    '<div class="kotak-laba" id="gLabaCab">' + (isi || rangkaBaris(4, ['80%', '62%', '74%', '56%'])) + '</div>' + (bawah || ''));
 
   /* ==================== KARTU CABANG BERGAMBAR TOKO (ADR-0735, Paket 451) ====================
      Satu kartu menggantikan Cabang sekilas, Jam ramai per cabang, dan Kas masuk per cabang: gambar toko
@@ -2160,7 +2161,9 @@ const Admin = (() => {
     const total = {};
     cabDash.pc.forEach(c => { const o = metodeCabDash(c); Object.keys(o).forEach(k => { total[k] = (total[k] || 0) + o[k]; }); });
     const urut = Object.keys(WARNA_METODE_DASH).filter(k => total[k] > 0), T = urut.reduce((a, k) => a + total[k], 0);
-    return `<span>Kas masuk semua cabang <strong data-kas-semua>${rp(T)}</strong></span>` + urut.map(k =>
+    /* Filter kelompok: angkanya hanya kelompok itu, jadi tulisannya menyebut kelompoknya (PAKET 453.3). */
+    const semua = { ecer: 'semua ecer', grosir: 'semua grosir' }[cabangTerpilihDash()] || 'semua cabang';
+    return `<span>Kas masuk ${semua} <strong data-kas-semua>${rp(T)}</strong></span>` + urut.map(k =>
       `<span data-kas-metode="${k}"><i style="background:${warnaMetodeDash(k)}"></i>${esc(labelMetodeDash(k))} <b>${T > 0 ? Math.round(total[k] / T * 100) : 0}%</b> ${esc(jtDash(total[k]))}</span>`).join('');
   }
   function kolomTokoDash(c, J, terbesar) {
@@ -2197,7 +2200,7 @@ const Admin = (() => {
     if (!cabDash) return '';
     const { pc } = cabDash, n = pc.length, J = cabDash.J = sumbuJamDash(pc), terbesar = kasTerbesarDash();
     return `<div class="kartu kartu-toko" id="cabToko">
-      <div class="tk-gulir"><div class="tk-adegan" id="tokoDash"${n > 5 ? ` style="min-width:${n * 150}px"` : ''} role="img" aria-label="Gambar toko tiap cabang. Tiap pembeli yang datang berarti satu nota; angkanya ada di bawah gambar."></div></div>
+      <div class="tk-gulir"><div class="tk-adegan" id="tokoDash" data-rangka-abai${n > 5 ? ` style="min-width:${n * 150}px"` : ''} role="img" aria-label="Gambar toko tiap cabang. Tiap pembeli yang datang berarti satu nota; angkanya ada di bawah gambar."></div></div>
       <div class="tk-sela${n === 1 ? ' satu' : ''}${n > 5 ? ' banyak' : ''}${n > 1 && n % 2 ? ' ganjil' : ''}" id="selaToko" style="--n:${Math.min(n, 5)}">${pc.map(c => kolomTokoDash(c, J, terbesar)).join('')}</div>
       ${n > 1 ? `<div class="tk-kaki" id="kakiToko">${kakiTokoDash()}</div>` : ''}</div>`;
   }
@@ -2235,7 +2238,10 @@ const Admin = (() => {
       sasaran: (s) => { const k = $$('#selaToko > .tk-kol')[s]; return k ? k.querySelector('[data-omzet]') : null; },
       saatTiba: (n) => terapkanDenyut(n.asal),
       saatJam: tandaiJamToko,
-      berhenti: () => !dashHidupKini()
+      berhenti: () => !dashHidupKini(),
+      /* PAKET 456: kalimat tamu tiap jam datang dari muatan inti (server) — tidak ada di kode klien. */
+      tamu: (cabDash.inti && cabDash.inti.tamu_toko) || null,
+      suara: suaraNotaDash
     });
     if (putar && !TokoDash.keadaan().jalan) tokoPutarSelesai = true;   // tidak ada yang diputar (belum ada nota, gambar diam)
     if (!denyutPewaktu && !denyutJalan) jadwalDenyut(false);
@@ -2619,6 +2625,9 @@ const Admin = (() => {
         cabDash.grup.map(panel).join('')));
       tambahTren = 0;
       gambar();
+      /* Laba kotor digambar DULU: kartunya yang menentukan tinggi baris pada Filter satu cabang atau satu kelompok
+         (satu grafik Tren). Diukur sebelum itu, ruang di bawah grafik terbaca nol lalu tertinggal kosong (PAKET 453.2). */
+      isiLabaCab(g);
       /* PAKET 430.11: kartu Kas masuk dua tepi membuat baris kartu cabang lebih tinggi daripada
          grafik Tren. Di >= 1101 px (tiga kartu sebaris) ruang kosong di bawah grafik DIUKUR lalu
          dibagi rata ke tiap grafik, dan kartunya digambar sekali lagi. Yang menentukan tinggi
@@ -2632,7 +2641,6 @@ const Admin = (() => {
       }
       Gerak.grafik($('#cabTren'));   /* PAKET 13.4 */
     }
-    isiLabaCab(g);
     isiSparkDash(g);
   }
 
@@ -2682,8 +2690,7 @@ const Admin = (() => {
     const dua = (kini ? kotak(n - 1, 's.d. hari ini') : '') + (n - (kini ? 2 : 1) >= 0 ? kotak(n - (kini ? 2 : 1), 'sebulan penuh') : '');
     const semuaCab = !rinci && cabDash && bolehCabangDash() && cabangDash !== '*';
     gantiCab('cabLaba', kartuLabaCab('6 bulan · jt' + (semuaCab ? ' · semua cabang' : ''),
-      `<div class="lb-batang" role="img" data-sumbu-grafik aria-label="Laba kotor ${n} bulan terakhir, dalam juta">${nilai.map(kolom).join('')}</div>
-       <div class="lb-dua">${dua}</div>`));
+      `<div class="lb-batang" role="img" data-sumbu-grafik aria-label="Laba kotor ${n} bulan terakhir, dalam juta">${nilai.map(kolom).join('')}</div>`, `<div class="lb-dua">${dua}</div>`));
   }
 
   /** Grafik 30 hari dipakai BERSAMA kartu tren lama — satu permintaan, bukan dua. */
@@ -2984,8 +2991,21 @@ const Admin = (() => {
   };
 
   /* ---- Atur angka Dashboard (putaran 4; mock 436-5-j, -k): hanya pemegang setting·ubah (Owner). ---- */
-  const menuDash = () => bolehIzin('setting', 'ubah') ? menuTindakan({ id: 'menuDash', idTombol: 'btnMenuDash', kunci: 'dashboard',
-    isi: `<button class="popover-item" role="menuitem" data-atur-dash="1">${ikonAlat('atur_angka')}<span>Atur angka Dashboard</span></button>` }) : '';
+  /* Suara laci saat struk nota tercetak di gambar toko: bawaan NYALA, dimatikan per perangkat (pemilik 25 Des 2026,
+     "Bawaan nyala"). Butirnya untuk semua peran — yang melihat gambarnya yang mendengar bunyinya. */
+  const KUNCI_SUARA_NOTA = 'possk_suara_nota';
+  const suaraNotaDash = () => { try { return localStorage.getItem(KUNCI_SUARA_NOTA) !== '0'; } catch (e) { return true; } };
+  const butirSuaraDash = () => `<button class="popover-item" role="menuitem" data-suara-dash="1" aria-pressed="${suaraNotaDash()}">${ikonAlat(suaraNotaDash() ? 'suara' : 'suara_mati')}<span>Suara nota: ${suaraNotaDash() ? 'nyala' : 'mati'}</span></button>`;
+  function gantiSuaraDash(tombol) {
+    const nyala = !suaraNotaDash();
+    try { localStorage.setItem(KUNCI_SUARA_NOTA, nyala ? '1' : '0'); } catch (e) { /* penyimpanan ditolak: berlaku sampai halaman dimuat ulang saja */ }
+    if (tombol) tombol.outerHTML = butirSuaraDash();
+    /* Menyalakan = contoh bunyinya sekali; ketukan ini juga yang membuka suara di peramban. */
+    if (nyala && typeof TokoDash !== 'undefined') TokoDash.cobaSuara();
+    toast(nyala ? 'Suara nota dinyalakan di perangkat ini.' : 'Suara nota dimatikan di perangkat ini.');
+  }
+  const menuDash = () => menuTindakan({ id: 'menuDash', idTombol: 'btnMenuDash', kunci: 'dashboard',
+    isi: (bolehIzin('setting', 'ubah') ? `<button class="popover-item" role="menuitem" data-atur-dash="1">${ikonAlat('atur_angka')}<span>Atur angka Dashboard</span></button>` : '') + butirSuaraDash() });
   /** Pilihan tiap select: yang sudah dipakai kotak lain dinonaktifkan dengan keterangan "— sudah di kotak N". */
   function opsiAturDash(i, susunan) {
     const grup = ['Penjualan', 'Stok', 'Uang'];
@@ -14947,11 +14967,88 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
                      coa: ['Akun baru', ''], pembelian: ['Pembelian', 'hijau'], koreksi: ['Koreksi', ''],
                      rusak: ['Barang rusak', 'merah'] };   // PAKET 430.2
   let _butirPs = [], _timerPs = null;
+  /* ==================== RIWAYAT PERSETUJUAN (PAKET 455) ====================
+     Keputusan yang sudah diambil, untuk jenis yang boleh diputus akun ini (apiRiwayatPersetujuan). Dimuat saat
+     tabnya DIBUKA, bukan saat layarnya dibuka; tidak ikut detak 20 detik dan lonceng. Periode (menurut waktu
+     keputusan) memanggil server; Jenis dan Hasil disaring di klien. Tanpa tombol: riwayat tidak memutus apa pun. */
+  const PERIODE_RIWAYAT_PS = { id: 'rpPeriode', dari: 'rpDari', sampai: 'rpSampai', judul: 'Periode', maksHari: 92 };
+  /* DIGANTIKAN = pengajuan koreksi yang gugur karena Owner mengoreksi hal yang sama (bukan ditarik pengajunya). */
+  const HASIL_PS = { DISETUJUI: ['Disetujui', 'hijau'], DITOLAK: ['Ditolak', 'merah'], DITARIK: ['Ditarik', ''], DIGANTIKAN: ['Digantikan', ''] };
+  const SARING_PS = { jenis: '', hasil: '' };
+  let rpRentang = { nilai: '30', dari: '', sampai: '' }, rpData = null, rpGalat = '', rpTiket = 0;
+  function rentangRiwayatPs() {
+    const v = $('#rpPeriode')?.value || rpRentang.nilai;
+    const r = Periode.rentang(v) || { dari: $('#rpDari')?.value || '', sampai: $('#rpSampai')?.value || '' };
+    if (!r.dari || !r.sampai || r.dari > r.sampai) return rpRentang.dari ? rpRentang : Object.assign(rpRentang, Periode.rentang('30'));
+    return (rpRentang = { nilai: v, dari: r.dari, sampai: r.sampai });
+  }
+  function isiKartuRiwayatPs() {
+    const jenisBoleh = (rpData && rpData.jenis) || [];
+    if (SARING_PS.jenis && rpData && !jenisBoleh.includes(SARING_PS.jenis)) SARING_PS.jenis = '';
+    const opsi = (xs, v) => xs.map(([n, t]) => '<option value="' + esc(n) + '"' + (n === v ? ' selected' : '') + '>' + esc(t) + '</option>').join('');
+    const bar = '<div class="bar-alat">' +
+        Periode.html({ ...PERIODE_RIWAYAT_PS, nilai: rpRentang.nilai, nilaiDari: rpRentang.dari, nilaiSampai: rpRentang.sampai }) +
+        '<select id="rpJenis" class="kendali-tetap" aria-label="Jenis">' +
+          opsi([['', 'Semua jenis']].concat(Object.keys(JENIS_PS).filter((j) => jenisBoleh.includes(j)).map((j) => [j, JENIS_PS[j][0]])), SARING_PS.jenis) + '</select>' +
+        '<select id="rpHasil" class="kendali-tetap" aria-label="Hasil">' +
+          opsi([['', 'Semua hasil']].concat(Object.keys(HASIL_PS).map((h) => [h, HASIL_PS[h][0]])), SARING_PS.hasil) + '</select></div>';
+    const tentang = '<p class="petunjuk petunjuk-tentang">Keputusan yang sudah diambil atas permintaan yang boleh Anda putuskan: disetujui, ditolak, atau ditarik pengajunya. Periode dihitung dari waktu keputusannya. Keputusan terbaru di atas.</p>';
+    if (rpGalat) return bar + barisKet([], 'riwayat') + tentang + '<div class="pesan galat">Riwayat persetujuan gagal dimuat — ' + esc(rpGalat) + '</div>';
+    if (!rpData) return bar + barisKet([], 'riwayat') + tentang + '<div aria-busy="true" aria-label="Memuat">' + rangkaBaris(5, ['80%', '62%', '72%', '54%', '66%']) + '</div>';
+    const semua = rpData.butir || [];
+    const tampil = semua.filter((b) => (!SARING_PS.jenis || b.jenis === SARING_PS.jenis) && (!SARING_PS.hasil || b.hasil === SARING_PS.hasil));
+    const n = (h) => tampil.filter((b) => b.hasil === h).length;
+    const disaring = !!(SARING_PS.jenis || SARING_PS.hasil);
+    /* Satu sumber gagal dibaca ≠ kosong: sebabnya ditulis, yang terbaca tetap tampil. */
+    const gagal = (rpData.gagal || []).map((g) => '<div class="pesan peringatan">Riwayat ' + esc(((JENIS_PS[g.jenis] || [g.jenis])[0]).toLowerCase()) + ' gagal dimuat — ' + esc(g.sebab) + '</div>').join('');
+    return bar +
+      barisKet([tampil.length ? lencanaDash(tampil.length + ' keputusan', '') : '',
+                n('DISETUJUI') ? lencanaDash(n('DISETUJUI') + ' disetujui', 'hijau') : '',
+                n('DITOLAK') ? lencanaDash(n('DITOLAK') + ' ditolak', 'merah') : ''], 'riwayat') + tentang + gagal +
+      tabel([
+        { judul: 'Jenis', render: (b) => '<span class="lencana ' + ((JENIS_PS[b.jenis] || [])[1] || '') + '">' + esc((JENIS_PS[b.jenis] || [b.jenis])[0]) + '</span>' },
+        { judul: 'Permintaan', render: (b) => esc(b.judul) + (b.rincian ? '<div class="meta-kecil">' + esc(b.rincian) + '</div>' : '') + (b.alasan ? '<div class="meta-kecil">“' + esc(b.alasan) + '”</div>' : '') },
+        { judul: 'Cabang', render: (b) => b.cabang ? '<span class="lencana">' + esc(b.cabang) + '</span>' : '—' },
+        { judul: 'Diajukan', render: (b) => esc(b.peminta || '—') + '<div class="meta-kecil">' + esc(b.waktu ? waktuTampil(b.waktu) : '—') + '</div>' },
+        { judul: 'Nilai', angka: true, render: (b) => b.nilai === null || b.nilai === undefined ? '—' : rp(b.nilai) },
+        /* "nama · waktu" tidak patah (_takPecah); yang tidak diketahui ditulis "—", tidak ditebak. ket-tetap: keputusannya
+           tetap terbaca di HP walau barisnya bisa diklik. */
+        { judul: 'Keputusan', render: (b) => { const h = HASIL_PS[b.hasil] || [kodeRapi(b.hasil), ''];
+            return lencanaDash(h[0], h[1]) + '<div class="meta-kecil ket-tetap ps-putus">' + _takPecah(esc(b.pemutus || (b.hasil === 'DITARIK' ? b.peminta : '') || '—') + ' · ' + esc(b.waktu_putus ? waktuMenit(b.waktu_putus) : '—')) + '</div>' +
+              (b.alasan_tolak ? '<div class="meta-kecil ket-tetap">“' + esc(b.alasan_tolak) + '”</div>' : ''); } }
+      ], tampil, { kosong: disaring && semua.length ? 'Tidak ada keputusan dengan saringan ini.' : 'Tidak ada keputusan pada periode ini.',
+        dataAttr: (b) => (b.sumber && b.sumber.uuid && DOKUMEN_SUMBER[b.sumber.jenis] && atributSumber(DOKUMEN_SUMBER[b.sumber.jenis][0], DOKUMEN_SUMBER[b.sumber.jenis][1], 'dokumen', b.sumber)) || '' });
+  }
+  /** Gambar ulang kartunya; ELEMEN dropdown Periode dipindah (bukan disalin) supaya pendengarnya ikut. */
+  function gambarRiwayatPs() {
+    const k = $('#kartuRiwayatPs');
+    if (!k) return;
+    const sel = $('#rpPeriode'), kus = $('#rpPeriodeKustom');
+    k.innerHTML = isiKartuRiwayatPs();
+    if (sel) { $('#rpPeriode').replaceWith(sel); if (kus && $('#rpPeriodeKustom')) $('#rpPeriodeKustom').replaceWith(kus); }
+    if (k.classList.contains('tentang-buka')) k.querySelector('.tautan-tentang')?.setAttribute('aria-expanded', 'true');
+  }
+  async function muatRiwayatPs() {
+    if (!$('#kartuRiwayatPs')) return;
+    const r = rentangRiwayatPs(), tiket = ++rpTiket;
+    try { const d = await API.riwayatPersetujuan({ dari: r.dari, sampai: r.sampai }); if (tiket !== rpTiket) return; rpData = d || { butir: [], gagal: [], jenis: [] }; rpGalat = ''; }
+    catch (e) { if (tiket !== rpTiket) return; rpGalat = (e && e.message) || String(e); }
+    gambarRiwayatPs();
+  }
+  document.addEventListener('change', (e) => {
+    const t = e.target;
+    if (t.id !== 'rpJenis' && t.id !== 'rpHasil') return;
+    SARING_PS[t.id === 'rpJenis' ? 'jenis' : 'hasil'] = t.value;
+    gambarRiwayatPs();
+  });
   /* cepat = dibuka/disegarkan orang (bagian 492); detak 20 dtk tanpa cepat. */
   async function muatPersetujuan(cepat) {
     const w = $('#isiPersetujuan');
     if (!w) return;
     /* Tiket (ADR-0606 butir 3.3): detak 20 dtk dan buka-ulang tidak saling menimpa. */
+    /* PAKET 455: sesudah gambar pertama hanya kartu Menunggu yang diganti — tab Riwayat tidak digambar ulang,
+       dipindah, atau dikosongkan oleh detak. */
+    const lama = $('#kartuMenungguPs');
     const masih = w.innerHTML ? tiketMuat(w) : memuat('#isiPersetujuan');
     /* `kunci` = jenis + id: id perangkat & id pengajuan bisa saja sama rupanya. */
     let pengesah = {};
@@ -14960,11 +15057,16 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       if (!masih()) return;
       pengesah = k.pengesah || {};
       _butirPs = (k.butir || []).map((b) => Object.assign({ kunci: b.jenis + '-' + b.id }, b));
-    } catch (e) { if (masih()) galat('#isiPersetujuan', e); return; }
+    } catch (e) {
+      /* Gagal sekali (jaringan putus) tidak boleh menghapus tab Riwayat yang sedang dibaca: pesannya ditulis di kartu
+         Menunggu saja, dan detaknya dijadwalkan lagi supaya layar pulih sendiri (PAKET 455.1). */
+      if (masih()) { galat(lama && lama.isConnected ? '#kartuMenungguPs' : '#isiPersetujuan', e); detakPersetujuan(); }
+      return;
+    }
     /* Peran yang bisa mengesahkan jenis ini (bagian 450) — dibaca server dari
        data peran, jadi peran baru ikut tanpa kode. */
     const teksPengesah = (j) => (pengesah[j] || []).length ? `<div class="meta-kecil">disahkan: ${esc(pengesah[j].join(', '))}</div>` : '';
-    w.innerHTML = `<div class="kartu laporan-uang kartu-kerja">
+    const isiMenunggu = `
       <div class="bar-alat"><h3>Menunggu keputusan Anda${_butirPs.length ? ` <span class="lencana kuning">${_butirPs.length} menunggu</span>` : ''}</h3></div>
       ${barisKet([], 'persetujuan')}
       <p class="petunjuk petunjuk-tentang">Semua yang menunggu keputusan Anda di satu tempat — diskon, void, perangkat, akun baru,
@@ -14990,8 +15092,30 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
               tombolBaris('bahaya', b.jenis === 'perangkat' ? 'Blokir' : 'Tolak', IKON.batal, `data-ps-tolak="${esc(b.id)}" data-ps-jenis="${esc(b.jenis)}"`)) }
       ], _butirPs, { kosong: 'Tidak ada yang menunggu keputusan Anda.',
         dataAttr: (b) => (b.sumber && b.sumber.uuid && DOKUMEN_SUMBER[b.sumber.jenis] && atributSumber(DOKUMEN_SUMBER[b.sumber.jenis][0], DOKUMEN_SUMBER[b.sumber.jenis][1], 'dokumen', b.sumber)) ||
-          atributSumber('', 'Buka rincian permintaan', 'persetujuan', { kunci: b.kunci }) })}
-    </div>`;
+          atributSumber('', 'Buka rincian permintaan', 'persetujuan', { kunci: b.kunci }) })}`;
+    /* Jumlahnya di span sendiri ([data-jumlah-tab]): pembaca teks tab di app.js membuangnya, jadi NAMA tabnya tetap "Menunggu" —
+       itu yang dipakai pencarian menu, tooltip istilah, dan alamat. Yang terbaca di layar tetap "Menunggu (3)". */
+    const tulisTabMenunggu = () => { const tb = w.querySelector('[data-tab-layar="persetujuan:menunggu"]');
+      if (tb) tb.innerHTML = 'Menunggu' + (_butirPs.length ? ' <span data-jumlah-tab>(' + _butirPs.length + ')</span>' : ''); };
+    if (lama && lama.isConnected) {
+      lama.innerHTML = isiMenunggu;
+      tulisTabMenunggu();
+      /* Layar DIBUKA orang (bukan detak) dengan tab Riwayat aktif: riwayatnya disegarkan; data lama tampil sampai jawabannya datang. */
+      if (cepat === true && !$('#kartuRiwayatPs').hidden) muatRiwayatPs();
+    } else {
+      w.innerHTML = `<div class="kartu laporan-uang kartu-kerja" data-tab-isi="menunggu" id="kartuMenungguPs">${isiMenunggu}</div>
+        <div class="kartu laporan-uang kartu-kerja" data-tab-isi="riwayat" id="kartuRiwayatPs">${isiKartuRiwayatPs()}</div>`;
+      pasangTabKartu(w, 'persetujuan', { menunggu: 'Menunggu', riwayat: 'Riwayat' });
+      tulisTabMenunggu();
+      Periode.pasang(PERIODE_RIWAYAT_PS, () => API.tugas(() => muatRiwayatPs(), { baca: true }));
+      /* Riwayat ditarik TIAP KALI tabnya dibuka (455.2): keputusan yang baru saja diambil di tab Menunggu harus sudah ada
+         di sana. Data kunjungan lalu tampil dulu, lalu diganti jawabannya. Pendengarnya selalu dipasang. */
+      w.querySelector('[data-tab-layar="persetujuan:riwayat"]')?.addEventListener('click', () => {
+        if (document.body.classList.contains('tunggu')) return;
+        API.tugas(() => muatRiwayatPs(), { baca: true });
+      });
+      if (!$('#kartuRiwayatPs').hidden) muatRiwayatPs();
+    }
     detakPersetujuan();
   }
   function detakPersetujuan() {
@@ -22752,6 +22876,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       if (d.tabelDash !== undefined) return bukaTabelDash(d.tabelDash);
       /* PAKET 436.5: Atur angka Dashboard (⋮ bar Dashboard, hanya setting·ubah). */
       if (d.aturDash !== undefined) return bukaAturDash();
+      if (d.suaraDash !== undefined) return gantiSuaraDash(e.target.closest('[data-suara-dash]'));
       /* PAKET 449.6/449.8: jalan pintas ⋮ ke satu bagian Pengaturan Sistem. */
       if (d.pintasSistem) { location.hash = '#/sistem/' + d.pintasSistem; return; }
       if (t.id === 'btnSimpanAturDash') return simpanAturDash();

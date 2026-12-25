@@ -3976,6 +3976,9 @@ th.sempit, td.sempit { width: 1%; white-space: nowrap; }
 /* PAKET 434.1: keterangan kecil yang bertanda bahaya tetap merah — .meta-kecil ditulis sesudah .teks-bahaya
    dengan specificity sama, jadi "sudah expired" dan "Cabang … gagal dibaca" tampil abu. */
 .meta-kecil.teks-bahaya { color: var(--bahaya); }
+/* PAKET 455: "nama · waktu" di kolom Keputusan tidak boleh patah. Di tablet tegak (isi 708 px) enam kolomnya
+   kurang 9 px — hurufnya yang dikecilkan (11 px), kolomnya tetap enam. */
+@media (max-width: 900px) { .ps-putus { font-size: 11px; } }
 /* Keterangan di bawah angka BOLEH patah (bagian 295): sel angka nowrap, dan
    keterangan sebaris memaksa kolomnya selebar keterangan, bukan angkanya. */
 td.angka .meta-kecil { white-space: normal; }
@@ -6863,7 +6866,7 @@ body:has(.tirai.tampil) .pita-tumpuk, body:has(#layarKasir.aktif) .pita-tumpuk {
 .kartu.kartu-toko { padding: 0; overflow: hidden; position: relative; --tk-trk: #eceeef; }
 html[data-tema="gelap"] .kartu.kartu-toko { --tk-trk: #23262b; }
 .tk-gulir { overflow-x: auto; }
-.tk-adegan { position: relative; height: 230px; overflow: hidden; contain: strict; user-select: none; }
+.tk-adegan { position: relative; height: 250px; overflow: hidden; contain: strict; user-select: none; }
 .tk-langit, .tk-latar { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .tk-jam { position: absolute; left: 12px; top: 10px; z-index: 9; font-size: 13px; line-height: 1; font-weight: 700; padding: 6px 9px;
           border-radius: 8px; background: #15181a; color: #fff; font-variant-numeric: tabular-nums; transition: opacity .4s; }
@@ -6901,6 +6904,8 @@ html[data-tema="gelap"] .kartu.kartu-toko { --tk-trk: #23262b; }
 .tk-jalan .tk-kr, .tk-jalan .tk-lg.tk-kn { animation-direction: alternate-reverse; }
 @keyframes tk-ay { from { transform: rotate(-26deg); } to { transform: rotate(26deg); } }
 .tk-santai .tk-kl, .tk-santai .tk-lg, .tk-santai .tk-bdn { animation-duration: .42s; }
+/* Di dalam toko: kaki terpotong di ambang jendela, jadi orangnya terbaca berdiri di balik kaca. */
+.tk-or.tk-dlm { clip-path: inset(0 0 13px 0); }
 .tk-staf .tk-bdn { animation: tk-napas 1.9s infinite alternate ease-in-out; }
 @keyframes tk-napas { to { transform: scale(1.015, .975); } }
 .tk-staf.tk-senang .tk-bdn { animation: tk-lompat .42s ease-out; }
@@ -6941,11 +6946,48 @@ html[data-tema="gelap"] .kartu.kartu-toko { --tk-trk: #23262b; }
           padding: 7px 6px 5px; font-variant-numeric: tabular-nums;
           clip-path: polygon(0 3px, 5% 0, 10% 3px, 15% 0, 20% 3px, 25% 0, 30% 3px, 35% 0, 40% 3px, 45% 0, 50% 3px, 55% 0, 60% 3px, 65% 0, 70% 3px, 75% 0, 80% 3px, 85% 0, 90% 3px, 95% 0, 100% 3px, 100% 100%, 0 100%); }
 .tk-krt p { margin: 0; display: flex; justify-content: center; gap: 4px; white-space: nowrap; }
-.tk-krt .tk-nb { white-space: nowrap; text-align: center; overflow: hidden; text-overflow: ellipsis; display: block; }
+.tk-krt .tk-nb { white-space: pre; display: flex; justify-content: center; min-width: 0; }
+.tk-krt .tk-nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.tk-krt .tk-nb > :not(.tk-nm) { flex: none; }
 .tk-krt .tk-tt { border-top: 1px dashed #a9aeb1; margin-top: 3px; padding-top: 2px; font-weight: 700; font-size: 12px; }
 .tk-lbg .tk-krt { position: absolute; left: 0; bottom: 0; transform: translateY(100%); animation: tk-ctk 1.3s steps(16) .15s forwards; }
 @keyframes tk-ctk { to { transform: translateY(0); } }
 .tk-trb { position: absolute; left: 0; top: 0; z-index: 20; pointer-events: none; filter: drop-shadow(0 3px 5px #0004); }
+/* PAKET 456: pejalan kaki dan hewan, tamu tiap jam, burung dan kupu-kupu, cuaca. Semua animasinya ikut berhenti
+   lewat .tk-beku di bawah (di luar layar, tab tersembunyi) dan padam di prefers-reduced-motion. */
+.tk-lbh { display: none; }
+.tk-or svg.tk-gdg { position: absolute; inset: 0; } .tk-anak { position: absolute; left: -15px; bottom: 0; width: 17px; height: 27.5px; }
+.tk-or svg.tk-ajg { position: absolute; left: 25px; bottom: 1px; width: 30px; height: 21px; }
+.tk-or svg.tk-kc { position: absolute; left: -6px; bottom: 0; width: 32px; height: 22.6px; animation: tk-lcat .28s infinite alternate ease-out; }
+.tk-or svg.tk-tks { position: absolute; left: 44px; bottom: 0; width: 17px; height: 8.5px; animation: tk-lcat .17s infinite alternate ease-out; }
+.tk-kjr .tk-ak { animation-duration: .11s; } @keyframes tk-lcat { from { transform: translateY(0) rotate(2deg); } to { transform: translateY(-3px) rotate(-3deg); } }
+.tk-kata { position: absolute; left: 45%; bottom: calc(100% + 9px); padding: 6px 11px; border-radius: 12px; background: #fff; color: #15181a; font-size: 12px; font-weight: 700; line-height: 1.35; text-align: center; white-space: nowrap; box-shadow: 0 2px 8px rgba(0,0,0,.22); }
+.tk-kata::after { content: ''; position: absolute; left: 50%; bottom: -6px; width: 12px; height: 12px; margin-left: -6px; background: #fff; transform: rotate(45deg); border-radius: 2px; }
+.tk-trp { transform-origin: 42.5px 0; animation: tk-trp 3.6s infinite; } @keyframes tk-trp { 0%, 44% { transform: scaleX(1); } 50%, 94% { transform: scaleX(-1); } 100% { transform: scaleX(1); } }
+.tk-lmb { transform-origin: 66px 22px; animation: tk-lmb .45s infinite alternate ease-in-out; } @keyframes tk-lmb { from { transform: rotate(-12deg); } to { transform: rotate(20deg); } }
+.tk-ak { transform-box: fill-box; transform-origin: 50% 0; animation: tk-ak .2s infinite alternate ease-in-out; } .tk-ak.tk-b { animation-direction: alternate-reverse; }
+@keyframes tk-ak { from { transform: rotate(-24deg); } to { transform: rotate(24deg); } }
+.tk-ekr { transform-box: fill-box; transform-origin: 100% 100%; animation: tk-ekr .16s infinite alternate; } @keyframes tk-ekr { from { transform: rotate(-14deg); } to { transform: rotate(16deg); } }
+.tk-whl { width: 100%; height: 100%; transform-origin: 19% 94%; animation: tk-whl 4.6s infinite ease-in-out; }
+@keyframes tk-whl { 0%, 12% { transform: rotate(0); } 24%, 62% { transform: rotate(-32deg); } 43% { transform: rotate(-38deg); } 74%, 100% { transform: rotate(0); } }
+[data-cuaca=berawan] .tk-lbh, [data-cuaca=mendung] .tk-lbh, [data-cuaca=hujan] .tk-lbh, [data-cuaca=petir] .tk-lbh { display: block; }
+[data-cuaca=mendung] .tk-awan, [data-cuaca=hujan] .tk-awan, [data-cuaca=petir] .tk-awan { width: 130px; height: 45px; margin-top: -12px; }
+.tk-brg, .tk-kpu { position: absolute; left: 0; top: 0; z-index: 2; pointer-events: none; will-change: transform; }
+.tk-brg { width: 20px; height: 13px; } .tk-kpu { width: 15px; height: 13px; z-index: 5; }
+.tk-brg svg, .tk-kpu svg { width: 100%; height: 100%; display: block; overflow: visible; }
+.tk-syp { transform-box: fill-box; transform-origin: 50% 60%; animation: tk-kepak .28s infinite alternate ease-in-out; }
+@keyframes tk-kepak { from { transform: scaleY(1); } to { transform: scaleY(-.55); } }
+.tk-kbs { transform-origin: 8px 7px; animation: tk-kbs .13s infinite alternate; } @keyframes tk-kbs { to { transform: scaleX(.25); } }
+.tk-hjn { position: absolute; left: 0; right: -60px; top: -120px; bottom: 0; pointer-events: none; opacity: .5; animation: tk-hjn .55s linear infinite;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='120'%3E%3Cg stroke='%23dcebf5' stroke-width='1.3' stroke-linecap='round'%3E%3Cpath d='M12 8l-3 15M41 30l-3 15M24 62l-3 15M53 84l-3 15M8 98l-3 15'/%3E%3C/g%3E%3C/svg%3E"); }
+.tk-hjn.tk-dpn { opacity: .75; animation-duration: .4s; background-size: 90px 120px; }
+@keyframes tk-hjn { from { transform: translate(0, 0); } to { transform: translate(-24px, 120px); } }
+.tk-kbt { position: absolute; inset: 0; background: linear-gradient(#e6ebed55, #e6ebed80 60%, #e6ebed33); pointer-events: none; }
+.tk-klt { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; animation: tk-klt 7s infinite; }
+@keyframes tk-klt { 0%, 91%, 94%, 100% { opacity: 0; } 92% { opacity: .55; } 95.5% { opacity: .35; } }
+.tk-or .tk-pyg { position: absolute; left: -3px; top: -11px; width: 36px; height: 28px; }
+/* Label cuaca di samping "Langsung": tanpa nama sumber (sumbernya di Bantuan). */
+.tk-cuaca { position: absolute; left: 92px; bottom: 6px; z-index: 9; font-size: 12px; line-height: 1; font-weight: 700; padding: 6px 8px; border-radius: 8px; background: #15181acc; color: #fff; }
 .tk-adegan.tk-beku * { animation-play-state: paused !important; }
 @media (prefers-reduced-motion: reduce) { .tk-adegan * { animation: none !important; } .tk-baru { animation: none; } }
 
@@ -7021,7 +7063,7 @@ html[data-tema="gelap"] .kartu.kartu-toko { --tk-trk: #23262b; }
 }
 @media (max-width: 620px) { .petak-jual { grid-template-columns: minmax(0, 1fr); } .petak-jual > * { grid-column: auto; } }
 /* Laba kotor: enam batang mengisi tinggi kartu, dua kotak di bawahnya. */
-#cabLaba .isi-cab { flex: 1 1 auto; display: flex; flex-direction: column; }
+#cabLaba .isi-cab { flex: 1 1 auto; display: flex; flex-direction: column; gap: 8px; }
 #cabLaba .kotak-laba { flex: 1 1 auto; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .lb-batang { flex: 1 1 auto; min-height: 170px; display: flex; align-items: stretch; justify-content: space-around; gap: 8px; }
 .lb-kol { flex: 1 1 0; min-width: 0; max-width: 64px; display: flex; flex-direction: column; align-items: stretch; }
@@ -7052,6 +7094,8 @@ html[data-tema="gelap"] .kartu.kartu-toko { --tk-trk: #23262b; }
 .tombol-pilih-dash { gap: 8px; max-width: 100%; min-width: 0; }
 .kanan-dash .menu-lain > .tombol-pilih-dash { padding-left: 12px; padding-right: 10px; }
 .tombol-pilih-dash > svg { width: 16px; height: 16px; flex: none; color: var(--teks-redup); }
+/* Panah menghadap atas selama menunya terbuka (PAKET 453.5). */
+.tombol-pilih-dash[aria-expanded="true"] > svg:last-child { transform: rotate(180deg); }
 .tombol-pilih-dash .pilihan { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tombol-pilih-dash .pd { display: none; }
 .menu-pilih-dash { min-width: 270px; z-index: 30; }
