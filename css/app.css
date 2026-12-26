@@ -1564,6 +1564,8 @@ main { flex: 1; overflow: hidden; position: relative; }
    `overflow:auto`; 6 = jarak antar kartu, jadi bulatan tidak menimpa kartu di
    atasnya. Warna `--utama-tombol`, tulisannya `--di-atas-utama` (bagian 527). */
 .daftar-produk { padding-top: 6px; padding-left: 6px; }
+/* PAKET 457.8 e: ruang kanan yang sama — cincin sorot dan bayangan kartu dulu terpotong di sisi kanan. */
+.daftar-produk { padding-right: 6px; }
 .kartu-produk { position: relative; }
 .kartu-produk.ada-di-keranjang { background: var(--utama-lembut); border-color: var(--utama-garis); }
 /* Nama digeser sejauh bulatannya (sampai tiga angka) supaya pojoknya tidak
@@ -4449,25 +4451,65 @@ td[data-hp="aksi"] .dalam-menu { display: none !important; }
 /* 'info' dulu tanpa aturan — kotaknya tanpa latar, nyaris tak terlihat (bagian 472). */
 #toast.info   { background: var(--panel); color: var(--teks); border: 1px solid var(--garis); }
 
-/* PITA HASIL AKSI (bagian 472): tetap tampil sampai OK. Tumpukan tetap di bawah
-   header, di luar <main> — mendorong isi layar, tidak menutupinya. Saat modal
-   terbuka, dan di layar Kasir (tata letaknya tidak boleh bergeser), tumpukan
-   yang SAMA melayang di atas — tidak ada pita yang dipindah atau dibuang. */
+/* PESAN HASIL MELAYANG (PAKET 457, pemilik 25 Des 2026: "ketika ada toast nya jadi merenggang kebawah tabelnya" —
+   menggantikan "mendorong isi layar" bagian 472). Tumpukannya SATU, di luar <main>, dan SELALU melayang: isi layar
+   tidak bergeser satu piksel pun saat pesan muncul, bertambah, atau di-OK. Kanan bawah; pesan 420 px, 24 px dari
+   kanan dan 18 px dari bawah (wadahnya berpadding 8 px untuk ruang bayangan, jadi letaknya 16 dan 10). Area kosong
+   wadah tidak menghalangi klik ke tabel di belakangnya. Terbaru di atas, paling banyak 3 (toast() di admin.js). */
 .pita-tumpuk:empty { display: none; }
-.pita-tumpuk { display: flex; flex-direction: column; gap: 8px; padding: 12px 18px 0; }
-body:has(.tirai.tampil) .pita-tumpuk,
-body:has(#layarKasir.aktif) .pita-tumpuk {
-  /* Padding 8 px + lebar 16 px lebih besar: ruang bayangan pita di dalam kotak
-     yang digulir (overflow memotong bayangan di tepinya); lebar & letak pita
-     sendiri tetap sama (bagian 473). */
-  position: fixed; top: 8px; left: 50%; transform: translateX(-50%); z-index: 130;
-  width: min(576px, calc(100vw - 16px)); padding: 4px 8px 12px; box-sizing: border-box;
-  /* Layar pendek (HP landscape 390 px): tiga pita memakan 65 % layar dan
-     menutup pop-up. Dibatasi 40 % tinggi layar, sisanya digulir (bagian 473). */
-  max-height: 40vh; overflow-y: auto;
+.pita-tumpuk {
+  position: fixed; z-index: 55; right: 16px; bottom: max(10px, var(--pita-kaki, 0px)); width: min(436px, calc(100vw - 8px));   /* di BAWAH menu ⋮ dan lonceng (60): menu yang baru dibuka tidak tertutup pesan */
+  display: flex; flex-direction: column; gap: 8px; padding: 8px; box-sizing: border-box;
+  max-height: 40vh; overflow-y: auto; pointer-events: none;
 }
-body:has(.tirai.tampil) .pita-hasil,
-body:has(#layarKasir.aktif) .pita-hasil { box-shadow: var(--bayang-4); }
+.pita-tumpuk > * { pointer-events: auto; flex: none; }
+/* Layar pendek (HP mendatar): 40 % memotong pesan kedua. */
+@media (max-height: 500px) { .pita-tumpuk { max-height: 64vh; } }
+@media (max-width: 620px) {
+  .pita-tumpuk { left: 4px; right: 4px; width: auto; bottom: max(calc(4px + env(safe-area-inset-bottom, 0px)), var(--pita-kaki, 0px)); }
+}
+/* Baris terakhir daftar tetap terjangkau: selama ada pesan, wadah yang MEMANG sedang digulir dan berada di bawah
+   pesan (layarnya sendiri, atau tabel yang bergulir di dalam kartu) diberi ruang setinggi tumpukannya di AKHIR
+   isinya — ditandai ukurPita() di admin.js. Lewat ::after, bukan padding: padding .layar mengecilkan kartu yang
+   tingginya mengikuti layar (diukur: kartu Produk 970 → 880 px), dan wadah yang belum digulir tidak disentuh supaya
+   tidak muncul batang gulir baru yang menggeser isinya. Layar berbilah Simpan (.set-kaki, Pengaturan Sistem) tidak
+   diberi ruang: di sana pesan duduk DI ATAS bilah itu (--pita-kaki = jarak puncak bilah dari dasar layar). */
+[data-ruang-pita]::after { content: ''; display: block; flex: none; height: calc(var(--pita-tinggi, 0px) + 12px); }
+/* Pop-up atau panel terbuka: tumpukan yang SAMA melayang di ATAS dan ringkas (di bawah ada tombol Simpan pop-up) —
+   tidak ada pesan yang dipindah atau dibuang. */
+body:has(.tirai.tampil) .pita-tumpuk {
+  z-index: 130; top: 8px; bottom: auto; left: 50%; right: auto; transform: translateX(-50%);
+  width: min(576px, calc(100vw - 16px)); padding: 4px 8px 12px; max-height: 40vh;
+}
+/* KASIR (PAKET 457 butir 7): bentuk sama, tanpa OK, hilang sendiri (toast() di admin.js). PC: kanan bawah KOLOM
+   PRODUK, 14 px dari tepi keranjang (lebar keranjang = kolom kedua .layar.kasir.aktif) — keranjang dan BAYAR tidak
+   pernah tertutup. --pita-kolom = lebar kolom produk (ukurPita). */
+body:has(#layarKasir.aktif):not(:has(.tirai.tampil)) .pita-tumpuk {
+  right: calc(clamp(320px, 30vw, 400px) + 6px); bottom: 6px; left: auto;
+  width: min(436px, calc(var(--pita-kolom, 420px) - 12px));
+}
+@media (max-width: 900px) {
+  /* HP dan tablet tegak: 12 px di atas bilah total (62 px + safe-area). Dulu #toast 26 px dari bawah menutup bilah
+     total dan "Bayar ›" selama 3,2 detik. */
+  body:has(#layarKasir.aktif):not(:has(.tirai.tampil)) .pita-tumpuk {
+    right: 4px; width: min(436px, calc(100vw - 8px)); bottom: calc(66px + env(safe-area-inset-bottom, 0px));
+  }
+  /* Keranjang terbuka: pindah ke atas, di bawah header, supaya BAYAR tidak tertutup. */
+  body:has(#layarKasir.aktif .panel-keranjang.buka):not(:has(.tirai.tampil)) .pita-tumpuk {
+    top: calc(var(--tinggi-kepala) + env(safe-area-inset-top, 0px)); bottom: auto;
+  }
+}
+@media (max-width: 620px) {
+  body:has(#layarKasir.aktif):not(:has(.tirai.tampil)) .pita-tumpuk { left: 4px; width: auto; }
+}
+@media (max-height: 500px) and (max-width: 900px) {
+  /* HP mendatar, keranjang terbuka (lacinya setinggi layar): KIRI atas, supaya Tahan dan Kosongkan tidak tertutup. */
+  body:has(#layarKasir.aktif .panel-keranjang.buka):not(:has(.tirai.tampil)) .pita-tumpuk {
+    top: calc(40px + env(safe-area-inset-top, 0px)); left: calc(4px + env(safe-area-inset-left, 0px)); right: auto; width: min(436px, 55vw);
+  }
+}
+/* Pesan Kasir boleh diketuk untuk menutup lebih cepat. */
+.pita-hasil[data-sendiri] { cursor: pointer; }
 /* Paket 2 butir 2.2 (pemilik 1 Des 2026: "B, dan icon nya disesuaikan dengan situasi, serta
    ukuran diperbesar"): latar PENUH — hijau berhasil, merah gagal, teks dan ikon putih seperti
    #toast; keterangan (info) tetap berlatar panel dengan garis tepi --utama. Dulu latarnya
@@ -4491,28 +4533,50 @@ body:has(#layarKasir.aktif) .pita-hasil { box-shadow: var(--bayang-4); }
 .pita-hasil small { color: #fff; font-size: var(--fs-13); }
 .pita-hasil.info small { color: var(--teks-redup); }
 .pita-hasil .tombol { flex: none; min-height: 44px; min-width: 68px; justify-content: center; }
-/* Gerak (pemilik: "1. B dan C"): pita BARU meluncur turun ±0,35 dtk, lalu cincin tipis
+/* Gerak (pemilik: "1. B dan C"): pita BARU meluncur NAIK dari bawah ±0,35 dtk (PAKET 457; dulu turun dari atas), lalu cincin tipis
    menyebar dari tombol OK tiga kali (±1 dtk tiap kali) dan berhenti. Kelas `baru` dipasang
    toast() saat pita dibuat dan dilepas sesudah ±3,5 dtk — pita lama tidak bergerak lagi.
    Tanpa gerak sama sekali bila perangkat meminta gerak dikurangi. */
-@keyframes pita-masuk { 0% { transform: translateY(-22px); opacity: 0; } 100% { transform: translateY(0); opacity: 1; } }
+@keyframes pita-masuk { 0% { transform: translateY(26px); opacity: 0; } 60% { transform: translateY(-4px); opacity: 1; } 100% { transform: translateY(0); opacity: 1; } }   /* tanpa scale: ukuran pesan tetap selama bergerak */
+@keyframes pita-keluar { to { transform: translateX(28px); opacity: 0; } }
+@keyframes pita-hitung { from { transform: scaleX(1); } to { transform: scaleX(0); } }
 @keyframes pita-cincin { 0% { box-shadow: 0 0 0 0 rgb(255 255 255 / .75); } 100% { box-shadow: 0 0 0 12px rgb(255 255 255 / 0); } }
 @keyframes pita-cincin-info { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--utama) 75%, transparent); }
                               100% { box-shadow: 0 0 0 12px color-mix(in srgb, var(--utama) 0%, transparent); } }
-.pita-hasil.baru { animation: pita-masuk .35s cubic-bezier(.2, .8, .2, 1) 1; }
+.pita-hasil.baru { animation: pita-masuk .45s cubic-bezier(.2, .8, .2, 1) 1; }
+/* Keluar (OK, ketukan di Kasir, atau habis waktunya): memudar sambil bergeser ke kanan. Yang bergerak BAYANGANNYA
+   (salinan visual di luar tumpukan, dibuang sesudah 0,2 detik) — pesan aslinya langsung dibuang oleh tutupPita()
+   di admin.js, dan pesan lain bergeser halus ke tempatnya. */
+.pita-hasil.keluar { animation: pita-keluar .2s ease-in 1 forwards; pointer-events: none; }
+/* Kasir: garis hitung mundur tipis di dasar pesan — terlihat berapa lama lagi pesannya hilang sendiri. */
+.pita-hasil[data-sendiri]::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgb(255 255 255 / .75);
+  transform-origin: left center; animation: pita-hitung var(--lama, 3.2s) linear 1 forwards; }
+.pita-hasil.info[data-sendiri]::after { background: var(--utama); }
+/* RUPA (pemilik 26 Des 2026, memilih "A: warna penuh"): warna penuh tetap (Paket 2 butir 2.2), ditambah gradasi halus,
+   sudut 16 px, ikon di dalam lingkaran, tombol OK berbentuk pil, dan bayangan sewarna pesannya. */
+.pita-hasil { position: relative; overflow: hidden; border-radius: 16px; padding: 12px 12px 12px 14px; border-color: rgb(255 255 255 / .18);
+  background-image: linear-gradient(135deg, rgb(255 255 255 / .2) 0%, rgb(255 255 255 / 0) 55%, rgb(0 0 0 / .14) 100%);
+  box-shadow: 0 14px 32px -10px color-mix(in srgb, var(--sukses-tombol) 70%, transparent), 0 3px 8px rgb(0 0 0 / .22), inset 0 1px 0 rgb(255 255 255 / .22); }
+.pita-hasil.galat { box-shadow: 0 14px 32px -10px color-mix(in srgb, var(--bahaya-tombol) 70%, transparent), 0 3px 8px rgb(0 0 0 / .22), inset 0 1px 0 rgb(255 255 255 / .22); }
+.pita-hasil.info { background-image: none; box-shadow: 0 14px 32px -10px rgb(0 0 0 / .45), 0 3px 8px rgb(0 0 0 / .18); }
+.pita-hasil .ikon { width: 36px; height: 36px; padding: 6px; box-sizing: border-box; border-radius: 50%; background: rgb(255 255 255 / .2); }
+.pita-hasil.info .ikon { background: color-mix(in srgb, var(--utama) 18%, transparent); }
+.pita-hasil .tombol { border-radius: 999px; background: rgb(255 255 255 / .18); color: #fff; border: 1px solid rgb(255 255 255 / .4); box-shadow: none; font-weight: 700; }
+.pita-hasil .tombol:hover { background: rgb(255 255 255 / .28); }
+.pita-hasil.info .tombol { background: transparent; color: var(--teks); border-color: var(--garis); }
 .pita-hasil.baru [data-pita-ok] { animation: pita-cincin 1s ease-out .35s 3; }
 .pita-hasil.info.baru [data-pita-ok] { animation-name: pita-cincin-info; }
 @media (prefers-reduced-motion: reduce) {
-  .pita-hasil.baru, .pita-hasil.baru [data-pita-ok] { animation: none; }
+  .pita-hasil.baru, .pita-hasil.baru [data-pita-ok], .pita-hasil.keluar, .pita-hasil[data-sendiri]::after { animation: none; }
 }
 /* RINGKAS di atas pop-up (pemilik 1 Des 2026, saat deploy v1.408.0 berhenti): pita yang melayang
    di atas tirai memakai ukuran lama, supaya dua pita yang belum di-OK tidak menutup baris atas
    formulir (tombol "Biaya dibayar di muka" di Aset tetap baru tertutup). Warna latar penuh tetap;
    di halaman biasa ukurannya tetap besar sesuai butir 2.2. Dijaga uji-pita-hasil. */
 body:has(.tirai.tampil) .pita-hasil { gap: 10px; padding: 10px 12px 10px 14px; }
-body:has(.tirai.tampil) .pita-hasil .ikon { width: 20px; height: 20px; }
+body:has(.tirai.tampil) .pita-hasil .ikon { width: 24px; height: 24px; padding: 3px; }
 body:has(.tirai.tampil) .pita-hasil strong { font-size: 1em; }
-body:has(.tirai.tampil) .pita-hasil .tombol { min-height: 40px; min-width: 56px; }
+body:has(.tirai.tampil) .pita-hasil .tombol { min-height: 40px; min-width: 56px; box-sizing: border-box; }
 
 input.sudah-hitung {
   border-color: var(--sukses); background: var(--sukses-lembut); font-weight: 700;
@@ -4645,6 +4709,28 @@ tr.baris-pindai > td { animation: sorot-pindai 1.2s ease-out; }
   border: none; border-radius: 10px; font-size: 15px; cursor: pointer;
 }
 .pegangan #pegTotal { margin-left: auto; }
+/* PAKET 457.8 d: "Rp" di bilah total mengikuti warna teks bilahnya. --teks-redup di atas hijau-lime tema gelap
+   hanya 1,80:1. */
+.pegangan .rp { color: inherit; }
+/* 457.8 f: keranjang terbuka = BAYAR sudah terlihat di bawah; "Bayar ›" di bilah disembunyikan (dulu dua tombol bayar). */
+.panel-keranjang.buka .bayar-peg { display: none; }
+/* 457.8 i: kata "Keranjang" tidak menempel tombol Tahan (tablet mendatar 1024). */
+.keranjang-atas > div:first-child { gap: 8px; }
+@media (min-width: 901px) and (max-width: 1100px) {
+  .keranjang-atas #btnTahan, .keranjang-atas #btnKosongkan { padding-left: 8px !important; padding-right: 8px !important; }
+}
+/* 457.8 h: HP mendatar (tinggi ≤ 500, lebar ≤ 900), keranjang terbuka — laci 64vh (250 px) habis untuk bilah,
+   kepala, dan total; daftar barangnya tinggal 12 px dan BAYAR terpotong. Laci setinggi layar, bagiannya dirapatkan. */
+@media (max-height: 500px) and (max-width: 900px) {
+  .panel-keranjang { height: calc(100dvh - 8px); }
+  .panel-keranjang.buka .pegangan { padding-top: 8px; padding-bottom: 8px; }
+  .panel-keranjang.buka .keranjang-atas { padding-top: 6px; padding-bottom: 6px; }
+  .panel-keranjang.buka .keranjang-bawah { padding-top: 6px; padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px)); }
+}
+/* 457.8 j: di layar sentuh "+ Metode lain" setinggi "Uang pas" dan "C" (40 px). */
+@media (max-width: 620px), (pointer: coarse) {
+  #btnTambahMetode.di-baris { height: 40px; min-height: 40px; }
+}
 
 /* LAYAR SANGAT LEBAR: isi diberi batas, bukan diregangkan.
    Di monitor 2560px tabel selebar layar memaksa mata berjalan 2,5 meter dari
@@ -6663,7 +6749,7 @@ h3.judul-tab,
 }
 .tirai:not(.laci) { padding: max(16px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) max(16px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); }
 #toast { bottom: calc(26px + env(safe-area-inset-bottom, 0px)); }
-body:has(.tirai.tampil) .pita-tumpuk, body:has(#layarKasir.aktif) .pita-tumpuk { top: calc(8px + env(safe-area-inset-top, 0px)); }
+body:has(.tirai.tampil) .pita-tumpuk { top: calc(8px + env(safe-area-inset-top, 0px)); }
 /* ==== PAKET 436.1 B1 — gulir yang mentok di panel/pop-up/laci/menu TIDAK ikut menggeser halaman di belakangnya. */
 .modal, .sisi-isi, .popover-lonceng, .popover-menu, .pita-tumpuk { overscroll-behavior: contain; }
 /* B8 — kaki tombol yang menempel di bawah panel (sticky) tidak menutupi kolom yang difokus. */
@@ -6989,6 +7075,31 @@ html[data-tema="gelap"] .kartu.kartu-toko { --tk-trk: #23262b; }
 /* Label cuaca di samping "Langsung": tanpa nama sumber (sumbernya di Bantuan). */
 .tk-cuaca { position: absolute; left: 92px; bottom: 6px; z-index: 9; font-size: 12px; line-height: 1; font-weight: 700; padding: 6px 8px; border-radius: 8px; background: #15181acc; color: #fff; }
 .tk-adegan.tk-beku * { animation-play-state: paused !important; }
+/* PAKET 457.14 — kaki MELANGKAH (ayun ke depan, angkat, kembali), bukan sekadar berayun bolak-balik: bersama wajah
+   dan lidah topi yang menghadap arah jalan (badan() di toko.js), orang tidak lagi terbaca berjalan mundur. */
+.tk-jalan .tk-kl { animation: tk-langkah .44s infinite linear; }
+.tk-jalan .tk-kl.tk-kr { animation-direction: normal; animation-delay: -.22s; }
+.tk-santai .tk-kl { animation-duration: .84s; } .tk-santai .tk-kl.tk-kr { animation-delay: -.42s; }
+@keyframes tk-langkah { 0% { transform: rotate(-26deg); } 55% { transform: rotate(26deg); } 78% { transform: translateY(-3px) rotate(4deg); } 100% { transform: rotate(-26deg); } }
+/* PAKET 457.19 — piring terbang alien: seluruh geraknya CSS (berhenti pada tk-beku), dibuang di animationend. */
+.tk-ufo { --d: 0px; --x: 0px; --k: 0px;   /* diisi alien() di toko.js lewat style */ position: absolute; left: 0; top: 3px; z-index: 3; pointer-events: none; will-change: transform; animation: tk-ufo 13s linear forwards; }
+.tk-ufo svg { width: 100%; height: 100%; display: block; overflow: visible; }
+@keyframes tk-ufo { 0% { transform: translate(var(--d), 14px) rotate(7deg); } 12% { transform: translate(calc(var(--d) * .62 + var(--x) * .38), 0) rotate(5deg); } 24% { transform: translate(calc(var(--d) * .25 + var(--x) * .75), 10px) rotate(6deg); }
+  34%, 68% { transform: translate(var(--x), 2px) rotate(0); } 72% { transform: translate(var(--x), 6px) rotate(-6deg); } 100% { transform: translate(var(--k), -6px) rotate(9deg); } }
+.tk-ufb { animation: tk-ufb 1.7s infinite alternate ease-in-out; } @keyframes tk-ufb { to { transform: translateY(3px); } }
+.tk-ufs { opacity: 0; transform-origin: 32px 28px; animation: tk-ufs 13s linear forwards; } @keyframes tk-ufs { 0%, 36% { opacity: 0; transform: scaleY(0); } 41%, 63% { opacity: 1; transform: none; } 67%, 100% { opacity: 0; transform: scaleY(0); } }
+.tk-ufl circle { animation: tk-ufl .9s infinite alternate; } .tk-ufl circle:nth-child(2n) { animation-delay: -.9s; } @keyframes tk-ufl { from { fill: #ffe27a; } to { fill: #ff6b5e; } }
+.tk-uft { transform-origin: 37px 15px; animation: tk-uft .45s infinite alternate ease-in-out; } @keyframes tk-uft { from { transform: rotate(-14deg); } to { transform: rotate(22deg); } }
+/* PAKET 457.20 — maling dikejar polisi berikut anjing pelacak: satu rombongan dalam satu elemen .tk-or. */
+.tk-or svg.tk-mlg { position: absolute; inset: 0; } .tk-mlb { transform-origin: 12px 32px; animation: tk-mlb .16s infinite alternate ease-in-out; } @keyframes tk-mlb { from { transform: rotate(9deg); } to { transform: translateY(-1.6px) rotate(13deg); } }
+.tk-krg { transform-origin: 6px 20px; animation: tk-krg .32s infinite alternate ease-in-out; } @keyframes tk-krg { from { transform: rotate(-7deg); } to { transform: rotate(7deg); } }
+.tk-mlt { transform-origin: 18px 22px; animation: tk-mlt .16s infinite alternate; } @keyframes tk-mlt { from { transform: rotate(-10deg); } to { transform: rotate(14deg); } }
+.tk-or svg.tk-agl { position: absolute; left: -50px; bottom: 0; width: 41px; height: 29px; animation: tk-lcat .2s infinite alternate ease-out; }
+.tk-or svg.tk-pls { position: absolute; left: -96px; bottom: 0; width: 24px; height: 42px; }
+.tk-plb { transform-origin: 12px 32px; animation: tk-mlb .19s infinite alternate-reverse ease-in-out; }
+.tk-tli { animation: tk-tli .2s infinite alternate ease-in-out; } @keyframes tk-tli { to { transform: translateY(1.4px); } }
+.tk-rhg { transform-origin: 26px 8px; animation: tk-rhg .24s infinite alternate; } @keyframes tk-rhg { from { transform: rotate(0); } to { transform: rotate(20deg); } }
+.tk-uwg { animation: tk-uwg .9s infinite linear; } .tk-uwg.tk-b { animation-delay: -.45s; } @keyframes tk-uwg { 0% { transform: translate(0, 0); opacity: 0; } 15% { opacity: 1; } 100% { transform: translate(-26px, 15px) rotate(-50deg); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .tk-adegan * { animation: none !important; } .tk-baru { animation: none; } }
 
 /* Kolom per cabang di bawah gambar. --n = jumlah cabang (1–5 sebaris; lebih dari itu pindah baris). */

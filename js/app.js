@@ -4545,7 +4545,7 @@ async function muatMaster() {
   $('#jrnCabang').innerHTML = opsiCabangBuku + opsiPusat;
   $('#keuCabang').innerHTML = opsiCabangBuku + opsiPusat;
 
-  $('#lncJumlahProduk').textContent = (await DB.jumlah('produk')) + ' produk';
+  if (!$('#lncJumlahProduk').textContent) $('#lncJumlahProduk').textContent = (await DB.jumlah('produk')) + ' produk';   /* sesudahnya diisi gambarProduk() (PAKET 457.8 c) */
 }
 
 /* ==================== PRODUK ==================== */
@@ -4762,6 +4762,14 @@ function produkDijualDiSini(p) {
    _kueriTampil = kata yang daftarnya sedang tampil — penangan Enter memakainya supaya tidak mengambil
    produkTampil milik kata lain. */
 let _urutGambarProduk = 0, _kueriTampil = null;
+/** PAKET 457.8: layar Kasir sedang tampil dan tidak ada yang menutupinya (dialog, panel, layar kunci, sedang memuat). */
+function kasirBebas() {
+  return $('#layarKasir').classList.contains('aktif') && !document.body.classList.contains('tunggu')
+    && !document.querySelector('.tirai.tampil')
+    && !['#kunciLayar', '#kunciVersi'].some((s) => { const el = $(s); return el && el.getClientRects().length > 0; });
+}
+/** PAKET 457.8 g: di layar sentuh petunjuk "(F2)" dan "(F12)" tidak ditulis; tombol pintasnya tetap bekerja. */
+const layarSentuh = () => !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
 async function gambarProduk(kueri) {
   const urut = ++_urutGambarProduk;
   const basi = () => urut !== _urutGambarProduk;
@@ -4785,9 +4793,9 @@ async function gambarProduk(kueri) {
   const kat = $('#kasirKategori')?.value || '';
   const semua = kat ? semuaProduk.filter(p => (p.kategori || '') === kat) : semuaProduk;
 
-  let hasil;
+  let hasil, cocok;
   if (!q) {
-    hasil = semua.slice(0, 60);
+    cocok = semua; hasil = semua.slice(0, 60);
   } else {
     /* Barcode persis selalu menang — inilah yang membuat scanner terasa instan.
        Sengaja dicari di SELURUH katalog, bukan cuma kategori yang sedang dipilih:
@@ -4812,8 +4820,12 @@ async function gambarProduk(kueri) {
       APP_STATE.baruAutoTambah = true;
       tambahKeKeranjang(persis[0]); $('#inpCari').value = ''; return gambarProduk('');
     }
-    hasil = semua.filter(p => p._cari.includes(q) || String(p.barcode).includes(q)).slice(0, 60);
+    cocok = semua.filter(p => p._cari.includes(q) || String(p.barcode).includes(q)); hasil = cocok.slice(0, 60);
   }
+  /* PAKET 457.8 c — penghitung mengikuti yang tampil: tanpa saringan = produk yang dijual di sini; dengan kata cari
+     atau kategori = yang cocok; yang cocok lebih dari 60 (batas daftar) = "60 dari 214". Dulu diisi sekali dari
+     seluruh katalog: satu hasil pencarian tetap bertuliskan "4 produk". */
+  { const l = $('#lncJumlahProduk'); if (l) l.textContent = (q || kat) && cocok.length > 60 ? '60 dari ' + cocok.length : cocok.length + ' produk'; }
 
   APP_STATE.produkTampil = hasil;
   APP_STATE.indeksSorot = 0;
@@ -5510,7 +5522,7 @@ function gambarKeranjang() {
   if (typeof Gerak !== 'undefined') { Gerak.angka($('#tTotal'), 250); Gerak.angka($('#pegTotal'), 250); }
   $('#btnBayarPeg')?.classList.toggle('sembunyi', b.length === 0);
   $('#btnBayar').disabled = b.length === 0;
-  $('#btnBayar').textContent = internal ? 'KIRIM (F12)' : 'BAYAR  (F12)';
+  $('#btnBayar').textContent = layarSentuh() ? (internal ? 'KIRIM' : 'BAYAR') : internal ? 'KIRIM (F12)' : 'BAYAR  (F12)';
   if ($('#btnBayarPeg')) $('#btnBayarPeg').textContent = internal ? 'Kirim ›' : 'Bayar ›';
   $('#btnKirimWa')?.classList.toggle('sembunyi', !tokoGrosirIni());
   tandaiKeranjang();
@@ -11659,6 +11671,8 @@ function pasangEvent() {
   /* 13.10 C: "Bayar ›" di bilah bawah = tombol BAYAR yang sama (pemeriksaan, body.tunggu, shift). Ketukannya
      tidak diteruskan ke bilah — bilah itu membuka keranjang. */
   $('#btnBayarPeg')?.addEventListener('click', (e) => { e.stopPropagation(); $('#btnBayar').click(); });
+  /* PAKET 457.8 g: layar sentuh — kalimat kotak cari tanpa "(F2)" (di HP dulu terpotong di "tipe H"). */
+  if (layarSentuh()) { $('#inpCari').placeholder = 'Scan atau cari produk'; $('#btnBayar').textContent = 'BAYAR'; }
   /* 13.10 B2: "N produk" masuk ke kotak cari di tablet & PC (rata kanan); di HP tetap di bawah saringan. */
   const mqProduk = window.matchMedia('(min-width: 621px)');
   const taruhJumlahProduk = () => {
@@ -12429,8 +12443,12 @@ function pasangEvent() {
 
   /* --- pintasan keyboard (kasir PC bisa bekerja tanpa mouse) --- */
   document.addEventListener('keydown', e => {
-    if (e.key === 'F2') { e.preventDefault(); $('#inpCari').focus(); $('#inpCari').select(); }
-    if (e.key === 'F12') { e.preventDefault(); bukaBayar(); }
+    /* PAKET 457.8 a, b — F12 dan F2 hanya bekerja di layar Kasir yang BEBAS: tanpa dialog, tanpa layar kunci, tidak
+       sedang memuat. Dulu F12 saat dialog Pembayaran terbuka memanggil bukaBayar() lagi: uang yang sudah diketik
+       jadi 0, uuid nota berganti, dan pengajuan diskon yang menunggu terlepas dari notanya; F2 memindah kursor ke
+       kotak scan di BELAKANG dialog. Tombolnya tetap ditelan (F12 = alat pengembang peramban). */
+    if (e.key === 'F2') { e.preventDefault(); if (kasirBebas()) { $('#inpCari').focus(); $('#inpCari').select(); } }
+    if (e.key === 'F12') { e.preventDefault(); if (kasirBebas()) bukaBayar(); }
     if (e.key === 'F9' && $('#layarKasir').classList.contains('aktif')) { e.preventDefault(); $('#btnTahan').click(); }
     if (e.key === 'Escape') {
       /* Modal hasil retur (bagian 502): Escape = Selesai, supaya daftarnya ikut

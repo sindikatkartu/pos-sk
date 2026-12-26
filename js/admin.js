@@ -1030,20 +1030,25 @@ const Admin = (() => {
      tiba2 hilang sendiri begitu bagaimana saya bisa membaca dan memahami".
      Nama dan tanda tangan `toast()` TETAP — 267 pemanggil tidak disentuh.
 
-     Pita masuk ke SATU tumpukan tetap di bawah header (#pitaTumpuk), di luar
-     isi layar: alur "simpan → pesan → muat ulang daftar" mengganti isi kartu,
-     dan pita di dalam kartu akan terhapus sebelum terbaca. Saat modal terbuka
-     tumpukan yang sama melayang di atas tirai (CSS :has) — tidak ada yang
-     dipindah, jadi menutup modal lewat jalan mana pun (Escape menyapu semua
-     tirai) tidak pernah membuang pesan yang belum di-OK.
+     Pita masuk ke SATU tumpukan (#pitaTumpuk), di luar isi layar: alur
+     "simpan → pesan → muat ulang daftar" mengganti isi kartu, dan pita di dalam
+     kartu akan terhapus sebelum terbaca. Tumpukannya MELAYANG di kanan bawah
+     (PAKET 457; dulu di bawah header dan mendorong isi layar); saat modal
+     terbuka tumpukan yang sama melayang di atas tirai (CSS :has) — tidak ada
+     yang dipindah, jadi menutup modal lewat jalan mana pun (Escape menyapu
+     semua tirai) tidak pernah membuang pesan yang belum di-OK.
 
-     Layar Kasir tanpa modal TETAP kotak singkat yang hilang sendiri: pita + OK
-     memotong alur scan (keputusan pemilik). Paling banyak 3 pita, terbaru di
-     atas; pesan yang sama persis tidak ditumpuk dua kali. */
+     Layar Kasir tanpa modal: BENTUK SAMA, tetapi tanpa tombol OK dan hilang
+     sendiri (berhasil dan keterangan 3,2 detik; gagal 6 detik — kalimatnya
+     lebih panjang): menunggu OK memotong alur scan (keputusan pemilik). Boleh
+     diketuk untuk menutup lebih cepat; fokus kotak scan tidak berpindah.
+     Paling banyak 3 pita, terbaru di atas; pesan yang sama persis tidak
+     ditumpuk dua kali. */
   function toast(teks, jenis = 'sukses') {
     const tumpuk = $('#pitaTumpuk');
     const diKasir = $('#layarKasir')?.classList.contains('aktif') && !document.querySelector('.tirai.tampil');
-    if (!tumpuk || diKasir) return toastSingkat(teks, jenis);
+    if (!tumpuk) return toastSingkat(teks, jenis);
+    pasangUkurPita(tumpuk);
     const isi = String(teks ?? '');
     /* Pesan PROSES ("Menyimpan…", "Mengambil foto…") bukan hasil: tampil sebagai
        info, dan digantikan pesan apa pun yang datang sesudahnya — dibiarkan
@@ -1067,10 +1072,17 @@ const Admin = (() => {
     const ikon = jenis === 'galat' ? IKON.hasilGalat : jenis === 'info' ? IKON.tentang : IKON.hasilOk;
     el.innerHTML = `<svg class="ikon-svg ikon" viewBox="0 0 24 24" aria-hidden="true">${ikon}</svg>`
       + `<div><strong></strong>${ket ? '<small></small>' : ''}</div>`
-      + '<button type="button" class="tombol" data-pita-ok>OK</button>';
+      + (diKasir ? '' : '<button type="button" class="tombol" data-pita-ok>OK</button>');
     el.querySelector('strong').textContent = judul;
     if (ket) el.querySelector('small').textContent = ket;
-    el.querySelector('[data-pita-ok]').addEventListener('click', () => el.remove());
+    if (diKasir) {
+      const lama = jenis === 'galat' ? 6000 : 3200;
+      el.dataset.sendiri = '1';
+      el.style.setProperty('--lama', lama + 'ms');   // garis hitung mundur (CSS)
+      el.addEventListener('mousedown', (e) => e.preventDefault());   // ketukan tidak mengambil fokus dari kotak scan
+      el.addEventListener('click', () => tutupPita(el));
+      setTimeout(() => tutupPita(el), lama);
+    } else el.querySelector('[data-pita-ok]').addEventListener('click', () => tutupPita(el));
     tumpuk.prepend(el);
     if (jenis === 'galat') requestAnimationFrame(() => fokusKolomSalah(isi));   // PAKET 436.1 C8
     /* Lebih dari 3: yang terlama dibuang — tapi galat paling akhir, supaya
@@ -1121,7 +1133,73 @@ const Admin = (() => {
     return [judul, ket];
   }
 
-  /** Kotak singkat lama — Kasir tanpa modal, dan halaman tanpa #pitaTumpuk. */
+  /* PAKET 457 — ukuran yang tidak bisa dihitung CSS, ditaruh sebagai variabel di akar dokumen:
+     --pita-tinggi = tinggi tumpukan + jaraknya dari bawah (ruang akhir wadah yang digulir);
+     --pita-kaki   = jarak puncak bilah Simpan Pengaturan Sistem dari dasar layar (pesan duduk di atasnya);
+     --pita-kolom  = lebar kolom produk Kasir (pesan paling lebar selebar kolom itu).
+     Diukur ulang saat isi tumpukan, ukuran <main>, atau layar/bilah yang tampil berubah. */
+  function ukurPita() {
+    const tumpuk = $('#pitaTumpuk');
+    if (!tumpuk) return;
+    const akar = document.documentElement.style, ada = tumpuk.children.length > 0;
+    const layar = document.querySelector('.layar.aktif'), modal = !!document.querySelector('.tirai.tampil');
+    /* Bilah Simpan yang sedang menempel di dasar layar (sticky): pesan naik ke atasnya. Bilah yang masih di tengah
+       layar (isi pendek) tidak tertutup pesan, jadi tidak perlu. */
+    const kaki = ada && layar ? layar.querySelector('.set-kaki:not([hidden])') : null, kr = kaki ? kaki.getBoundingClientRect() : null;
+    akar.setProperty('--pita-kaki', kr && kr.height && innerHeight - kr.bottom < 40 ? Math.round(innerHeight - kr.top) + 'px' : '0px');
+    const kolom = document.querySelector('#layarKasir.aktif .panel-produk');
+    if (kolom) akar.setProperty('--pita-kolom', kolom.clientWidth + 'px');
+    akar.setProperty('--pita-tinggi', ada ? (tumpuk.offsetHeight + 10) + 'px' : '0px');
+    /* Ruang akhir (CSS [data-ruang-pita]::after) untuk wadah bergulir yang tertimpa pesan. */
+    document.querySelectorAll('[data-ruang-pita]').forEach((e) => e.removeAttribute('data-ruang-pita'));
+    if (!ada || modal || !layar || layar.classList.contains('kasir') || layar.querySelector('.set-kaki')) return;
+    const pr = tumpuk.getBoundingClientRect();
+    [layar, ...layar.querySelectorAll('div, section')].forEach((e) => {
+      if (e.scrollHeight <= e.clientHeight + 1) return;
+      const r = e.getBoundingClientRect();
+      if (r.bottom <= pr.top || r.right <= pr.left || r.left >= pr.right) return;
+      const oy = getComputedStyle(e).overflowY;
+      if (oy === 'auto' || oy === 'scroll') e.setAttribute('data-ruang-pita', '');
+    });
+  }
+  /** Menutup satu pesan dengan gerak (pemilik 26 Des 2026: toast lebih modern beserta efeknya). Pesannya LANGSUNG
+   *  dibuang dari tumpukan (yang membaca tumpukan sesudah OK tidak pernah melihat pesan yang sudah ditutup); yang
+   *  memudar sambil bergeser ke kanan 0,2 detik adalah bayangannya — salinan visual di tempat yang sama, tanpa
+   *  peran, tanpa tombol yang hidup. Pesan lain bergeser halus mengisi tempatnya. Perangkat yang meminta gerak
+   *  dikurangi: tanpa bayangan dan tanpa geseran. */
+  function tutupPita(el) {
+    if (!el || !el.isConnected) return;
+    const tenang = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (tenang || !el.animate) { el.remove(); return; }
+    const wadah = el.parentNode, r = el.getBoundingClientRect();
+    const lain = Array.from(wadah.children).filter((p) => p !== el), dulu = lain.map((p) => p.getBoundingClientRect().top);
+    const bayang = el.cloneNode(true);
+    bayang.classList.remove('baru'); bayang.classList.add('keluar');
+    bayang.removeAttribute('role'); bayang.removeAttribute('data-sendiri'); bayang.setAttribute('aria-hidden', 'true');
+    bayang.querySelectorAll('[data-pita-ok]').forEach((b) => { b.removeAttribute('data-pita-ok'); b.tabIndex = -1; });
+    bayang.style.cssText += ';position:fixed;margin:0;z-index:131;left:' + r.left + 'px;top:' + r.top + 'px;width:' + r.width + 'px;height:' + r.height + 'px;box-sizing:border-box';
+    el.remove();
+    document.body.appendChild(bayang);
+    setTimeout(() => bayang.remove(), 220);
+    lain.forEach((p, i) => { const d = dulu[i] - p.getBoundingClientRect().top;
+      if (d) p.animate([{ transform: 'translateY(' + d + 'px)' }, { transform: 'none' }], { duration: 220, easing: 'cubic-bezier(.2, .8, .2, 1)' }); });
+  }
+  let _ukurPitaSiap = false, _ukurPitaTunggu = 0;
+  function pasangUkurPita(tumpuk) {
+    if (_ukurPitaSiap) return;
+    _ukurPitaSiap = true;
+    const nanti = () => { if (!_ukurPitaTunggu) _ukurPitaTunggu = requestAnimationFrame(() => { _ukurPitaTunggu = 0; ukurPita(); }); };
+    const utama = document.querySelector('main');
+    new MutationObserver(nanti).observe(tumpuk, { childList: true });
+    if (utama) {
+      /* Layar berganti (kelas aktif) atau bilah Simpan muncul/hilang (hidden): hanya perlu diukur selagi ada pesan. */
+      new MutationObserver(() => { if (tumpuk.children.length) nanti(); }).observe(utama, { subtree: true, attributes: true, attributeFilter: ['class', 'hidden'] });
+      if (typeof ResizeObserver === 'function') new ResizeObserver(nanti).observe(utama);
+    }
+    window.addEventListener('resize', nanti);
+  }
+
+  /** Kotak singkat lama — hanya halaman tanpa #pitaTumpuk. */
   function toastSingkat(teks, jenis = 'sukses') {
     let el = $('#toast');
     if (!el) {
@@ -2222,6 +2300,12 @@ const Admin = (() => {
     if (h === null) tokoPutarSelesai = true;
     $$('#selaToko .tk-mj').forEach(m => Array.from(m.children).forEach((b, i) => b.classList.toggle('nanti', h !== null && i > h)));
   }
+  /* PAKET 457.10 — DATA BARU, ADEGAN TETAP (pemilik 26 Des 2026: "untuk yang real time, saat refresh data jangan
+     ada reset animasi"). Kartu toko digambar ulang tiap penyegaran (angkanya berganti), tetapi elemen gambarnya yang
+     LAMA dipasang kembali ke kartu baru dan TokoDash.segarkan() hanya mengganti opsinya — orang, kendaraan, hujan,
+     dan putar ulang yang sedang berjalan tidak diulang dari awal. Adegan baru hanya bila susunannya berbeda (Filter
+     periode atau cabang berganti, hari berganti): tokoKunciDash + pemeriksaan segarkan() sendiri. */
+  let tokoElDash = null, tokoKunciDash = '';
   function pasangTokoDash() {
     const akar = $('#tokoDash');
     if (!akar || !cabDash) return;
@@ -2229,7 +2313,7 @@ const Admin = (() => {
     const { pc, J } = cabDash, M = cabDash.masa;
     const putar = M.masa === 'hari' && !tokoPutarSelesai && (!tokoPutarMulai || Date.now() - tokoPutarMulai < 10000);
     if (putar && !tokoPutarMulai) tokoPutarMulai = Date.now();
-    TokoDash.pasang(akar, {
+    const opsi = {
       toko: pc.map(c => ({ kode: c.cabang, warna: cabDash.warna(c.cabang), grosir: jenisCabDash(c.cabang) === 'grosir',
         jam: M.masa === 'hari' && Array.isArray(c.jam_nota) && c.jam_nota.length === 24 ? J.map(x => Number(c.jam_nota[x]) || 0) : [] })),
       buka: J[0], mode: M.masa === 'lewat' ? 'diam' : (putar ? 'putar' : 'langsung'),
@@ -2239,10 +2323,18 @@ const Admin = (() => {
       saatTiba: (n) => terapkanDenyut(n.asal),
       saatJam: tandaiJamToko,
       berhenti: () => !dashHidupKini(),
-      /* PAKET 456: kalimat tamu tiap jam datang dari muatan inti (server) — tidak ada di kode klien. */
+      /* PAKET 456: kalimat tamu datang dari muatan inti (server) — tidak ada di kode klien. */
       tamu: (cabDash.inti && cabDash.inti.tamu_toko) || null,
       suara: suaraNotaDash
-    });
+    };
+    const kunci = [periodeDash, M.masa, M.dari, M.sampai].join('|'), lama = kunci === tokoKunciDash ? tokoElDash : null;
+    let tetap = false;
+    if (lama && typeof TokoDash.segarkan === 'function') {
+      if (lama !== akar) akar.replaceWith(lama);
+      tetap = TokoDash.segarkan(lama, opsi);
+      if (!tetap && lama !== akar) lama.replaceWith(akar);
+    }
+    if (!tetap) { TokoDash.pasang(akar, opsi); tokoElDash = akar; tokoKunciDash = kunci; }
     if (putar && !TokoDash.keadaan().jalan) tokoPutarSelesai = true;   // tidak ada yang diputar (belum ada nota, gambar diam)
     if (!denyutPewaktu && !denyutJalan) jadwalDenyut(false);
   }

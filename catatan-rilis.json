@@ -1,5 +1,14 @@
 [
   {
+    "versi": "1.445.0",
+    "tanggal": "2026-12-26",
+    "isi": [
+      "Pesan hasil (tersimpan, gagal) kini melayang di kanan bawah dengan tampilan baru, jadi tabel dan isi layar tidak lagi terdorong ke bawah. Tekan OK untuk menutupnya. Di Kasir pesannya tanpa tombol OK dan hilang sendiri, tanpa menutupi keranjang maupun tombol Bayar.",
+      "Kasir: F12 dan F2 tidak lagi mengganggu saat jendela Pembayaran terbuka; tulisan jumlah produk mengikuti pencarian; di HP mendatar isi keranjang kini terlihat; di layar sentuh tombolnya bertulis Bayar tanpa \"(F12)\".",
+      "Dashboard, gambar toko: sebelum jam buka langitnya mengikuti jam sebenarnya (malam, lalu fajar); gambarnya tidak lagi mengulang dari awal tiap angka diperbarui; hujan dan langkah kaki tidak lagi berhenti sesudah berpindah tab. Ada pohon, dagangan di balik kaca, topi berwarna cabang, dan tamu yang lewat tiap beberapa menit."
+    ]
+  },
+  {
     "versi": "1.444.0",
     "tanggal": "2026-12-26",
     "isi": [
