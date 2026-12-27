@@ -2251,11 +2251,12 @@ const Admin = (() => {
     const sh = cabDash.shift.find(s => s.cabang === c.cabang);
     const jam = Array.isArray(c.jam_nota) && c.jam_nota.length === 24 ? J.map(x => Number(c.jam_nota[x]) || 0) : null;
     const mx = jam ? Math.max(...jam) : 0, pk = jam ? jam.indexOf(mx) : -1;
-    /* Periode yang sudah lewat: titik shift dan baris Shift tidak berarti lagi — gantinya rata-rata sehari
-       (omzet dibagi jumlah hari periode). Satu hari (Kemarin): barisnya tidak ada. */
+    /* Periode yang sudah lewat: titik shift tidak berarti lagi — gantinya rata-rata sehari (omzet dibagi jumlah
+       hari periode). Satu hari (Kemarin): barisnya tidak ada. Baris "Shift" (nama kasir, jam buka, selisih kas)
+       DIHAPUS (PAKET 459.9–459.10): sudah ada di pita shift di atas dan di menu Shift; yang tinggal titiknya. */
     const bawah = lewat
       ? (M.hari > 1 ? `<p class="tk-baris tk-g" data-rata-hari><span>Rata-rata sehari</span><b>${rp(c.omzet / M.hari)}</b></p>` : '')
-      : `<p class="tk-baris tk-g" data-shift="${kode}"><span>Shift</span><b>${sh ? 'buka · ' + esc(sh.nama || sh.id_user) + ' ' + esc(jamIsoDash(sh.buka)) : 'tidak ada yang buka'}</b></p>`;
+      : '';
     /* Satu batang = jumlah nota pada jam itu (1 nota = 1 kunjungan, ADR-0635). Filter Hari ini: mengetuk
        batangnya memutar ulang gambar mulai jam itu. */
     const batang = jam ? `<div class="tk-mj${M.masa === 'hari' ? ' bisa' : ''}" data-jam-cab="${kode}" role="img" aria-label="Nota per jam ${kode}">${jam.map((v, i) =>
@@ -2325,6 +2326,9 @@ const Admin = (() => {
       berhenti: () => !dashHidupKini(),
       /* PAKET 456: kalimat tamu datang dari muatan inti (server) — tidak ada di kode klien. */
       tamu: (cabDash.inti && cabDash.inti.tamu_toko) || null,
+      /* PAKET 459.7: toko tanpa shift BUKA tampil tutup. Muatan tanpa shift_terbuka = tidak diketahui, BUKAN semua tutup. */
+      tutup: M.masa !== 'lewat' && cabDash.inti && Array.isArray(cabDash.inti.shift_terbuka)
+        ? pc.map(c => !cabDash.inti.shift_terbuka.some(s => s && s.cabang === c.cabang)) : null,
       suara: suaraNotaDash
     };
     const kunci = [periodeDash, M.masa, M.dari, M.sampai].join('|'), lama = kunci === tokoKunciDash ? tokoElDash : null;
@@ -2585,21 +2589,14 @@ const Admin = (() => {
       }).join('')}</div>`));
   }
 
-  /** Monitor tiba: baris shift tiap cabang diperjelas (tutup, selisih kas). */
+  /** Monitor tiba: titik shift tiap cabang diperbarui (baris Shift dihapus, PAKET 459.9). */
   function isiCabShift(m) {
     if (!cabDash || !m || !Array.isArray(m.shift)) return;
     m.shift.forEach(s => {
       const kotak = $('#selaToko > [data-cab="' + pakaiDash(s.cabang) + '"]');
       if (!kotak) return;
-      const b = kotak.querySelector('[data-shift] b'), titik = kotak.querySelector('.titik-shift');
+      const titik = kotak.querySelector('.titik-shift');
       const st = String(s.status || '');
-      const sel = Number(s.selisih) || 0;
-      if (b) {
-        b.className = st === 'TUTUP' && sel < 0 ? 'bahaya' : '';
-        b.textContent = st === 'BUKA' ? 'buka · ' + (s.nama || s.id_user || '') + ' ' + jamIsoDash(s.buka)
-          : st === 'TUTUP' ? 'tutup' + (sel ? ' · selisih ' + (sel > 0 ? '+' : '−') + rpTeks(Math.abs(sel)) : ' · pas')
-          : 'belum dibuka hari ini';
-      }
       if (titik) { titik.classList.toggle('buka', st === 'BUKA'); titik.title = st === 'BUKA' ? 'Ada shift terbuka' : 'Tidak ada shift terbuka'; }
     });
   }

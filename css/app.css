@@ -6172,6 +6172,12 @@ label.cek input.sakelar:focus-visible { outline: none; box-shadow: var(--cincin)
   border: 1px solid var(--sukses-garis); background: var(--sukses-lembut); }
 .abs-hasil.kuning { border-color: var(--peringatan-garis); background: var(--peringatan-lembut); }
 .abs-hasil strong { font-size: var(--fs-19); }
+/* Ucapan sesudah absen keluar (Paket 460.7): hati, satu kalimat, lalu pesan pulang. */
+.abs-pamit { display: flex; flex-direction: column; align-items: center; gap: 8px; margin-top: 12px; padding: 20px 16px; text-align: center; border-radius: var(--radius); background: var(--panel-2); }
+.abs-pamit svg { width: 28px; height: 28px; fill: #e0457b; stroke: #e0457b; }
+.abs-pamit p { margin: 0; font-size: var(--fs-16, 16px); line-height: 1.55; color: var(--teks); max-width: 34ch; text-wrap: balance; }
+.abs-pamit strong { font-size: var(--fs-16, 16px); color: var(--teks); }
+@media (max-height: 480px) { .abs-pamit { gap: 4px; padding: 10px 16px; margin-top: 8px; } .abs-pamit svg { width: 20px; height: 20px; } .abs-pamit p { max-width: none; } }
 /* Menu Absensi (bagian 520): lencana keterangan boleh turun baris, foto 120 px
    ditampilkan dua kali besarnya supaya wajah terbaca. */
 .abs-ket { display: inline-flex; flex-wrap: wrap; gap: 4px 8px; max-width: 100%; min-width: 0; }   /* PAKET 22.17: 8 px ke teks */
@@ -7047,8 +7053,22 @@ html[data-tema="gelap"] .kartu.kartu-toko { --tk-trk: #23262b; }
 .tk-or svg.tk-kc { position: absolute; left: -6px; bottom: 0; width: 32px; height: 22.6px; animation: tk-lcat .28s infinite alternate ease-out; }
 .tk-or svg.tk-tks { position: absolute; left: 44px; bottom: 0; width: 17px; height: 8.5px; animation: tk-lcat .17s infinite alternate ease-out; }
 .tk-kjr .tk-ak { animation-duration: .11s; } @keyframes tk-lcat { from { transform: translateY(0) rotate(2deg); } to { transform: translateY(-3px) rotate(-3deg); } }
-.tk-kata { position: absolute; left: 45%; bottom: calc(100% + 9px); padding: 6px 11px; border-radius: 12px; background: #fff; color: #15181a; font-size: 12px; font-weight: 700; line-height: 1.35; text-align: center; white-space: nowrap; box-shadow: 0 2px 8px rgba(0,0,0,.22); }
-.tk-kata::after { content: ''; position: absolute; left: 50%; bottom: -6px; width: 12px; height: 12px; margin-left: -6px; background: #fff; transform: rotate(45deg); border-radius: 2px; }
+/* PAKET 459.1 — teks Maung TANPA bingkai dan ekor: miring tebal, garis tepi putih 3 px supaya terbaca di atas toko dan
+   pohon. Hanya terlihat (tk-tampak) selama mobilnya di antara dua toko paling tengah; ukuran huruf diisi toko.js. */
+.tk-kata { position: absolute; left: 44%; bottom: calc(100% + 2px); color: #15181a; font-style: italic; font-weight: 800; line-height: 1.12; text-align: center; white-space: nowrap; visibility: hidden; pointer-events: none; }
+.tk-kata.tk-tampak { visibility: visible; }
+.tk-kata > span { display: inline-block; -webkit-text-stroke: 3px #fff; paint-order: stroke fill; filter: drop-shadow(0 1px 1px rgba(0,0,0,.3)); }
+.tk-kata.tk-tampak > span { animation: tk-kata .28s ease-out; } @keyframes tk-kata { from { transform: scale(.6); opacity: 0; } to { transform: none; opacity: 1; } }
+.tk-kata b { font-size: 1.35em; font-weight: 800; color: #c62828; }
+/* PAKET 459 — toko tutup, petugas yang keluar melerai, kucing berkelahi, suami istri, nenek. */
+.tk-staf.tk-plg, .tk-staf.tk-luar { display: none; }
+.tk-ptg.tk-dada .tk-lg { --r: 75deg; animation: tk-lerai .2s infinite alternate ease-in-out; } .tk-ptg.tk-dada .tk-lg.tk-kn { --r: -75deg; } @keyframes tk-lerai { from { transform: rotate(calc(var(--r) * .88)); } to { transform: rotate(calc(var(--r) * 1.12)); } }
+.tk-kcg.tk-diam .tk-ak { animation: none; }
+.tk-dbu { position: absolute; left: 0; top: 0; pointer-events: none; will-change: transform; } .tk-dbu svg { width: 100%; height: 100%; display: block; overflow: visible; animation: tk-dbu .16s infinite alternate ease-in-out; transform-origin: 50% 90%; } @keyframes tk-dbu { from { transform: rotate(-4deg) scale(.96); } to { transform: rotate(4deg) scale(1.04); } }
+.tk-psm { position: absolute; left: 21px; top: 0; width: 26px; height: 42px; }
+.tk-or svg.tk-psh { position: absolute; left: 17px; top: -15px; width: 13px; height: 13px; animation: tk-psh .55s infinite alternate ease-in-out; } @keyframes tk-psh { to { transform: translateY(-3px) scale(1.15); } }
+.tk-nnk .tk-kl { animation-duration: 1.3s; } .tk-nnk .tk-kl.tk-kr { animation-delay: -.65s; }
+
 .tk-trp { transform-origin: 42.5px 0; animation: tk-trp 3.6s infinite; } @keyframes tk-trp { 0%, 44% { transform: scaleX(1); } 50%, 94% { transform: scaleX(-1); } 100% { transform: scaleX(1); } }
 .tk-lmb { transform-origin: 66px 22px; animation: tk-lmb .45s infinite alternate ease-in-out; } @keyframes tk-lmb { from { transform: rotate(-12deg); } to { transform: rotate(20deg); } }
 .tk-ak { transform-box: fill-box; transform-origin: 50% 0; animation: tk-ak .2s infinite alternate ease-in-out; } .tk-ak.tk-b { animation-direction: alternate-reverse; }
@@ -7082,12 +7102,12 @@ html[data-tema="gelap"] .kartu.kartu-toko { --tk-trk: #23262b; }
 .tk-santai .tk-kl { animation-duration: .84s; } .tk-santai .tk-kl.tk-kr { animation-delay: -.42s; }
 @keyframes tk-langkah { 0% { transform: rotate(-26deg); } 55% { transform: rotate(26deg); } 78% { transform: translateY(-3px) rotate(4deg); } 100% { transform: rotate(-26deg); } }
 /* PAKET 457.19 — piring terbang alien: seluruh geraknya CSS (berhenti pada tk-beku), dibuang di animationend. */
-.tk-ufo { --d: 0px; --x: 0px; --k: 0px;   /* diisi alien() di toko.js lewat style */ position: absolute; left: 0; top: 3px; z-index: 3; pointer-events: none; will-change: transform; animation: tk-ufo 13s linear forwards; }
+.tk-ufo { --d: 0px; --k: 0px;   /* diisi alien() di toko.js lewat style */ position: absolute; left: 0; top: 3px; z-index: 3; pointer-events: none; will-change: transform; animation: tk-ufo 13s linear forwards; }
 .tk-ufo svg { width: 100%; height: 100%; display: block; overflow: visible; }
-@keyframes tk-ufo { 0% { transform: translate(var(--d), 14px) rotate(7deg); } 12% { transform: translate(calc(var(--d) * .62 + var(--x) * .38), 0) rotate(5deg); } 24% { transform: translate(calc(var(--d) * .25 + var(--x) * .75), 10px) rotate(6deg); }
-  34%, 68% { transform: translate(var(--x), 2px) rotate(0); } 72% { transform: translate(var(--x), 6px) rotate(-6deg); } 100% { transform: translate(var(--k), -6px) rotate(9deg); } }
+/* PAKET 459.8: lurus dengan laju tetap, tanpa berhenti di atas toko dan tanpa sorot. */
+@keyframes tk-ufo { from { transform: translate(var(--d), 6px) rotate(5deg); } to { transform: translate(var(--k), 6px) rotate(5deg); } }
+
 .tk-ufb { animation: tk-ufb 1.7s infinite alternate ease-in-out; } @keyframes tk-ufb { to { transform: translateY(3px); } }
-.tk-ufs { opacity: 0; transform-origin: 32px 28px; animation: tk-ufs 13s linear forwards; } @keyframes tk-ufs { 0%, 36% { opacity: 0; transform: scaleY(0); } 41%, 63% { opacity: 1; transform: none; } 67%, 100% { opacity: 0; transform: scaleY(0); } }
 .tk-ufl circle { animation: tk-ufl .9s infinite alternate; } .tk-ufl circle:nth-child(2n) { animation-delay: -.9s; } @keyframes tk-ufl { from { fill: #ffe27a; } to { fill: #ff6b5e; } }
 .tk-uft { transform-origin: 37px 15px; animation: tk-uft .45s infinite alternate ease-in-out; } @keyframes tk-uft { from { transform: rotate(-14deg); } to { transform: rotate(22deg); } }
 /* PAKET 457.20 — maling dikejar polisi berikut anjing pelacak: satu rombongan dalam satu elemen .tk-or. */
@@ -7108,7 +7128,7 @@ html[data-tema="gelap"] .kartu.kartu-toko { --tk-trk: #23262b; }
 .tk-kol { --c: var(--teks-redup); padding: 12px 16px; border-left: 1px solid var(--garis); min-width: 0; }
 .tk-kol:first-child { border-left: 0; }
 .tk-kol p { margin: 0 0 4px; }
-.tk-atas { display: flex; align-items: center; gap: 6px; font-size: var(--fs-12); min-width: 0; }
+.tk-atas { display: flex; align-items: center; gap: 6px; font-size: var(--fs-12); min-width: 0; height: 20px; }   /* tinggi tetap: lencana "Grosir" dulu menurunkan isi kolomnya 2 px (459.10) */
 .tk-atas b { color: var(--teks); }
 .tk-atas .lencana { font-size: var(--fs-11); }
 .tk-omzet { font-size: 19px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--teks); border-radius: 6px; }
@@ -7116,6 +7136,8 @@ html[data-tema="gelap"] .kartu.kartu-toko { --tk-trk: #23262b; }
 .tk-baris b { color: var(--teks); font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
 .tk-baris b.bahaya { color: var(--bahaya); }
 .tk-g { border-top: 1px dashed var(--garis); padding-top: 6px; }
+/* PAKET 459.9: baris "Shift" dihapus — garis putus-putus di atas batang jam pindah ke wadahnya. */
+.tk-b2:not(:empty) { border-top: 1px dashed var(--garis); margin-top: 2px; } .tk-b2 > .tk-g { border-top: 0; }
 /* Kolom sempit (lima cabang di tablet, empat di HP mendatar, dua di HP 320–360): omzet sepuluh digit (ADR-0691,
    kelas total) tetap muat — hurufnya mengecil dan baris berlabel boleh turun, bukan terpotong. Ambangnya lebar
    KOLOM, bukan lebar layar: jumlah cabang ikut menentukan. */
@@ -7124,10 +7146,12 @@ html[data-tema="gelap"] .kartu.kartu-toko { --tk-trk: #23262b; }
   .tk-omzet { font-size: 16px; }
   .tk-baris { flex-wrap: wrap; gap: 0 6px; }
 }
-.tk-mj { display: flex; align-items: flex-end; gap: 2px; height: 34px; margin-top: 6px; border-bottom: 1px solid var(--garis); }
+/* PAKET 459.11 — tiap jam punya jalur samar setinggi penuh (::before, warna jalur Kas masuk), juga jam tanpa nota. */
+.tk-mj { display: flex; align-items: flex-end; gap: 3px; height: 40px; margin-top: 6px; position: relative; z-index: 0; }
 .tk-mj.bisa { cursor: pointer; }
-.tk-mj i { flex: 1; border-radius: 3px 3px 0 0; background: var(--c); transition: opacity .25s; }
-.tk-mj i.nanti { opacity: .22; }
+.tk-mj i { flex: 1; border-radius: 2px; background: var(--c); position: relative; }
+.tk-mj i::before { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 40px; border-radius: 2px; background: var(--tk-trk); z-index: -1; }
+.tk-mj i.nanti { background: color-mix(in srgb, var(--c) 25%, var(--tk-trk)); }   /* bukan opacity: jalurnya ikut pudar dan menutupi batang */
 .tk-mj-ket { display: flex; justify-content: space-between; gap: 6px; font-size: var(--fs-12); color: var(--teks-redup); margin-top: 4px; }
 .tk-mj-ket b { color: var(--teks); font-weight: 600; }
 .tk-ks { border-top: 1px dashed var(--garis); margin-top: 8px; padding-top: 6px; }
@@ -7147,7 +7171,7 @@ html[data-tema="gelap"] .kartu.kartu-toko { --tk-trk: #23262b; }
 /* Satu cabang (≥ 621 px): tiga bagian sejajar — omzet · shift dan jam ramai · kas masuk. */
 @media (min-width: 621px) {
   .tk-sela.satu .tk-kol { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 28px; align-items: start; }
-  .tk-sela.satu .tk-g, .tk-sela.satu .tk-ks { border-top: 0; margin-top: 0; padding-top: 0; }
+  .tk-sela.satu .tk-g, .tk-sela.satu .tk-ks, .tk-sela.satu .tk-b2 { border-top: 0; margin-top: 0; padding-top: 0; }
 }
 @media (max-width: 620px) {
   .tk-sela { grid-template-columns: repeat(2, minmax(0, 1fr)); }

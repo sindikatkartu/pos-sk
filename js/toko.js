@@ -5,8 +5,8 @@
  * pohon, lampu, kota, awan, kendaraan, kucing; langit mengikuti jam. Printer kecil menempel di atap.
  *
  * PAKET 456: jalan dua lajur (lalu lintas kiri), kendaraan 26 px = 1 meter, pembeli berkendara (satu nota =
- * satu pembeli; tanpa pembeli tidak ada kendaraan parkir), pejalan kaki dan hewan, cuaca MET Norway, dan tamu
- * tiap 15 menit (PAKET 457.12). Kalimat tamu TIDAK ada di berkas ini: dikirim server (opsi `tamu`) dan ditulis sebagai teks.
+ * satu pembeli; tanpa pembeli tidak ada kendaraan parkir), pejalan kaki dan hewan, cuaca MET Norway, dan satu
+ * adegan acak tiap 2 menit (PAKET 459.6); toko tanpa shift terbuka tampil tutup (459.7). Kalimat tamu TIDAK ada di berkas ini: dikirim server (opsi `tamu`) dan ditulis sebagai teks.
  * Putar ulang: tanpa cuaca, tamu, dan tunggangan. Suara laci saat struk nota langsung tercetak (opsi `suara`).
  *
  * PENGUNJUNG = NOTA (orang yang membayar), bukan orang yang masuk toko. Pejalan kaki dan kendaraan
@@ -89,12 +89,12 @@ const TokoDash = (() => {
      kacamata digeser 1,3 ke depan. {T} = topi dan lidahnya (PAKET 457.18), diisi SEBELUM {G} supaya topi tidak ikut
      sewarna baju. Avatar petugas di pos.js tidak ikut berubah arah. */
   const LIDAH = 'M5 8.300h9.500v1.500H5q-1.200-.700 0-1.500z', LIDAH_DEPAN = 'M19 8.300H9.500v1.500H19q1.200-.700 0-1.500z';
-  function badan(i, baju, celana, bawa) {
+  function badan(i, baju, celana, bawa, wajah) {
     const asal = typeof KARAKTER_PETUGAS !== 'undefined' ? KARAKTER_PETUGAS[i % KARAKTER_PETUGAS.length] : '';
     const kb = BAJU.indexOf(baju), topi = kb >= 0 ? TOPI[kb] : gelapkan(baju);
     const kepala = String(asal || '').replace(/^<svg[^>]*>|<\/svg>$/g, '').replace(/<rect width="24" height="24"[^>]*\/>/, '')
       .split('{T}').join(topi).split('{W}').join(baju).split('{G}').join(baju).split(LIDAH).join(LIDAH_DEPAN)
-      .replace(/(<circle cx="9\.8"|<path d="M8\.700 12\.500q)[\s\S]*$/, (m) => '<g transform="translate(1.3 0)">' + m + '</g>');
+      .replace(/(<circle cx="9\.8"|<path d="M8\.700 12\.500q)[\s\S]*$/, (m) => '<g transform="translate(1.3 0)">' + (wajah || m) + '</g>');
     const kaki = (x, c) => '<g class="tk-kl ' + c + '"><path d="M' + x + ' 28v10h2.5" stroke="' + celana + '" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" fill="none"/></g>';
     const tgn = (x, c) => '<g class="tk-lg ' + c + '"><path d="M' + x + ' 22v7.5" stroke="' + baju + '" stroke-width="3" stroke-linecap="round"/><circle cx="' + x + '" cy="31" r="1.7" fill="#e8b48f"/>';
     const barang = !bawa || bawa === 'dus' ? '' : '<path d="M17.5 33a2 2.6 0 0 1 4 0" stroke="#fff" fill="none"/><rect x="15.8" y="33" width="7.4" height="7" rx="1" fill="' + bawa + '"/>';
@@ -155,18 +155,20 @@ const TokoDash = (() => {
     const x = O && O.tamu && O.tamu[k], b = (Array.isArray(x) ? x : []).map((s) => String(s == null ? '' : s).trim()).filter(Boolean).slice(0, 3);
     return b.length ? b : null;
   };
-  /** Satu kendaraan lewat. tamu = 'maung' | 'pajak' | 'blindvan' (tamu tiap 15 menit), kosong = lalu lintas biasa. */
+  /** Satu kendaraan lewat. tamu = 'maung' | 'pajak' | 'blindvan' (adegan terjadwal, 459.6), kosong = lalu lintas biasa. */
+  /* Teks Maung (459.1) hanya terlihat selama tengah mobilnya di antara dua toko yang paling tengah. */
+  const rentangKata = () => (N < 2 ? [W / 3, W * 2 / 3] : [tx(Math.floor((N - 1) / 2)), tx(Math.floor((N - 1) / 2) + 1)]);
   function kendaraan(tamu) {
     const kata = tamu === 'maung' ? kataTamu(tamu) : null;
     if (tamu && ((tamu === 'maung' && !kata) || jalan || diam || kuras || basah())) return;
     const a = acak() < 0.55 ? 1 : -1, dasar = H - (a > 0 ? 25 : 4), z = zk() * 1.12;
     /* Satu tamu sekaligus; selama tamu lewat tidak ada kendaraan lain masuk di lajurnya. */
     if (tamu && !raf) return;   /* gambar sedang berhenti total: tamu jam ini batal, tidak dicoba terus (456.11) */
-    if (tamu && mobil.some((o) => o.pelan)) return void tunda(() => kendaraan(tamu), 1000);
-    if (mobil.some((o) => o.a === a && (o.pelan || (a > 0 ? o.x < o.w + 70 : o.x > W - o.w - 70)))) return tamu ? void tunda(() => kendaraan(tamu), 350) : undefined;
+    if (tamu && adaAdegan()) return;
+    if (mobil.some((o) => o.a === a && (o.pelan || (a > 0 ? o.x < o.w + 70 : o.x > W - o.w - 70)))) return;   /* tamu: dicoba lagi oleh jadwalTamu() */
     const mng = tamu === 'maung', pjk = tamu === 'pajak', bvn = tamu === 'blindvan', e = document.createElement('div');
     e.className = 'tk-kd'; e.style.zIndex = a > 0 ? 6 : 7;
-    let w, h;
+    let w, h, teksKata = null;
     if (!tamu && acak() < 0.4) {
       w = 54; h = 46;
       /* Wheelie: 1 dari 14 motor yang lewat; tidak saat hujan, tidak pernah pembeli (pembeli lewat motorDatang). */
@@ -179,61 +181,212 @@ const TokoDash = (() => {
       w = j[0]; h = j[1];
       e.innerHTML = mobilSvg(j, true);
       if (kata) {
-        /* Gelembung dibalik ulang (scaleX) supaya tidak terbaca terbalik saat mobilnya ke kiri. Kalimatnya TEKS:
-           baris baru dibuat di sini dari daftar barisnya, bukan HTML kiriman server. */
-        const g = document.createElement('div');
-        g.className = 'tk-kata'; g.style.transform = 'translateX(-50%) scaleX(' + a + ')';
-        kata.forEach((b, i) => { if (i) g.append(document.createElement('br')); g.append(document.createTextNode(b)); });
-        e.append(g);
+        /* PAKET 459.1 — teks TANPA bingkai: miring tebal bergaris tepi putih; baris pertama merah dan lebih besar
+           bila kalimatnya lebih dari satu baris. Dibalik ulang (scaleX) supaya tidak terbaca terbalik saat mobilnya
+           ke kiri. Kalimatnya TEKS: barisnya dibuat di sini dari daftar baris, bukan HTML kiriman server. */
+        const g = document.createElement('div'), isi = document.createElement('span');
+        g.className = 'tk-kata'; g.style.transform = 'translateX(-50%) scaleX(' + a + ') rotate(-4deg)'; g.style.fontSize = (sempit() ? 8.6 : 11) + 'px';
+        kata.forEach((b, i) => { if (i) isi.append(document.createElement('br')); const br = document.createElement(!i && kata.length > 1 ? 'b' : 'span'); br.textContent = b; isi.append(br); });
+        g.append(isi); e.append(g); teksKata = g;
       }
     }
     e.style.width = w * z + 'px'; e.style.height = h * z + 'px';
-    ad.append(e); mobil.push({ e, a, x: a > 0 ? -w * z / 2 : W + w * z / 2, y: dasar - h * z, v: mng ? 52 : pjk || bvn ? 44 : a > 0 ? 92 : 104, w: w * z, pelan: !!tamu, jenis: tamu || '' });
+    ad.append(e); mobil.push({ e, a, x: a > 0 ? -w * z / 2 : W + w * z / 2, y: dasar - h * z, v: tamu ? Math.max(mng ? 52 : 44, (W + 170 + w * z) / 50) : a > 0 ? 92 : 104, w: w * z, pelan: !!tamu, jenis: tamu || '', kata: teksKata });   /* tamu selesai < 55 detik sampai lebar 2.400 px */
   }
-  const UFO = '<svg viewBox="0 0 64 40"><defs><linearGradient id="tkSorot" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c9ff6b" stop-opacity=".75"/><stop offset="1" stop-color="#c9ff6b" stop-opacity=".12"/></linearGradient></defs><g class="tk-ufb"><path class="tk-ufs" d="M24 29h16l12 40H12z" fill="url(#tkSorot)"/><g class="tk-uft"><path d="M37 15l6-6" stroke="#6cc24a" stroke-width="2.400" stroke-linecap="round"/><circle cx="43.500" cy="8.500" r="1.800" fill="#6cc24a"/></g><path d="M28.500 6l-2.500-4M35.500 6L38 2" stroke="#6cc24a" stroke-width="1.200" stroke-linecap="round"/><circle cx="26" cy="2" r="1.400" fill="#6cc24a"/><circle cx="38" cy="2" r="1.400" fill="#6cc24a"/><path d="M32 4.500c5 0 7.500 3 7 6.500-.5 3.600-4 7-7 7s-6.500-3.400-7-7c-.5-3.500 2-6.500 7-6.500z" fill="#7fd45c"/><ellipse cx="28.800" cy="10.800" rx="2" ry="2.700" transform="rotate(-18 28.800 10.800)" fill="#15181a"/><ellipse cx="35.200" cy="10.800" rx="2" ry="2.700" transform="rotate(18 35.200 10.800)" fill="#15181a"/><circle cx="29.300" cy="9.800" r=".7" fill="#fff"/><circle cx="35.700" cy="9.800" r=".7" fill="#fff"/><path d="M30.300 15q1.700 1.300 3.400 0" stroke="#15181a" stroke-width=".9" fill="none" stroke-linecap="round"/><path d="M18 20C18-5 46-5 46 20z" fill="#dff4ff" fill-opacity=".28" stroke="#fff" stroke-opacity=".75" stroke-width="1"/><ellipse cx="32" cy="23" rx="30" ry="7.500" fill="#8d9aa6"/><ellipse cx="32" cy="21" rx="28" ry="5.500" fill="#c3ccd4"/><ellipse cx="32" cy="19.600" rx="15" ry="2.600" fill="#79868f"/><path d="M20 28.500q12 5 24 0-3 4-12 4t-12-4z" fill="#5d6872"/><g class="tk-ufl"><circle cx="9" cy="23.500" r="1.700"/><circle cx="20" cy="26" r="1.700"/><circle cx="32" cy="27" r="1.700"/><circle cx="44" cy="26" r="1.700"/><circle cx="55" cy="23.500" r="1.700"/></g></g></svg>';
-  /* PAKET 457.19 — alien: menit 07, 22, 37, 52. Di langit, jadi tidak mengantre dengan tamu jalan; siang, malam, dan
-     hujan pun lewat. Geraknya seluruhnya CSS (berhenti pada tk-beku); elemennya dibuang di animationend. */
+  const UFO = '<svg viewBox="0 0 64 40"><g class="tk-ufb"><g class="tk-uft"><path d="M37 15l6-6" stroke="#6cc24a" stroke-width="2.400" stroke-linecap="round"/><circle cx="43.500" cy="8.500" r="1.800" fill="#6cc24a"/></g><path d="M28.500 6l-2.500-4M35.500 6L38 2" stroke="#6cc24a" stroke-width="1.200" stroke-linecap="round"/><circle cx="26" cy="2" r="1.400" fill="#6cc24a"/><circle cx="38" cy="2" r="1.400" fill="#6cc24a"/><path d="M32 4.500c5 0 7.500 3 7 6.500-.5 3.600-4 7-7 7s-6.500-3.400-7-7c-.5-3.500 2-6.500 7-6.500z" fill="#7fd45c"/><ellipse cx="28.800" cy="10.800" rx="2" ry="2.700" transform="rotate(-18 28.800 10.800)" fill="#15181a"/><ellipse cx="35.200" cy="10.800" rx="2" ry="2.700" transform="rotate(18 35.200 10.800)" fill="#15181a"/><circle cx="29.300" cy="9.800" r=".7" fill="#fff"/><circle cx="35.700" cy="9.800" r=".7" fill="#fff"/><path d="M30.300 15q1.700 1.300 3.400 0" stroke="#15181a" stroke-width=".9" fill="none" stroke-linecap="round"/><path d="M18 20C18-5 46-5 46 20z" fill="#dff4ff" fill-opacity=".28" stroke="#fff" stroke-opacity=".75" stroke-width="1"/><ellipse cx="32" cy="23" rx="30" ry="7.500" fill="#8d9aa6"/><ellipse cx="32" cy="21" rx="28" ry="5.500" fill="#c3ccd4"/><ellipse cx="32" cy="19.600" rx="15" ry="2.600" fill="#79868f"/><path d="M20 28.500q12 5 24 0-3 4-12 4t-12-4z" fill="#5d6872"/><g class="tk-ufl"><circle cx="9" cy="23.500" r="1.700"/><circle cx="20" cy="26" r="1.700"/><circle cx="32" cy="27" r="1.700"/><circle cx="44" cy="26" r="1.700"/><circle cx="55" cy="23.500" r="1.700"/></g></g></svg>';
+  /* Alien (457.19; 459.8: terbang LURUS tanpa berhenti, tanpa sorot): masuk dari satu tepi, laju tetap, keluar di
+     tepi seberang; siang, malam, dan hujan pun lewat. Geraknya seluruhnya CSS (berhenti pada tk-beku); elemennya
+     dibuang di animationend. Gilirannya diatur jadwalTamu(). */
   function alien() {
     const e = document.createElement('div'), z = uk(), w = 64 * z, a = acak() < 0.5 ? 1 : -1;
     e.className = 'tk-ufo'; e.innerHTML = UFO;
-    e.style.cssText = 'width:' + w + 'px;height:' + 40 * z + 'px;--x:' + (tx(Math.floor(acak() * N)) - w / 2) + 'px;--d:' + (a > 0 ? -w - 10 : W + 10) + 'px;--k:' + (a > 0 ? W + 10 : -w - 10) + 'px';
+    e.style.cssText = 'width:' + w + 'px;height:' + 40 * z + 'px;--d:' + (a > 0 ? -w - 10 : W + 10) + 'px;--k:' + (a > 0 ? W + 10 : -w - 10) + 'px';
     e.onanimationend = (ev) => { if (ev.target === e) e.remove(); };
     ad.append(e);
   }
   const MALING = '<svg class="tk-mlg" viewBox="0 0 24 42"><ellipse cx="12" cy="40.500" rx="8" ry="1.600" fill="#000" opacity=".16"/><g class="tk-kl "><path d="M9 28v10h2.5" stroke="#23282c" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" fill="none"/></g><g class="tk-kl tk-kr"><path d="M14.5 28v10h2.5" stroke="#23282c" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" fill="none"/></g><g class="tk-mlb"><g class="tk-uwg "><rect x="-6" y="12" width="7" height="4" rx=".7" fill="#4fae6a" stroke="#2f7a45" stroke-width=".6"/><circle cx="-2.5" cy="14" r="1" fill="#e9f7ec"/></g><g class="tk-uwg tk-b"><rect x="-3" y="8" width="7" height="4" rx=".7" fill="#4fae6a" stroke="#2f7a45" stroke-width=".6"/><circle cx="0.5" cy="10" r="1" fill="#e9f7ec"/></g><g class="tk-krg"><path d="M6 19Q-1 9-7 12q-6 4-3 11 3 6 10 4 6-2 6-8z" fill="#b98b52"/><path d="M6 19Q1 12-3 12" stroke="#8a6334" stroke-width="1" fill="none"/><text x="-4" y="22" text-anchor="middle" font-size="7" font-weight="800" fill="#5f4220">Rp</text></g><rect x="4.700" y="20" width="14.600" height="12" rx="4.500" fill="#f3f4f5"/><path d="M4.700 23.500h14.600M4.700 27h14.600M6 30.500h12" stroke="#23282c" stroke-width="1.800"/><path d="M8 22Q3 23 5 18" stroke="#23282c" stroke-width="3" fill="none" stroke-linecap="round"/><circle cx="5" cy="17.500" r="1.700" fill="#e0a878"/><path d="M10.200 15h3.600v4h-3.600z" fill="#e0a878"/><ellipse cx="12.500" cy="11.800" rx="5.600" ry="5.700" fill="#e0a878"/><path d="M6.600 9.600h12v4.200q-3 1.400-5.200-.400-3 2-6.600.200z" fill="#15181a"/><circle cx="11.200" cy="11.700" r="1.400" fill="#fff"/><circle cx="16" cy="11.700" r="1.400" fill="#fff"/><circle cx="10.700" cy="11.700" r=".7" fill="#15181a"/><circle cx="15.500" cy="11.700" r=".7" fill="#15181a"/><path d="M5.900 9.900C5.900 1.500 18.900 1.500 18.900 9.900z" fill="#2b3136"/><path d="M5.500 8.300h13.800v2.200H5.500z" fill="#444c53"/><ellipse cx="14" cy="15.600" rx="1.700" ry="1.200" fill="#5a1f1a"/><g class="tk-mlt"><path d="M17.500 22l5.500-2" stroke="#23282c" stroke-width="3" stroke-linecap="round"/><circle cx="24" cy="19.500" r="1.700" fill="#e0a878"/></g><path d="M3 5q-1.600 2.200 0 3 1.600-.8 0-3z" fill="#6cc0ea"/></g></svg><svg class="tk-pls" viewBox="0 0 24 42"><ellipse cx="12" cy="40.500" rx="8" ry="1.600" fill="#000" opacity=".16"/><g class="tk-kl "><path d="M9 28v10h2.5" stroke="#4a3a28" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" fill="none"/></g><g class="tk-kl tk-kr"><path d="M14.5 28v10h2.5" stroke="#4a3a28" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" fill="none"/></g><path class="tk-tli" d="M25 24Q44 31 70 24" stroke="#2b3136" stroke-width="1.300" fill="none"/><g class="tk-plb"><g class="tk-mlt" style="transform-origin:5px 22px"><path d="M5 22l-3 7" stroke="#a88c5f" stroke-width="3" stroke-linecap="round"/><circle cx="1.600" cy="30" r="1.700" fill="#d9a67c"/></g><rect x="4.700" y="20" width="14.600" height="12" rx="4.500" fill="#b89a6a"/><path d="M5 29.500h14v2.500H5z" fill="#2b2420"/><path d="M11 29.500h3v2.500h-3z" fill="#f0b429"/><path d="M12.500 20.500v8.500" stroke="#8f7446" stroke-width=".8"/><path d="M14.500 23h3v2h-3z" fill="#f0b429"/><path d="M10.200 15h3.600v4.500h-3.600z" fill="#d9a67c"/><ellipse cx="12.500" cy="11.800" rx="5.600" ry="5.700" fill="#d9a67c"/><circle cx="6.900" cy="12.300" r="1.100" fill="#d9a67c"/><circle cx="11.500" cy="12" r=".9" fill="#15181a"/><circle cx="16" cy="12" r=".9" fill="#15181a"/><path d="M10.300 10.300l2.200.6M17.200 10.300l-2 .6" stroke="#15181a" stroke-width=".8" stroke-linecap="round"/><path d="M11.500 14.600q2.300-1.500 4.600 0" stroke="#15181a" stroke-width="1.100" fill="none" stroke-linecap="round"/><path d="M6 6.500Q5 2.500 12.500 2.200T19.500 6L18.300 8.300H6.800z" fill="#4a3a28"/><path d="M6.600 7.600h12v1.900h-12z" fill="#2b2420"/><path d="M13 8.300h6.500q2 .3 2.500 1.900H13z" fill="#15181a"/><path d="M13.500 4l1 1.600 1.800.2-1.300 1.200.3 1.700-1.800-.8-1.600.8.300-1.700-1.300-1.200 1.800-.2z" fill="#f0b429"/><path d="M18 22l6 2" stroke="#a88c5f" stroke-width="3" stroke-linecap="round"/><circle cx="25" cy="24" r="1.800" fill="#d9a67c"/></g></svg><svg class="tk-agl" viewBox="0 0 34 24"><path d="M6 11Q0 9 1 3" stroke="#6b4426" stroke-width="2.800" fill="none" stroke-linecap="round" class="tk-ekr"/><path class="tk-ak" d="M8 15v7.500" stroke="#573519" stroke-width="3" stroke-linecap="round"/><path class="tk-ak tk-b" d="M11 15v7.500" stroke="#6b4426" stroke-width="3" stroke-linecap="round"/><path class="tk-ak tk-b" d="M20 15v7.500" stroke="#573519" stroke-width="3" stroke-linecap="round"/><path class="tk-ak" d="M23 15v7.500" stroke="#6b4426" stroke-width="3" stroke-linecap="round"/><rect x="4.500" y="8.500" width="20" height="9" rx="4.500" fill="#6b4426"/><path d="M19.500 12l2-8q1-2.500 4-2.500h1.500l6 3.500q1 2-1.500 2h-5l-2 6z" fill="#6b4426"/><g class="tk-rhg"><path d="M25.500 7.500l6.500.3q.6 2.200-1.600 2.400l-5.400-.4z" fill="#573519"/><path d="M27 7.800l4.600.2-2.300 1.200z" fill="#e0524a"/></g><path d="M28 7l.7 1.300.7-1.300.7 1.300.7-1.300z" fill="#fff"/><path d="M22.500 2.500L18 6l3.500 1.500z" fill="#3f2612"/><circle cx="27" cy="4" r=".9" fill="#fff"/><circle cx="27.300" cy="4" r=".5" fill="#15181a"/><path d="M25.600 2.600l2.400.7" stroke="#15181a" stroke-width=".7"/><circle cx="33" cy="4.800" r="1.100" fill="#15181a"/><path d="M19.800 9.500l5 2" stroke="#d8352f" stroke-width="1.900"/></svg>';
-  /* PAKET 457.20 — maling dikejar polisi berikut anjing pelacaknya, tiap 40 menit. Satu rombongan: maling di depan,
+  /* PAKET 457.20 — maling dikejar polisi berikut anjing pelacaknya (gilirannya: jadwalTamu()). Satu rombongan: maling di depan,
      anjing, lalu polisi; "jauh" = batas buang, supaya polisi di belakang sudah di luar gambar saat dibuang. */
   function maling(a) {
     const e = document.createElement('div');
     e.className = 'tk-or tk-jalan tk-rmg'; e.style.cssText = 'width:26px;height:42px;z-index:4';
     e.innerHTML = MALING.replace('<text ', () => '<text transform="' + (a < 0 ? 'matrix(-1 0 0 1 -8 0)' : '') + '" ');
-    ad.append(e); hidup.push({ e, m: 'lewat', x: a > 0 ? -44 : W + 44, y: lantai() + 5, a, v: sempit() ? 58 : 115, jauh: 125 });
+    ad.append(e); hidup.push({ e, m: 'lewat', adegan: true, x: a > 0 ? -44 : W + 44, y: lantai() + 5, a, v: sempit() ? 58 : 115, jauh: 125 });
   }
-  /* Tamu jalan tiap 15 menit (PAKET 457.12, menggantikan sejam sekali 456), hanya saat Langsung: Maung menit 00,
-     15, 30, 45; mobil pajak 05, 20, 35, 50; blind van 10, 25, 40, 55. Jendela masing-masing 5 menit, lewat SEKALI
-     per jendela per layar (penandanya jam + jendela, bertahan selama halaman terbuka), sampai pukul 17.40; jendela
-     yang hujan dilewati. Alien dan rombongan maling diperiksa SEBELUM penolak tamu pelan: mereka tidak di jalan. */
+  /* ---------- PAKET 459 — adegan: SATU tiap 2 menit, ACAK, tidak pernah dua sekaligus ----------
+     Pemilik 27 Des 2026: "revisi jarak waktu adegan per 2 menit", "random tidak berurutan", "supaya tidak tertebak"
+     (menggantikan "tiap 1 menit, bergantian" di paket). Tujuh adegan: Maung, kucing, mobil pajak, UFO, blind van,
+     suami istri, maling dan polisi. Tiap jendela 2 menit (menit genap) satu adegan dipilih acak dari yang boleh saat
+     itu, dan bukan adegan yang baru saja lewat. Hujan dan sesudah 17.40: Maung, pajak, dan blind van tidak ikut
+     dipilih; Maung juga tidak bila kalimatnya belum datang dari server. Mulai di detik 0–20 menit genap; selama
+     masih ada adegan di gambar (termasuk UFO di langit) yang berikutnya menunggu, dan lewat detik 20 gilirannya
+     hangus. Menggantikan jadwal tiap 15 dan 40 menit (457.12, 457.19, 457.20). Hanya saat Langsung. */
+  const ADEGAN = ['maung', 'kucing', 'pajak', 'ufo', 'blindvan', 'pasangan', 'maling'];
+  let tandaAdegan = -1, namaAdegan = '', calonAdegan = null, cerita = null, tutup = [];
+  const adaAdegan = () => !!cerita || mobil.some((o) => o.pelan) || hidup.some((o) => o.adegan) || !!(ad && ad.querySelector('.tk-ufo'));
+  function daftarAdegan(mnt) {
+    const kering = !basah() && mnt <= 17 * 60 + 40;
+    return ADEGAN.filter((k) => (k === 'maung' ? kering && !!kataTamu(k) : k === 'pajak' || k === 'blindvan' ? kering : true));
+  }
   function jadwalTamu() {
     if (jalan || diam || kuras) return;
-    const d = new Date(), j = d.getHours(), m = d.getMinutes(), mnt = j * 60 + m, k = m % 15, jd = j * 4 + Math.floor(m / 15);
-    if (k >= 7 && k < 12 && jd !== tandaTamu.ufo) { tandaTamu.ufo = jd; alien(); }
-    if (mnt % 40 >= 12 && mnt % 40 <= 14 && Math.floor(mnt / 40) !== tandaTamu.maling) { tandaTamu.maling = Math.floor(mnt / 40); maling(acak() < 0.5 ? 1 : -1); }
-    if (mobil.some((o) => o.pelan)) return;
-    const jenis = k < 5 ? 'maung' : k < 10 ? 'pajak' : 'blindvan';   /* hujan ditolak di kendaraan(): satu penolak, juga untuk percobaan ulang */
-    if (jenis === 'maung' && !kataTamu(jenis)) return;   /* kalimatnya belum datang dari server: jendelanya belum dipakai */
-    if (jd !== tandaTamu[jenis]) { tandaTamu[jenis] = jd; if (mnt <= 17 * 60 + 40) kendaraan(jenis); }
+    const d = new Date(), mnt = d.getHours() * 60 + d.getMinutes();
+    const jendela = Math.floor(mnt / 2);
+    if (jendela === tandaAdegan || mnt % 2 || d.getSeconds() > 20 || adaAdegan()) return;
+    /* Pilihan jendela ini dibuat SEKALI (Math.random, bukan acak() yang berbenih tetap) dan dipegang selama dicoba. */
+    if (!calonAdegan || calonAdegan.jendela !== jendela) {
+      const semua = daftarAdegan(mnt), daftar = semua.length > 1 ? semua.filter((x) => x !== namaAdegan) : semua;
+      calonAdegan = { jendela, k: daftar[Math.floor(Math.random() * daftar.length)] };
+    }
+    const k = calonAdegan.k, a = acak() < 0.5 ? 1 : -1;
+    if (k === 'kucing') mulaiKucing(); else if (k === 'ufo') alien(); else if (k === 'pasangan') pasangan(a); else if (k === 'maling') maling(a); else kendaraan(k);
+    /* Kendaraan tamu bisa tertahan lajur yang penuh: dicoba lagi di bingkai berikutnya sampai detik 20. */
+    if (adaAdegan()) { tandaAdegan = jendela; namaAdegan = k; }
   }
-  /** Adegan dibuang selagi tamu masih di gambar (data pertama datang, Filter berganti): jendelanya dibuka lagi,
-      supaya tamu itu lewat di adegan yang baru — tanpa ini tamu yang terpotong hilang sampai jendela berikutnya. */
-  function tamuTerpotong() {
-    mobil.forEach((o) => { if (o.jenis && o.jenis in tandaTamu) tandaTamu[o.jenis] = -1; });
-    if (ad && ad.querySelector('.tk-ufo')) tandaTamu.ufo = -1;
-    if (ad && ad.querySelector('.tk-rmg')) tandaTamu.maling = -1;
+  /** Adegan dibuang selagi masih di gambar (Filter berganti, Dashboard ditutup): gilirannya dibuka lagi. */
+  function adeganTerpotong() {
+    if (adaAdegan()) { tandaAdegan = -1; calonAdegan = null; }
+    bubarCerita();
+  }
+  /* PAKET 459.7 — toko TUTUP = tidak ada shift BUKA di cabang itu (opsi `tutup`, dari shift_terbuka muatan inti):
+     tanpa petugas, jendela dan kaca pintu gelap, tanda CLOSE kecil di pintu. Hanya saat Langsung. */
+  const tutupKini = (s) => !jalan && !diam && !!tutup[s];
+  function gelapTutup() {
+    if (!ad) return;
+    const malam = tSuasana() > 640;
+    ad.querySelectorAll('.tk-ttg').forEach((e) => { e.setAttribute('fill', malam ? '#101828' : '#33424d'); e.setAttribute('opacity', malam ? 0.78 : 0.45); });
+  }
+  function terapTutup() {
+    if (!ad) return;
+    staf.forEach((o, s) => {
+      const tt = tutupKini(s), g = q('ttp' + s);
+      o.e.classList.toggle('tk-plg', tt);
+      if (g) { if (tt) g.removeAttribute('display'); else g.setAttribute('display', 'none'); }
+    });
+    gelapTutup();
+  }
+  /* PAKET 459.5 — suami istri jalan bareng, bergandengan, hati kecil di atasnya; lewat dari tepi ke tepi. */
+  const WAJAH_CINTA = '<path d="M8.700 12.500q1.100-1.400 2.200 0M13.100 12.500q1.100-1.400 2.200 0" stroke="#1d2226" stroke-width=".9" fill="none" stroke-linecap="round"/><path d="M10.200 14.300q1.800 2 3.600 0z" fill="#a8323a"/>';
+  function pasangan(a) {
+    const e = document.createElement('div');
+    e.className = 'tk-or tk-jalan tk-santai tk-psg'; e.style.zIndex = 5;
+    e.innerHTML = badan(6, '#2f8f6b', '#5b4a3c', '', WAJAH_CINTA) + '<div class="tk-psm">' + badan(3, '#3f6fd0', '#2b3136', '', WAJAH_CINTA) + '</div><svg class="tk-psh" viewBox="0 0 12 12"><path d="M6 11C-3 5 2-1 6 3c4-4 9 2 0 8z" fill="#e0457b"/></svg>';
+    ad.append(e);
+    const o = { e, m: 'lewat', adegan: true, x: a > 0 ? -44 : W + 44, y: lantai() + 5, a, v: Math.max(34, (W + 110) / 48), jauh: 62 };
+    hidup.push(o); letak(o);
+  }
+  /* PAKET 459.4 — nenek bertongkat: pejalan biasa (bukan adegan), membungkuk, sekitar separuh laju pejalan lain. */
+  const NENEK = '<svg viewBox="0 0 24 42"><ellipse cx="13" cy="40.500" rx="10" ry="1.600" fill="#000" opacity=".16"/><g class="tk-kl"><path d="M9 30v8h2.500" stroke="#6b5a4a" stroke-width="3.400" fill="none" stroke-linecap="round" stroke-linejoin="round"/></g><g class="tk-kl tk-kr"><path d="M13 30v8h2.500" stroke="#6b5a4a" stroke-width="3.400" fill="none" stroke-linecap="round" stroke-linejoin="round"/></g><path d="M4.500 34q-1-12 7-15 5-1.500 8 1.500l-1.500 9q-1 4-1.500 5.500-6 1.500-12-1z" fill="#8a6f9e"/><path d="M5 32.500q6 2.300 12 .8" stroke="#6f5685" stroke-width="1.300" fill="none"/><circle cx="14.200" cy="10.500" r="3.200" fill="#e3e6e9"/><ellipse cx="20.500" cy="14.800" rx="5.200" ry="5.400" fill="#e2b08a"/><path d="M15 16.500q-1-8 6-8 4 .2 5 3.500-5-.5-7 1.500-1 2-4 3z" fill="#e3e6e9"/><circle cx="21.200" cy="15" r="1.500" fill="none" stroke="#4a4f55" stroke-width=".6"/><circle cx="24.600" cy="15" r="1.300" fill="none" stroke="#4a4f55" stroke-width=".6"/><circle cx="21.400" cy="15" r=".6" fill="#1d2226"/><circle cx="24.700" cy="15" r=".6" fill="#1d2226"/><path d="M21.500 18q1.500.9 2.800 0" stroke="#1d2226" stroke-width=".7" fill="none" stroke-linecap="round"/><path d="M16 22l8.500 5" stroke="#8a6f9e" stroke-width="3" stroke-linecap="round"/><circle cx="25.800" cy="27.600" r="1.600" fill="#e2b08a"/><path d="M24.500 26q3.500-1.500 3.800 1.500L30 40" stroke="#7a5230" stroke-width="1.700" fill="none" stroke-linecap="round"/></svg>';
+  function nenek(a) {
+    const e = document.createElement('div');
+    e.className = 'tk-or tk-jalan tk-santai tk-nnk'; e.style.zIndex = 4; e.innerHTML = NENEK; ad.append(e);
+    const o = { e, m: 'lewat', x: a > 0 ? -22 : W + 22, y: lantai() + acak() * 4, a, v: 17 + acak() * 4 };
+    hidup.push(o); letak(o);
+  }
+  /* PAKET 459.2 — kucing oren dan abu-abu: berpapasan di depan toko yang BUKA dan tidak sedang melayani pembeli,
+     berkelahi dalam gumpalan debu, petugas toko itu keluar melerai (jendelanya kosong selama ia di luar), kucing
+     kabur berlawanan arah, petugas masuk lagi. Tidak ada toko yang memenuhi: kucing bubar sendiri. Tanpa teks
+     (pemilik 27 Des 2026). Tahap: 0 datang · 1 saling menatap · 2 berkelahi · 3 dilerai · 4 kabur. */
+  const KCG = [['#e98b35', '#bf6418'], ['#98a0a8', '#69717a']];
+  /* Wajah petugas yang melerai: alis turun, mulut cemberut, pipi merah (gambar paket 459, tahap 3). */
+  const WAJAH_KESAL = '<path d="M8 10.200l2.700 1.300M16 10.200l-2.700 1.300" stroke="#1d2226" stroke-width="1" stroke-linecap="round"/><circle cx="9.8" cy="12.5" r=".85" fill="#1d2226"/><circle cx="14.2" cy="12.5" r=".85" fill="#1d2226"/><path d="M10 15.600q2-2.200 4 0z" fill="#7a2a2a"/><circle cx="8" cy="14" r="1.200" fill="#e0483c" opacity=".55"/><circle cx="16" cy="14" r="1.200" fill="#e0483c" opacity=".55"/>';
+  const DEBU = '<svg viewBox="0 0 90 60"><ellipse cx="45" cy="57" rx="36" ry="3" fill="#000" opacity=".14"/><path d="M12 36Q-4 26 4 12" stroke="#e98b35" stroke-width="5" fill="none" stroke-linecap="round"/><path d="M79 36q15-6 8-22" stroke="#98a0a8" stroke-width="5" fill="none" stroke-linecap="round"/><path d="M36 16l-3-13M66 14l5-11" stroke="#e98b35" stroke-width="5" stroke-linecap="round"/><path d="M33 3h.1" stroke="#fff" stroke-width="5" stroke-linecap="round"/><g fill="#efeae0" stroke="#bdb5a6" stroke-width="1.200"><circle cx="20" cy="42" r="13"/><circle cx="70" cy="42" r="13"/><circle cx="31" cy="27" r="14"/><circle cx="58" cy="26" r="15"/><circle cx="45" cy="44" r="13"/></g><circle cx="45" cy="34" r="17" fill="#efeae0"/><path d="M27 38q4-7 10-3t-2 7M52 30q7-3 9 3t-6 5" stroke="#bdb5a6" stroke-width="1.300" fill="none" stroke-linecap="round"/><path d="M66 49l9 7" stroke="#98a0a8" stroke-width="5" stroke-linecap="round"/><g fill="#ffd60a" stroke="#15181a" stroke-width=".9" stroke-linejoin="round"><path d="M10 12l2 4 4 .5-3 3 1 4-4-2-4 2 1-4-3-3 4-.5zM80 8l2 4 4 .5-3 3 1 4-4-2-4 2 1-4-3-3 4-.5z"/></g></svg>';
+  function kucingSvg(c, g, pose) {
+    const lari = pose === 'lari', marah = pose === 'marah';
+    const kaki = (lari ? ['M9 16l-6 5', 'M12 16l-3 6', 'M25 15l6 4', 'M23 16l4 6'] : ['M9 15v8', 'M13 15v8', 'M23 15v8', 'M27 15v8'])
+      .map((d, i) => '<path' + (marah ? '' : ' class="tk-ak' + (i % 2 ? ' tk-b' : '') + '"') + ' d="' + d + '" stroke="' + g + '" stroke-width="2.600" stroke-linecap="round" fill="none"/>').join('');
+    return '<svg viewBox="0 0 40 26"><ellipse cx="19" cy="24.500" rx="15" ry="1.500" fill="#000" opacity=".14"/><path d="' + (marah ? 'M7 13Q0 9 2-6' : 'M6 13Q-3 12-5 5') + '" stroke="' + c + '" stroke-width="' + (marah ? 5 : 3) + '" fill="none" stroke-linecap="round"/>' + kaki
+      + '<path d="' + (marah ? 'M6 16Q7 1 18 1T30 15q-3 4-12 3T6 16z' : 'M5 14q0-6 12-6.500T30 13q0 4.500-12.500 4.500T5 14z') + '" fill="' + c + '"/><path d="' + (marah ? 'M13 2.500v5M18 1.200v5.500M23 2.500v5' : 'M12 8.500v4M17 7.800v4M22 8.300v4') + '" stroke="' + g + '" stroke-width="1.700" stroke-linecap="round"/>'
+      + '<path d="M27.500 7l0-7 4 3.500h3L38 0l.500 7z" fill="' + c + '"/><ellipse cx="33" cy="9.500" rx="6.200" ry="5.200" fill="' + c + '"/><ellipse cx="35" cy="11.700" rx="3" ry="2.200" fill="#fff" opacity=".75"/><circle cx="32.300" cy="8.800" r="1" fill="#15181a"/><circle cx="36.600" cy="8.800" r="1" fill="#15181a"/><path d="M34.400 10.600h1.600l-.8.900z" fill="#e0707a"/>'
+      + (marah ? '<path d="M30.800 6.300l2.500 1.200M38 6.300l-2.300 1.200" stroke="#15181a" stroke-width=".9"/><path d="M33.500 12.800h3.500l-.8 1.800h-1.900z" fill="#7a2a2a"/>' : '') + '</svg>';
+  }
+  function poseKucing(k, pose, diamDiTempat) {
+    if (k.pose !== pose) { k.pose = pose; k.e.innerHTML = kucingSvg(KCG[k.i][0], KCG[k.i][1], pose); }
+    k.e.classList.toggle('tk-diam', !!diamDiTempat);
+  }
+  const taruh = (e, x, y, w, h, a, z) => { e.style.transform = 'translate3d(' + (x - w / 2) + 'px,' + (y - h) + 'px,0) scale(' + z * a + ',' + z + ')'; };
+  function letakCerita() {
+    const c = cerita, z = uk();
+    c.k.forEach((k) => taruh(k.e, k.x, lantai() + 8, 40, 26, k.a, z));
+    if (c.dbu) taruh(c.dbu, c.c, lantai() + 10, 90, 60, 1, z * 0.95);
+    if (c.o) taruh(c.o.e, c.o.x, c.o.y, 26, 42, c.o.a, z);
+  }
+  function mulaiKucing() {
+    const bisa = O.toko.map((x, s) => s).filter((s) => !tutupKini(s) && !hidup.some((o) => o.s === s && (o.m === 'masuk' || o.m === 'dalam')) && !motor.some((m) => m.s === s));
+    const s = bisa.length ? pilih(bisa) : Math.floor(acak() * N), c = tx(s) - (sempit() ? 4 : 8), j = sempit() ? 22 : 34;
+    const buat = (i, a) => {
+      const e = document.createElement('div');
+      e.className = 'tk-or tk-kcg'; e.style.cssText = 'width:40px;height:26px;z-index:5'; ad.append(e);
+      const k = { e, i, a, a0: a, x: a > 0 ? -30 : W + 30, tuju: c - a * j, pose: '' }; poseKucing(k, 'jalan'); return k;
+    };
+    cerita = { s, c, f: 0, w: 0, ptg: bisa.length > 0, k: [buat(0, 1), buat(1, -1)], v: Math.max(70, (Math.max(c, W - c) + 30) / 9), dbu: null, o: null };
+    letakCerita();
+  }
+  function petugasMasuk() {
+    const c = cerita;
+    if (c.o) { c.o.e.remove(); c.o = null; }
+    if (staf[c.s]) staf[c.s].e.classList.remove('tk-luar');
+  }
+  /** Buang adegan kucing seketika (gambar disusun ulang, adegan dilepas): petugasnya kembali ke dalam toko. */
+  function bubarCerita() {
+    if (!cerita) return;
+    cerita.k.forEach((k) => k.e.remove());
+    if (cerita.dbu) cerita.dbu.remove();
+    petugasMasuk(); cerita = null;
+  }
+  /** Tahap kabur: kucing berlari ke arah datangnya, petugas berjalan kembali ke pintu. cepat = laju paling lambat. */
+  function kaburCerita(cepat) {
+    const c = cerita, j = sempit() ? 34 : 50;
+    if (c.dbu) { c.dbu.remove(); c.dbu = null; }
+    c.k.forEach((k) => { k.e.style.display = ''; if (c.f === 2) k.x = c.c - k.a0 * j; k.a = -k.a0; poseKucing(k, 'lari'); });
+    c.f = 4; c.v = Math.max(150, (Math.max(c.c, W - c.c) + 60) / 7, cepat || 0);
+    if (c.o) { c.o.a = 1; c.o.e.classList.remove('tk-dada'); c.o.e.classList.add('tk-jalan'); }
+  }
+  function gerakCerita(dt) {
+    const c = cerita, pt = pintu(c.s) - (sempit() ? 6 : 14);
+    if (c.f === 0) {
+      let tiba = 0;
+      c.k.forEach((k) => { const sisa = (k.tuju - k.x) * k.a; if (sisa <= 0) tiba++; else k.x += k.a * Math.min(sisa, c.v * dt); });
+      if (tiba === 2) { c.f = 1; c.w = 1.6; c.k.forEach((k) => poseKucing(k, 'marah')); }
+    } else if (c.f === 1) {
+      if ((c.w -= dt) <= 0) {
+        c.f = 2; c.w = 3.4; c.k.forEach((k) => { k.e.style.display = 'none'; });
+        c.dbu = document.createElement('div'); c.dbu.className = 'tk-dbu'; c.dbu.style.cssText = 'width:90px;height:60px;z-index:5';   /* bukan tk-or: gumpalan debu bukan orang yang harus datang dari tepi */ c.dbu.innerHTML = DEBU; ad.append(c.dbu);
+      }
+    } else if (c.f === 2) {
+      c.w -= dt;
+      if (c.ptg && !c.o && c.w < 2.4 && staf[c.s]) {
+        const e = document.createElement('div');
+        e.className = 'tk-or tk-jalan tk-ptg'; e.style.zIndex = 5; e.innerHTML = badan(KARAKTER_STAF[c.s % KARAKTER_STAF.length], warna(c.s), '#2b3136', null, WAJAH_KESAL); ad.append(e);
+        staf[c.s].e.classList.add('tk-luar'); main(q('pt' + c.s), 'tk-buka', 420);
+        c.o = { e, x: pt, y: lantai() + 3, a: -1 };
+      }
+      const sampai = !c.o || c.o.x <= c.c + 1;
+      if (c.o && !sampai) { c.o.x = Math.max(c.c, c.o.x - 70 * dt); c.o.y += (lantai() + 7 - c.o.y) * Math.min(1, dt * 6); }
+      if (c.w <= 0 && sampai) {
+        if (!c.o) kaburCerita();
+        else {
+          const j = sempit() ? 34 : 50;
+          c.f = 3; c.w = 2.2; c.dbu.remove(); c.dbu = null;
+          c.k.forEach((k) => { k.e.style.display = ''; k.x = c.c - k.a0 * j; k.a = -k.a0; poseKucing(k, 'jalan', true); });
+          c.o.e.classList.remove('tk-jalan'); c.o.e.classList.add('tk-dada');
+        }
+      }
+    } else if (c.f === 3) {
+      if ((c.w -= dt) <= 0) kaburCerita();
+    } else {
+      c.k = c.k.filter((k) => { k.x += k.a * c.v * dt; if (k.x < -40 || k.x > W + 40) { k.e.remove(); return false; } return true; });
+      if (c.o) {
+        c.o.x = Math.min(pt, c.o.x + Math.max(70, kuras ? c.v : 0) * dt); c.o.y += (lantai() + 3 - c.o.y) * Math.min(1, dt * 6);
+        if (c.o.x >= pt) { main(q('pt' + c.s), 'tk-buka', 300); petugasMasuk(); }
+      }
+      if (!c.k.length && !c.o) { cerita = null; return; }
+    }
+    letakCerita();
   }
 
   /* ---------- pembeli bermotor: datang, parkir di depan toko, masuk, keluar, naik lagi, pergi ---------- */
   let motor = [], hewan = [], nHewan = 3, cuaca = null, kuras = null, tungguNota = [];
-  const tandaTamu = { maung: -1, pajak: -1, blindvan: -1, ufo: -1, maling: -1 };
   const slotX = (s, i) => (i ? tx(s) + tl() / 2 + 27 : tx(s) - tl() / 2 + tl() * 0.42);
   const parkirY = (m) => H - (m && m.mobil ? 42 : 51), turun = (m) => (m.mobil ? 13 : 17);
   function slotKosong(s) {
@@ -400,6 +553,7 @@ const TokoDash = (() => {
     q('malam').setAttribute('opacity', mlm); if (q('jendela')) q('jendela').setAttribute('opacity', mlm * 0.9);
     q('bintang').setAttribute('opacity', K > 0.5 ? 0 : Math.max(0, (tL - 650) / 70));
     ad.querySelectorAll('.tk-jd').forEach((e) => e.setAttribute('fill', mlm > 0.35 ? '#ffe08a' : '#dcebf0'));
+    gelapTutup();
     ad.querySelectorAll('.tk-awan').forEach((e) => { e.style.opacity = (cw && cw.jenis === 'cerah' ? 0.5 : 0.95) - mlm * 0.6; e.style.filter = K > 0.7 ? 'brightness(.72)' : K > 0.2 ? 'brightness(.93)' : ''; });
   }
 
@@ -468,6 +622,7 @@ const TokoDash = (() => {
       latar, toko, petugas, dan printer yang digambar ulang; orang, kendaraan, hewan, dan awan dibiarkan berjalan. */
   function gambar(tetap) {
     const bibitLama = bibit;
+    bubarCerita();
     if (!tetap) {
       bersih();
       W = ad.clientWidth; H = ad.clientHeight; sk = Math.min(1, W / N / 170);
@@ -504,6 +659,13 @@ const TokoDash = (() => {
       g += '<rect class="tk-jd" x="' + (X + 7) + '" y="' + (Y + 43) + '" width="' + (w - P - 22) + '" height="' + (h - 55) + '" rx="3"/>';
       g += dagangan(X + 7, Y + 43, w - P - 22, h - 55, tk.grosir, s);
       g += '<rect x="' + (X + w - P - 8) + '" y="' + (Y + 41) + '" width="' + P + '" height="' + (h - 39) + '" rx="3" fill="#2b2f33"/><g class="tk-daunpintu" id="tkd-pt' + s + '"><rect x="' + (X + w - P - 8) + '" y="' + (Y + 41) + '" width="' + P + '" height="' + (h - 39) + '" rx="3" fill="' + d + '"/><rect class="tk-jd" x="' + (X + w - P - 4) + '" y="' + (Y + 46) + '" width="' + (P - 8) + '" height="' + (h - 51) + '" rx="2"/><circle cx="' + (X + w - P - 1) + '" cy="' + (Y + 41 + (h - 39) * 0.55) + '" r="1.6" fill="#fff"/></g>';
+      {
+        /* Toko tutup (459.7): penutup gelap jendela dan kaca pintu + tanda CLOSE; disembunyikan sampai terapTutup(). */
+        const pX = X + w - P - 8, pY = Y + 41, pH = h - 39, tw = P - 3, th = tw * 0.42, cx = pX + P / 2, ty = pY + pH * 0.27;
+        g += '<g class="tk-ttp" id="tkd-ttp' + s + '" display="none"><rect class="tk-ttg" x="' + (X + 7) + '" y="' + (Y + 43) + '" width="' + (w - P - 22) + '" height="' + (h - 55) + '" rx="3"/><rect class="tk-ttg" x="' + (pX + 4) + '" y="' + (pY + 5) + '" width="' + (P - 8) + '" height="' + (pH - 12) + '" rx="2"/>'
+          + '<path d="M' + (cx - tw * 0.28) + ' ' + ty + 'L' + cx + ' ' + (ty - 5) + 'l' + tw * 0.28 + ' 5" stroke="#f3f4f5" stroke-width=".9" fill="none"/><rect x="' + (cx - tw / 2) + '" y="' + ty + '" width="' + tw + '" height="' + th + '" rx="1.500" fill="#fff" stroke="#c62828" stroke-width="1.100"/>'
+          + '<text x="' + cx + '" y="' + (ty + th * 0.73) + '" text-anchor="middle" font-size="' + tw * 0.285 + '" font-weight="800" fill="#c62828" font-family="inherit">CLOSE</text></g>';
+      }
       for (let i = 0; i < 7; i++) g += '<path d="M' + (X + i * w / 7) + ' ' + (Y + 20) + 'h' + w / 7 + 'v12a' + w / 14 + ' 6 0 0 1 -' + w / 7 + ' 0z" class="tk-rmb" fill="' + (i % 2 ? mudakan(c) : c) + '"/>';
       g += '<rect x="' + (X - 3) + '" y="' + Y + '" width="' + (w + 6) + '" height="21" rx="4" fill="' + d + '"/><text x="' + tx(s) + '" y="' + (Y + 15) + '" text-anchor="middle" font-size="12" font-weight="700" fill="#fff" font-family="inherit"></text></g>';
     });
@@ -511,7 +673,7 @@ const TokoDash = (() => {
     const latar = ad.querySelector('.tk-latar');
     latar.innerHTML = g; latar.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
     /* Kode cabang lewat textContent — bukan dirakit ke dalam HTML. */
-    O.toko.forEach((tk, s) => { const tks = q('tk' + s).querySelector('text'); if (tks) tks.textContent = String(tk.kode); });
+    O.toko.forEach((tk, s) => { const tks = q('tk' + s).querySelector(':scope > text'); if (tks) tks.textContent = String(tk.kode); });
     if (!tetap) [[16, 74, -8], [34, 98, -52], [8, 120, -86], [4, 88, -30], [22, 110, -100], [12, 95, -68]].forEach((a, i) => {
       if (sempit() && (i === 2 || i === 5)) return;
       const e = document.createElement('div'), z = Math.max(0.5, W / 1000);
@@ -530,7 +692,7 @@ const TokoDash = (() => {
       e.style.transform = 'translate(' + (tx(s) - e.offsetWidth / 2) + 'px,' + (atap() - 13) + 'px)';
     });
     if (tetap) bibit = bibitLama;
-    terapCuaca();
+    terapCuaca(); terapTutup();
   }
 
   /** Nota hari ini dari jumlah per jam: disebar merata di dalam jamnya; jam berjalan hanya sampai menit ini. */
@@ -661,6 +823,7 @@ const TokoDash = (() => {
     if (!ad) return;
     ad.querySelectorAll('.tk-lbg').forEach((e) => e.remove());
     if (O && O.kartu) O.kartu.querySelectorAll('.tk-trb').forEach((e) => e.remove());
+    bubarCerita();
     hidup.forEach((o) => o.e.remove()); hidup = []; motor.forEach((m) => m.e.remove()); motor = [];
     ad.querySelectorAll('.tk-plus,.tk-hati,.tk-kft,.tk-ramai').forEach((e) => e.remove());
     Array.from(gantung).forEach(kolom);
@@ -677,6 +840,8 @@ const TokoDash = (() => {
     if (kuras) { kuras.lalu = lalu; return; }
     kuras = { sisa: LAMA_KURAS, lalu };
     antri = []; Array.from(gantung).forEach(kolom);
+    /* Adegan kucing: kucingnya kabur sekarang, petugasnya bergegas masuk. */
+    if (cerita) kaburCerita((Math.max(cerita.c, W - cerita.c) + 60) / (LAMA_KURAS - 0.6));
     hewan.forEach((o) => { if (o.k) o.umur = Math.min(o.umur, 1); });
     const naikLagi = (m) => () => { m.st = 'pergi'; m.slot = -1; m.jalan = 0; m.v = 20; m.e.innerHTML = m.gbr(true); };
     hidup.forEach((o) => {
@@ -697,14 +862,14 @@ const TokoDash = (() => {
   }
   function selesaiKuras(paksa) {
     const k = kuras; kuras = null;
-    if (paksa) { hidup.forEach((o) => o.e.remove()); hidup = []; mobil.forEach((o) => o.e.remove()); mobil = [];
+    if (paksa) { bubarCerita(); hidup.forEach((o) => o.e.remove()); hidup = []; mobil.forEach((o) => o.e.remove()); mobil = [];
       motor.forEach((m) => m.e.remove()); motor = []; hewan.forEach((o) => o.e.remove()); hewan = []; }
     if (k && k.lalu) k.lalu();
     const n = tungguNota; tungguNota = []; n.forEach((x) => { if (gantung.has(x)) { gantung.delete(x); nota(x); } });
   }
   function lompat(m) { bersih(); t = m; idx = NOTA.findIndex((n) => n.m >= t); if (idx < 0) idx = NOTA.length; terapCuaca(); angka(); }
   function selesaiPutar() {
-    jalan = false; terapCuaca(true); angka();
+    jalan = false; terapCuaca(true); angka(); terapTutup();
     staf.forEach((o, i) => tunda(() => main(o.e, 'tk-dada', 1500), i * 140));
     if (O.saatJam) O.saatJam(null);
   }
@@ -759,7 +924,10 @@ const TokoDash = (() => {
           const r = acak();
           if (r < 0.05 && !basah()) kejar(a);
           else if (r < 0.12) kucing(a);
-          else if (r < 0.475) lewatBersama(r < 0.44 || basah() ? 'anak' : 'anjing', a);
+          /* PAKET 459.4: yang membawa anak 12 dari 100 (dulu 32), nenek bertongkat 12; anjing tetap ±3,5. */
+          else if (r < 0.24) lewatBersama('anak', a);
+          else if (r < 0.36 && !basah()) nenek(a);
+          else if (r >= 0.36 && r < 0.395 && !basah()) lewatBersama('anjing', a);
           else orang({ m: 'lewat', santai: 1, x: a > 0 ? -14 : W + 14, y: lantai() + acak() * 5, a, v: 30 + acak() * 16, i: Math.floor(acak() * 8), b: pilih(BAJU), c: pilih(['#2b3136', '#4b5a78']) });
         }
       }
@@ -772,6 +940,7 @@ const TokoDash = (() => {
       if (kuras) o.v = Math.max(o.v, desak((o.a > 0 ? W - o.x : o.x) + 172));
       o.x += o.a * o.v * dt;
       if (o.x < -170 || o.x > W + 170) { o.e.remove(); return false; }
+      if (o.kata) { const rk = rentangKata(); o.kata.classList.toggle('tk-tampak', o.x >= rk[0] && o.x <= rk[1]); }
       o.e.style.transform = 'translate3d(' + (o.x - o.w / 2) + 'px,' + o.y + 'px,0) scaleX(' + o.a + ')'; return true;
     });
     const masuk = [], lanjut = [];
@@ -801,9 +970,10 @@ const TokoDash = (() => {
       letak(o); return true;
     });
     masuk.forEach((o) => laku(o.s, o)); lanjut.forEach((f) => f());
+    if (cerita) gerakCerita(dt);
     if (kuras) {
       kuras.sisa -= dt;
-      const kosong = !hidup.length && !mobil.length && !motor.length && !hewan.length;
+      const kosong = !hidup.length && !mobil.length && !motor.length && !hewan.length && !cerita;
       if (kosong || kuras.sisa <= 0) selesaiKuras(!kosong);
     }
   }
@@ -830,6 +1000,7 @@ const TokoDash = (() => {
    *   sasaran  (s) => elemen angka omzet kolom ke-s
    *   saatTiba (nota) => void · saatJam (jam ke-n atau null) => void · berhenti () => boolean
    *   tamu     { maung: [baris, …] } kalimat Maung dari server; kosong = Maung tidak lewat (pajak dan blind van tanpa kalimat)
+   *   tutup    [true bila toko ke-s tidak punya shift terbuka] atau null (tidak diketahui = semua tampil buka)
    *   suara    () => boolean — suara laci saat struk nota langsung tercetak
    */
   function pasang(akar, opsi) {
@@ -838,6 +1009,7 @@ const TokoDash = (() => {
     ke++; ad = akar; O = opsi; N = opsi.toko.length; BUKA = Number(opsi.buka) >= 0 ? Number(opsi.buka) : 8;
     diam = opsi.mode === 'diam'; tenang = tenangKini(); terlihat = true; jalan = false; laju = 4; jamLalu = ''; lw = 0;
     hidup = []; mobil = []; staf = []; antri = []; sedang = 0; gantung = new Set(); nKd = 1.5; nSantai = 1; nDada = 2; nJam = 30; kuras = null; tungguNota = [];
+    cerita = null; tutup = Array.isArray(opsi.tutup) ? opsi.tutup.map(Boolean) : [];
     ad.classList.add('tk-adegan'); ad.classList.toggle('tk-beku', diam || tenang);
     /* Adegan baru (Filter cabang atau periode berganti): jalan mulai kosong dan gambarnya memudar masuk ±0,25 detik. */
     if (!tenang && ad.animate) ad.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 250, easing: 'ease-out' });
@@ -857,7 +1029,7 @@ const TokoDash = (() => {
       pengamat.observe(ad);
     }
     document.addEventListener('visibilitychange', periksa);
-    if (opsi.mode === 'putar' && !diam && !tenang && KINI > 0 && NOTA.length) { jalan = true; lompat(0); }
+    if (opsi.mode === 'putar' && !diam && !tenang && KINI > 0 && NOTA.length) { jalan = true; lompat(0); terapTutup(); }
     else if (lw) angka();
     mulai(); segarCuaca();
     return true;
@@ -875,11 +1047,11 @@ const TokoDash = (() => {
     if (opsi.toko.some((x, s) => String(x.kode) !== String(O.toko[s].kode) || !!x.grosir !== !!O.toko[s].grosir)) return false;
     const warnaGanti = opsi.toko.some((x, s) => x.warna !== O.toko[s].warna || x.gelap !== O.toko[s].gelap);
     if (O.kartu && O.kartu !== opsi.kartu) O.kartu.querySelectorAll('.tk-trb').forEach((e) => e.remove());
-    O = opsi;
+    O = opsi; tutup = Array.isArray(opsi.tutup) ? opsi.tutup.map(Boolean) : [];
     if (diam) { const lb = ad.querySelector('.tk-hidup'); if (lb) lb.textContent = String(opsi.label || ''); }
     KINI = menitKini(); susunNota();
     if (jalan) { idx = NOTA.findIndex((n) => n.m >= t); if (idx < 0) idx = NOTA.length; }
-    if (warnaGanti && lw) gambar(true);
+    if (warnaGanti && lw) gambar(true); else terapTutup();
     periksa();
     segarCuaca();   /* adegan dipertahankan, tetapi cuaca di simpanan perangkat bisa sudah berganti */
     return true;
@@ -899,8 +1071,8 @@ const TokoDash = (() => {
     pengamat = ukur = null;
     document.removeEventListener('visibilitychange', periksa);
     if (O && O.kartu) O.kartu.querySelectorAll('.tk-trb').forEach((e) => e.remove());
-    tamuTerpotong();
-    ad = null; O = null; gantung = new Set(); antri = []; hidup = []; mobil = []; staf = []; motor = []; hewan = []; jalan = false; kuras = null; tungguNota = [];
+    adeganTerpotong();
+    ad = null; O = null; tutup = []; gantung = new Set(); antri = []; hidup = []; mobil = []; staf = []; motor = []; hewan = []; jalan = false; kuras = null; tungguNota = [];
   }
   /**
    * Nota baru: { s (urutan toko), cara, brg, lain, total, tanpaStruk }. Pembeli datang, struk tercetak, lalu
@@ -910,6 +1082,8 @@ const TokoDash = (() => {
   function nota(n) {
     if (!ad || !n || !(n.s >= 0 && n.s < N)) return false;
     gantung.add(n);
+    /* Nota langsung dari toko yang tampil tutup: toko itu dianggap buka lagi sampai muatan berikutnya (459.7). */
+    if (tutup[n.s]) { tutup[n.s] = false; terapTutup(); }
     /* Jalan sedang dikosongkan: pembelinya datang sesudahnya (PAKET 457.10). Gambar yang berhenti tetap menghitung langsung. */
     if (kuras && raf && aktif() && !n.tanpaStruk) { tungguNota.push(n); return true; }
     if (diam || tenang || jalan || n.tanpaStruk || !raf || !aktif()) { kolom(n); return true; }
@@ -925,7 +1099,7 @@ const TokoDash = (() => {
     KINI = menitKini(); susunNota();
     if (!(h >= 0) || h * 60 >= KINI) return false;
     /* Jalan dikosongkan dulu (PAKET 457.10); gambar yang sedang berhenti langsung berganti. */
-    const ganti = () => { laju = 2; jalan = true; lompat(h * 60); angka(); };
+    const ganti = () => { laju = 2; jalan = true; lompat(h * 60); angka(); terapTutup(); };
     if (raf && aktif()) kosongkan(ganti); else { kuras = null; ganti(); }
     mulai();
     return true;
@@ -968,5 +1142,6 @@ const TokoDash = (() => {
     /** Untuk uji: keadaan adegan tanpa menyentuh isinya. */
     keadaan: () => ({ ada: !!ad, jalan, diam, tenang, bergerak: !!raf, antre: antri.length, gantung: gantung.size, toko: N, pembeli: hidup.filter((o) => o.m === 'masuk').length, dalam: hidup.filter((o) => o.m === 'dalam').length,
       kendaraan: mobil.length, tamu: mobil.filter((o) => o.pelan).length, jenisTamu: mobil.filter((o) => o.pelan).map((o) => o.jenis).join(','), tunggangan: motor.length, parkir: motor.filter((m) => m.st === 'parkir').length, hewan: hewan.length,
-      cuaca: cuacaTampil() ? cuacaTampil().jenis : '', kuras: !!kuras, tunggu: tungguNota.length, lewat: hidup.filter((o) => o.m === 'lewat').length, keluar: hidup.filter((o) => o.m === 'keluar').length }) };
+      cuaca: cuacaTampil() ? cuacaTampil().jenis : '', kuras: !!kuras, tunggu: tungguNota.length, lewat: hidup.filter((o) => o.m === 'lewat').length, keluar: hidup.filter((o) => o.m === 'keluar').length,
+      adegan: adaAdegan() ? namaAdegan : '', cerita: cerita ? cerita.f : -1, tokoCerita: cerita ? cerita.s : -1, tutup: O ? O.toko.filter((x, s) => tutupKini(s)).length : 0 }) };
 })();

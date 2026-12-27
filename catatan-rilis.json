@@ -1,5 +1,14 @@
 [
   {
+    "versi": "1.446.0",
+    "tanggal": "2026-12-27",
+    "isi": [
+      "Absen dari HP kini bisa di toko mana pun, asalkan Anda sedang berada di toko itu; absen keluar juga boleh dari toko lain. Sesudah absen keluar ada ucapan terima kasih.",
+      "Kasir: sesudah \"+ Metode lain\" ditekan, baris metode kedua langsung terlihat dan siap dipilih, juga di HP dan tablet yang dipegang mendatar.",
+      "Dashboard, gambar toko: toko yang shift-nya belum dibuka tampil tutup. Tiap dua menit ada satu adegan yang lewat, dipilih acak — antara lain dua kucing yang dilerai petugas dan pasangan yang berjalan bareng. Di kartu cabang, baris Shift dihapus dan batang jam ramai kini berjalur sehingga jam yang sepi tetap terlihat."
+    ]
+  },
+  {
     "versi": "1.445.0",
     "tanggal": "2026-12-26",
     "isi": [

@@ -26,6 +26,27 @@
   /** Seperti pesan(), dengan bagian tebal: `teks` sudah HTML — hanya untuk kalimat tetap halaman ini. */
   const pesanHtml = (wadah, html, jenis) => { $(wadah).innerHTML = '<div class="pesan ' + (jenis || 'info') + '">' + html + '</div>'; };
 
+  /* Ucapan sesudah absen KELUAR (Paket 460.7). Bahasa santai "kamu" di sini disengaja.
+     Kalimatnya bergilir menurut (nomor hari + jumlah kode huruf kode petugas) mod 7: berganti
+     tiap hari, dan menekan ulang di hari yang sama memberi kalimat yang sama. SALINAN PERSIS
+     di app.js (absen tablet) dan absen-hp.js (absen HP), dijaga uji.js. */
+  const PAMIT_ABSEN = [
+    'Terima kasih untuk kerja bagusmu hari ini. Tetap semangat, kamu makin hebat.',
+    'Kerja kamu hari ini keren. Satu langkah lebih dekat ke impianmu.',
+    'Kamu sudah memberi yang terbaik hari ini. Terima kasih, kami bangga sama kamu.',
+    'Terima kasih sudah membawa energi positif hari ini. Hal baik sedang menuju kamu.',
+    'Toko ini berkembang karena ada orang hebat seperti kamu. Terima kasih, ya.',
+    'Keramahanmu bikin toko ini jadi tempat yang menyenangkan. Terima kasih, sukses terus buat kamu.',
+    'Kerjaan hari ini beres, mantap. Terima kasih, ya. Sekarang waktunya me time.',
+  ];
+  function pamitAbsen(r, kode) {
+    const hari = Math.floor((Date.now() - new Date().getTimezoneOffset() * 60000) / 86400000);
+    const jumlah = String(kode || '').split('').reduce((a, c) => a + c.charCodeAt(0), 0);
+    const kalimat = r.pulang_awal ? 'Terima kasih untuk hari ini. Semoga urusanmu lancar.' : PAMIT_ABSEN[(hari + jumlah) % PAMIT_ABSEN.length];
+    const depan = String(r.nama || '').trim().split(/\s+/)[0];
+    return '<div class="abs-pamit"><svg viewBox="0 0 24 24" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5"/></svg><p>' + kalimat + '</p><strong>Hati-hati di jalan' + (depan ? ', ' + esc(depan) : '') + '.</strong></div>';
+  }
+  /* PAMIT-ABSEN-AKHIR */
   /* Foto: kotak tengah 120×120, hitam-putih, JPEG. SALINAN PERSIS fotoAbsen() di app.js
      (absen tablet) — halaman ini tidak memuat app.js. uji.js menuntut keduanya sama huruf
      demi huruf: foto dari dua pintu itu ditinjau di layar yang sama. */
@@ -335,14 +356,15 @@
           : r.status === 'TERLAMBAT'
             ? 'Terlambat ' + r.terlambat_menit + ' menit' + (r.penjaga ? ' · dijaga ' + r.penjaga + ' · hutang jam ' + r.jaga_menit + ' menit' : '')
             : 'Tepat waktu')
-      : !r.pulang_awal ? 'Selamat beristirahat'
+      : !r.pulang_awal ? ''
       : r.pengganti ? 'Digantikan ' + r.pengganti + ' · hutang jam ' + r.hutang_menit + ' menit'
       : 'Pulang sebelum shift selesai';
     $('#ahBorang').hidden = true;
     $('#ahHasil').innerHTML = '<div class="abs-hasil ' + (r.status === 'TERLAMBAT' || r.pulang_awal ? 'kuning' : 'hijau') + '">' +
       '<strong>' + esc(r.nama) + ' — ' + esc(r.arah === 'pulang' ? 'keluar' : 'masuk') + ' ' + esc(r.jam) + '</strong>' +
-      '<span>' + esc(ket) + (r.sudah ? ' · sudah tercatat sebelumnya' : '') + '</span>' +
-      '<span>Toko ' + esc(r.cabang) + (r.jarak_m != null ? ' · ' + esc(r.jarak_m) + ' m dari titik toko' : '') + '</span></div>' +
+      (ket || r.sudah ? '<span>' + esc(ket) + (r.sudah ? (ket ? ' · sudah' : 'Sudah') + ' tercatat sebelumnya' : '') + '</span>' : '') +
+      '<span>Toko ' + esc(r.toko || r.cabang) + (r.jarak_m != null ? ' · ' + esc(r.jarak_m) + ' m dari titik toko' : '') + '</span></div>' +
+      (r.arah === 'pulang' ? pamitAbsen(r, hariIni.kode) : '') +
       '<p class="petunjuk">Absen sudah tercatat. ' +
       (r.arah === 'masuk' ? '<strong>Jangan lupa tekan Absen keluar saat pulang.</strong> ' : '') + 'Halaman ini boleh ditutup.</p>';
     $('#ahHasil').hidden = false;
