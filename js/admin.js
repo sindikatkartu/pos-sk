@@ -7450,6 +7450,9 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
                 const periksa = r.status === 'MENUNGGU' && bolehIzin('pembelian', 'setujui') && !r.dicatat_sendiri;
                 return aksiBaris('Beli' + idAman(r.uuid), 'baris-beli', [
                   periksa && { gaya: 'utama', label: 'Periksa', ikon: IKON.setujui, atribut: `data-periksa-beli="${esc(r.uuid)}"` },
+                  /* PAKET 461 butir 17: faktur pajak yang menyusul — hanya bila PPN-nya ada dan nomornya kosong. */
+                  r.faktur_kosong && bolehIzin('pembelian', 'ubah') &&
+                    { label: 'Isi faktur pajak', ikon: IKON.ubah, atribut: `data-isi-faktur="${esc(r.uuid)}"` },
                   !['DIBATALKAN', 'DITOLAK'].includes(r.status) && bolehIzin('pembelian', 'hapus') &&
                     { gaya: 'bahaya', label: 'Batal', ikon: IKON.batal, atribut: `data-batal-pembelian="${esc(r.uuid)}"` }
                 ], periksa ? 'perlu' : 'bahaya');
@@ -7482,6 +7485,42 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
    */
   /* PAKET 430.2 (mock 430-2-d): tanggal expired susulan atas pembelian yang sudah tersimpan. Hanya
      kolom itu yang ditulis server (apiIsiExpiredPembelian) — jumlah, harga, stok, dan jurnal tetap. */
+  /* PAKET 461 butir 14 dan 17. Label baris PPN sebuah pembelian menurut tanda DOKUMENNYA. */
+  function labelPpnBeli(d) {
+    return d.ppn_modal ? (d.ppn_termasuk ? 'Termasuk PPN, masuk harga beli' : 'PPN, masuk harga beli')
+      : d.ppn_termasuk ? 'Termasuk PPN masukan' : 'PPN masukan';
+  }
+  /* Faktur pajak yang menyusul: nomor dan tanggal saja, jurnalnya tidak berubah (apiIsiFakturPajak). */
+  let _fakturBeli = '';
+  function formIsiFaktur(uuid) {
+    _fakturBeli = uuid;
+    bukaPanel('Isi faktur pajak', `
+      <p class="petunjuk">Yang berubah hanya nomor dan tanggal faktur pajak; jumlah, stok, dan jurnal tetap.
+        Sesudah diisi, PPN pembelian ini ikut mengurangi PPN yang disetor.</p>
+      <div class="grup"><label for="fpNo">No faktur pajak</label>
+        <input type="text" inputmode="numeric" id="fpNo" maxlength="20" autocomplete="off" placeholder="16 atau 17 angka"></div>
+      <div class="grup"><label for="fpTgl">Tanggal faktur pajak</label><input type="date" id="fpTgl" value="${tanggalLokal()}"></div>
+      <div id="pesanFaktur"></div>`,
+      `<button class="tombol" data-tutup="1">${ikonAlat('batal')}<span>Batal</span></button>
+       <button class="tombol utama" id="btnSimpanFaktur">${ikonAlat('simpan')}<span>Simpan</span></button>`);
+  }
+  async function simpanIsiFaktur() {
+    const btn = $('#btnSimpanFaktur');
+    const no = nilai('fpNo').replace(/[^0-9]/g, '');
+    if (no.length !== 16 && no.length !== 17) {
+      $('#pesanFaktur').innerHTML = '<div class="pesan galat">Nomor faktur pajak ditulis 16 atau 17 angka.</div>';
+      return;
+    }
+    btn.disabled = true;
+    try {
+      await API.isiFakturPajak({ uuid: _fakturBeli, cabang: cabBeli(_fakturBeli), no_faktur_pajak: no, tgl_faktur_pajak: nilai('fpTgl') });
+      tutupModal();
+      await sukses('Faktur pajak tersimpan.', 'pembelian');
+    } catch (e) {
+      btn.disabled = false;
+      $('#pesanFaktur').innerHTML = `<div class="pesan galat">${esc(e.message)}</div>`;
+    }
+  }
   let _rincianBeliExp = null;
   function formIsiExpired() {
     const d = _rincianBeliExp;
@@ -7563,7 +7602,10 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
         Angka itulah yang muncul di kolom Modal pada layar Produk.</p>
       <div class="total-baris"><span>Subtotal</span><span>${rp(d.subtotal)}</span></div>
       ${d.diskon ? `<div class="total-baris"><span>Diskon dokumen</span><span>-${rp(d.diskon)}</span></div>` : ''}
-      ${d.ppn ? `<div class="total-baris"><span>PPN</span><span>${rp(d.ppn)}</span></div>` : ''}
+      ${d.ppn ? `${d.ppn_termasuk ? `<div class="total-baris"><span>Nilai barang</span><span>${rp(d.nilai_barang)}</span></div>` : ''}
+        <div class="total-baris"><span>${labelPpnBeli(d)}</span><span>${rp(d.ppn)}</span></div>
+        ${d.ppn_modal ? '' : `<div class="total-baris"><span>Faktur pajak</span><span>${d.no_faktur_pajak
+          ? esc(d.no_faktur_pajak) + (d.tgl_faktur_pajak ? ' · ' + tglTampil(d.tgl_faktur_pajak) : '') : 'Belum diisi'}</span></div>`}` : ''}
       <div class="total-baris besar"><span>TOTAL</span><span>${rp(d.total)}</span></div>
       ${/* Bagian 244: invoice yang sudah dibayar ke supplier SEBELUM barang datang
            dilunasi saat diperiksa, bertanggal pembayaran sebenarnya. Hanya bagi
@@ -7581,6 +7623,8 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       </div>` : ''}`,
       `<button class="tombol" data-tutup="1">${ikonAlat('batal')}<span>Tutup</span></button>
        ${bolehExp ? `<button class="tombol" data-isi-expired="1">${ikonAlat('ubah')}<span>Tanggal expired</span></button>` : ''}
+       ${d.ppn && !d.ppn_modal && d.pkp && !d.no_faktur_pajak && !['DIBATALKAN', 'DITOLAK'].includes(d.status) && bolehIzin('pembelian', 'ubah')
+         ? `<button class="tombol" data-isi-faktur="${esc(d.uuid)}">${ikonAlat('ubah')}<span>Isi faktur pajak</span></button>` : ''}
        ${bolehPeriksa
          ? `<button class="tombol bahaya" data-periksa-tolak="${esc(d.uuid)}">${ikonAlat('blokir')}<span>Tolak…</span></button>
             <button class="tombol sukses" data-periksa-ok="${esc(d.uuid)}">${ikonAlat('setujui')}<span>Sudah diperiksa</span></button>`
@@ -7594,7 +7638,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
   function kertasPembelian(d, k) {
     const item = d.item || [], harga = item.some((i) => i.harga_satuan !== undefined);
     const uang = (n) => esc(rpTeks(n));
-    const kaki = harga ? [['Subtotal', d.subtotal], d.diskon && ['Diskon dokumen', -d.diskon], d.ppn && ['PPN', d.ppn], ['TOTAL', d.total]]
+    const kaki = harga ? [['Subtotal', d.subtotal], d.diskon && ['Diskon dokumen', -d.diskon], d.ppn && [labelPpnBeli(d), d.ppn], ['TOTAL', d.total]]
       .filter(Boolean).map(([l, n]) => `<tr><td colspan="7">${esc(l)}</td><td class="n">${uang(n)}</td></tr>`).join('') : '';
     return kertasDokumen('BUKTI PEMBELIAN', [
       ['No dokumen', `<strong>${esc(d.no_dokumen || '(tanpa nomor)')}</strong>`],
@@ -7733,10 +7777,23 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
 
       <div class="baris2" style="margin-top:14px">
         <div class="grup"><label>Diskon dokumen</label><input type="text" inputmode="numeric" class="uang" id="beliDiskon" value="0"></div>
-        <div class="grup"><label>PPN</label><input type="text" inputmode="numeric" class="uang" id="beliPpn" value="0"></div>
+        <div class="grup"><label for="beliPpnJenis">PPN supplier</label>
+          <select id="beliPpnJenis"><option value="">Tidak ada PPN</option>
+            <option value="belum">Harga belum termasuk PPN</option><option value="sudah">Harga sudah termasuk PPN</option></select></div>
       </div>
+      <!-- PAKET 461 butir 14 dan 18: baris ini SELALU tampil; yang belum berlaku dibekukan, syaratnya ditulis di bawahnya. -->
+      <div class="baris3">
+        <div class="grup"><label for="beliPpn">PPN</label><input type="text" inputmode="numeric" class="uang" id="beliPpn" value="0" disabled></div>
+        <div class="grup"><label for="beliFakturNo">No faktur pajak</label><input type="text" inputmode="numeric" id="beliFakturNo" maxlength="20" autocomplete="off" disabled></div>
+        <div class="grup"><label for="beliFakturTgl">Tanggal faktur pajak</label><input type="date" id="beliFakturTgl" disabled></div>
+      </div>
+      <p class="petunjuk" id="beliPpnKet"></p>
       <!-- Catatan dokumen (ADR-0639). Dari Prapesan tetap kosong: catatan PO itu untuk supplier. -->
       <div class="grup"><label>Catatan</label><input type="text" id="beliCatatan" maxlength="200" placeholder="Opsional"></div>
+      <div id="beliRincianPpn" hidden>
+        <div class="total-baris"><span>Nilai barang</span><span id="beliNilaiBarang"></span></div>
+        <div class="total-baris"><span id="beliPpnLabel">PPN masukan</span><span id="beliPpnNilai"></span></div>
+      </div>
       <div class="total-baris besar" style="font-size:var(--fs-21)"><span>TOTAL</span><span id="beliTotal">Rp 0</span></div>
       <div id="pesanBeli"></div>`,
       `<button class="tombol" data-tutup="1">${ikonAlat('batal')}<span>Batal</span></button>
@@ -7966,10 +8023,45 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       </div>`);
   }
 
-  function hitungTotalBeli() {
+  /* PAKET 461 butir 14. PPN dihitung dari jumlah SESUDAH diskon: belum termasuk = × tarif; sudah termasuk =
+     × tarif/(100 + tarif) — penghitungnya PAJAK.ppn, sama dengan server. Angkanya boleh diubah tangan supaya
+     sama dengan faktur; sesudah diubah tidak dihitung ulang sampai pilihannya diganti (_ppnBeliTangan).
+     `sumber` = elemen yang memicu hitung ulang (kotak PPN = ketikan tangan; pilihan = hitung ulang). */
+  let _ppnBeliTangan = false;
+  function hitungTotalBeli(sumber) {
     const item = kumpulkanAnak('beli');
     const sub = item.reduce((a, i) => a + (Number(i.qty) || 0) * (Number(i.harga_satuan) || 0), 0);
-    const total = sub - angka('beliDiskon') + angka('beliPpn');
+    const jenis = nilai('beliPpnJenis'), bersih = sub - angka('beliDiskon');
+    const kotak = $('#beliPpn');
+    if (sumber && sumber.id === 'beliPpn') _ppnBeliTangan = true;
+    if (!jenis || (sumber && sumber.id === 'beliPpnJenis')) _ppnBeliTangan = false;   // formulir baru selalu mulai dari 'Tidak ada PPN'
+    const setelan = (typeof APP_STATE !== 'undefined' && APP_STATE.setting) || {};
+    const pkp = PAJAK.pkpPada(setelan, nilai('beliTanggal'));
+    if (kotak) {
+      kotak.disabled = !jenis;
+      if (!jenis) kotak.value = '0';
+      else if (!_ppnBeliTangan) kotak.value = ribuan(PAJAK.ppn(Math.max(0, bersih), Number(setelan.tarif_ppn) || 11, jenis === 'sudah'));
+    }
+    const ppn = jenis ? angka('beliPpn') : 0;
+    const total = jenis === 'sudah' ? bersih : bersih + ppn;
+    /* Faktur pajak hanya sesudah PKP PADA TANGGAL pembelian; nilainya dikosongkan saat beku supaya tidak ikut terkirim. */
+    ['beliFakturNo', 'beliFakturTgl'].forEach((id) => { const el = $('#' + id); if (!el) return;
+      el.disabled = !(pkp && jenis); if (el.disabled && el.value) el.value = ''; });
+    const ket = $('#beliPpnKet');
+    if (ket) {
+      ket.textContent = !jenis
+        ? (pkp ? 'Kotak PPN dan faktur pajak aktif sesudah PPN supplier dipilih.'
+               : 'Kotak PPN aktif sesudah PPN supplier dipilih, dan masuk harga beli barang. Faktur pajak aktif sesudah toko PKP.')
+        : pkp ? 'PPN dihitung sendiri. Samakan dengan faktur pajak bila berbeda. Nomor faktur boleh menyusul; sebelum diisi, PPN ini belum mengurangi PPN yang disetor.'
+          : 'PPN dihitung sendiri. Samakan dengan nota supplier bila berbeda. PPN ini masuk harga beli barang. Faktur pajak aktif sesudah toko PKP.';
+    }
+    const rinci = $('#beliRincianPpn');
+    if (rinci) {
+      rinci.hidden = !jenis;
+      $('#beliNilaiBarang').innerHTML = rp(jenis === 'sudah' ? bersih - ppn : bersih);
+      $('#beliPpnNilai').innerHTML = rp(ppn);
+      $('#beliPpnLabel').textContent = pkp ? 'PPN masukan' : 'PPN, masuk harga beli';
+    }
     $('#beliTotal').innerHTML = rp(total);
   }
 
@@ -8037,7 +8129,11 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
         kode_supplier: nilai('beliSupplier'),   // cara bayar: selalu utang (bagian 229)
         jatuh_tempo: nilai('beliJatuhTempo'),
         catatan: nilai('beliCatatan'),   /* ADR-0639; '' = tanpa catatan */
-        diskon: angka('beliDiskon'), ppn: angka('beliPpn'),
+        diskon: angka('beliDiskon'), ppn: nilai('beliPpnJenis') ? angka('beliPpn') : 0,
+        /* PAKET 461: kotak beku tidak ikut terkirim (server pun menolaknya). */
+        ppn_termasuk: nilai('beliPpnJenis') === 'sudah',
+        no_faktur_pajak: $('#beliFakturNo') && !$('#beliFakturNo').disabled ? nilai('beliFakturNo') : '',
+        tgl_faktur_pajak: $('#beliFakturTgl') && !$('#beliFakturTgl').disabled ? nilai('beliFakturTgl') : '',
         /* SATUAN DIKUNCI 'pcs' DAN ISINYA 1, mati, bukan dibaca dari layar.
            Diminta pemilik 6 Sep 2026: "hapus text field isi per satuan karena
            selain membingungkan petugas juga saya tidak menggunakan satuan selain
@@ -8822,6 +8918,9 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     return 'Belum dipasang — petugas ini belum bisa absen dari HP. Isi 6 angka sebagai PIN awal; petugas wajib menggantinya saat absen pertama.';
   }
 
+  /** Potong PPh 21 karyawan menyala? (PAKET 461) — setelan yang turun bersama master. */
+  const pph21Nyala = () => String((APP_STATE.setting || {}).potong_pph21) === 'true';
+
   function terapkanPeranPetugas() {
     const pilih = $('#ptPeran'), jual = $('#ptBisaJual'), pasang = $('#ptBisaPasang');
     if (!pilih || !jual || !pasang) return;
@@ -8999,6 +9098,11 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
         ${p?.bisa_pasang ? 'checked' : ''}> Bisa <strong>memasang</strong> (muncul di kolom Pemasang)</label>
       </div>
       <label class="cek" style="margin-top:10px"><input type="checkbox" id="ptAktif" ${p?.aktif !== false ? 'checked' : ''}> Aktif</label>
+      ${/* PAKET 461 butir 12, 18: kotaknya selalu ada; beku selama Potong PPh 21 mati, dan yang beku tidak ikut disimpan. */ ''}
+      <div class="grup" style="margin-top:10px"><label>Status PTKP</label>
+        <select id="ptStatusPtkp" ${pph21Nyala() ? '' : 'disabled'}>${PAJAK.STATUS_PTKP.map((k) =>
+          `<option value="${k}" ${(p?.status_ptkp || 'TK/0') === k ? 'selected' : ''}>${esc(k + ', ' + PAJAK.KET_PTKP[k].replace(', ', ' '))}</option>`).join('')}</select>
+        <p class="petunjuk">${pph21Nyala() ? 'Menentukan potongan PPh 21 di slip gaji.' : 'Aktif sesudah Potong PPh 21 dinyalakan di Pengaturan Sistem.'}</p></div>
       ${bolehIzin('petugas', 'ubah') ? `<div class="grup" style="margin-top:10px"><label>PIN absen dari HP</label>
         <input type="text" id="ptPinAbsen" inputmode="numeric" maxlength="6" autocomplete="off"
                placeholder="${p && p.pin_absen ? 'kosongkan bila tidak diganti' : '6 angka'}">
@@ -12726,6 +12830,8 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     nama_usaha: 'Nama usaha', alamat_usaha: 'Alamat usaha',
     telepon_usaha: 'Telepon usaha', npwp: 'NPWP',
     pkp: 'Pengusaha Kena Pajak (PKP)', tarif_ppn: 'Tarif PPN',
+    pajak_tahun: 'Pilihan pajak per tahun', pkp_mulai: 'PKP sejak', ppn_termasuk: 'Harga jual sudah termasuk PPN',
+    ppn_dipungut_kategori: 'PPN sudah dipungut distributor', potong_pph21: 'Potong PPh 21 karyawan',   // PAKET 461
     izinkan_stok_minus: 'Boleh menjual saat stok 0',
     tema: 'Tema tampilan', metode_hpp: 'Metode HPP',
     pembuka_struk: 'Pembuka struk', nama_cabang_struk: 'Nama cabang di struk', footer_struk: 'Baris penutup struk', lebar_struk: 'Lebar kertas struk',
@@ -12749,8 +12855,11 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     nama_usaha: 'Tercetak paling atas di struk.',
     alamat_usaha: 'Dikosongkan berarti baris alamat tidak dicetak.',
     telepon_usaha: 'Dikosongkan berarti baris telepon tidak dicetak.',
-    npwp: 'Hanya dipakai bila PKP menyala.',
-    tarif_ppn: 'Hanya dipakai bila PKP menyala.',
+    npwp: 'Dipakai di laporan dan slip pajak.',
+    pkp: 'PPN dihitung di nota mulai tanggal pengukuhan.',
+    pkp_mulai: 'Tanggal pengukuhan PKP. Nota dan pembelian sebelum tanggal ini tidak berubah.',
+    tarif_ppn: 'Tarif yang berlaku 12% × 11/12 = 11%.',
+    ppn_dipungut_kategori: 'Kategori ini tidak dihitung PPN lagi di nota.',
     pembuka_struk: 'Dicetak di bawah nama usaha, baris demi baris, untuk cabang yang dipilih. Kosong = memakai alamat & telepon di Identitas usaha.',
     nama_cabang_struk: 'Ditulis di bawah pembuka struk, juga di struk yang dikirim lewat WhatsApp. Kosongkan bila tidak perlu ditulis.',
     footer_struk: 'Dicetak paling bawah, sebelum kertas terpotong. Baris baru ikut tercetak.',
@@ -12772,7 +12881,8 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
 
   /* Baris kedua di dalam kartu sakelar: apa yang terjadi kalau ia dinyalakan. */
   const SUB_SETTING = {
-    pkp: 'PPN dihitung per nota.',
+    ppn_termasuk: 'Harga di Kasir tetap, PPN dihitung dari dalamnya.',
+    potong_pph21: 'Dihitung di slip gaji menurut status tiap petugas.',
     izinkan_stok_minus: 'Nota tetap jalan, selisihnya ditandai untuk opname.',
     auto_jurnal: 'Setiap transaksi langsung masuk jurnal.',
     klaim_petugas_wajib: 'Nota ditolak bila belum ada petugas yang mengklaimnya.',
@@ -12794,7 +12904,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
      berlabel mentah `klaim_petugas_wajib` — dan servernya membaca nilainya
      dengan `String(x) === 'true'`, sehingga apa pun yang diketik selain kata
      itu berarti mati, tanpa satu pun galat. */
-  const SETTING_BOOL = ['pkp', 'izinkan_stok_minus', 'auto_jurnal', 'klaim_petugas_wajib', 'teks_berjalan_tebal'];
+  const SETTING_BOOL = ['ppn_termasuk', 'potong_pph21', 'izinkan_stok_minus', 'auto_jurnal', 'klaim_petugas_wajib', 'teks_berjalan_tebal'];
 
 
   /* SETELAN YANG DIBUANG. Membuangnya dari benih di 00_Config.gs saja tidak
@@ -13123,7 +13233,8 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       kunci: ['nama_usaha', 'alamat_usaha', 'telepon_usaha'] },
     { id: 'pajak', judul: 'Pajak & pembukuan', ikon: 'pajak',
       ket: 'Menentukan cara nota dan jurnal dihitung.',
-      kunci: ['pkp', 'npwp', 'tarif_ppn', 'auto_jurnal', 'metode_hpp'] },
+      kunci: ['npwp', 'pajak_tahun', 'pkp', 'pkp_mulai', 'tarif_ppn', 'ppn_termasuk', 'ppn_dipungut_kategori',
+        'potong_pph21', 'auto_jurnal', 'metode_hpp'] },
     { id: 'struk', judul: 'Struk & cetak', ikon: 'struk',
       ket: 'Bentuk kertas yang keluar dari printer kasir.',
       kunci: ['pembuka_struk', 'nama_cabang_struk', 'footer_struk', 'lebar_struk'] },
@@ -13144,10 +13255,102 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       kunci: ['absen_jam_masuk_pagi', 'absen_jam_masuk_malam', 'absen_jam_pulang_malam', 'absen_toleransi_menit', 'absen_jam_khusus'] }
   ];
 
-  /* SETELAN YANG NILAINYA BERGANTUNG PADA SETELAN LAIN. Kuncinya diredupkan
-     saat induknya mati — DIREDUPKAN, bukan dikosongkan: NPWP yang terhapus
-     saat PKP dimatikan harus diketik ulang saat PKP dinyalakan lagi. */
-  const SETTING_IKUT_PKP = ['npwp', 'tarif_ppn'];
+  /* SETELAN YANG BELUM BERLAKU DIBEKUKAN, TIDAK DISEMBUNYIKAN (PAKET 461 butir 18; pemilik 27 Des 2026: "form
+     tetap tampilkan lengkap cukup bekukan saja"). Kendalinya `disabled` dan di bawahnya tertulis syarat aktifnya.
+     Nilai kendali beku TIDAK ikut disimpan (bacaSetting memulangkan nilai awalnya), jadi nilai lama tidak tertimpa.
+     NPWP selalu bisa diisi. Menggantikan SETTING_IKUT_PKP yang meredupkan NPWP dan tarif. */
+  const BEKU_IKUT_PKP = { tarif_ppn: 'Aktif sesudah PKP.', ppn_termasuk: 'Aktif sesudah PKP.',
+    ppn_dipungut_kategori: 'Aktif sesudah PKP.', pkp_mulai: 'Aktif sesudah PKP.' };
+  /** Kategori produk yang ada di master perangkat ini — pilihan "PPN sudah dipungut distributor". */
+  const kategoriProdukSemua = () => [...new Set(((typeof APP_STATE !== 'undefined' && APP_STATE.produk) || [])
+    .map((p) => String(p.kategori || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'id'));
+  /* Pilihan pajak PER TAHUN PAJAK (butir 6): { "2027": { bentuk, cara, ptkp } }. Mengganti pilihan satu tahun
+     tidak menyentuh tahun lain. Omzet tahun sebelumnya (dasar boleh-tidaknya 0,5%) dihitung server dari buku
+     yang sama dengan Laporan Tahunan (API.omzetPajak) dan datang sesudah layarnya tergambar; sampai itu datang
+     final 0,5% terkunci — sama dengan yang diputuskan server saat menyimpan. */
+  let _pajakTahun = {}, _omzetPajak = {}, _alasanOmzet = {}, _tiketOmzet = 0;
+  async function muatOmzetPajak() {
+    const tiket = ++_tiketOmzet, tahun = [...new Set(tahunPajakPilihan().map((t) => String(Number(t) - 1)))];
+    try {
+      const r = await API.omzetPajak({ tahun });
+      if (tiket !== _tiketOmzet || !$('#isiSistem [data-pt="bentuk"]')) return;
+      _omzetPajak = {}; _alasanOmzet = {};
+      Object.keys((r && r.omzet) || {}).forEach((t) => { _omzetPajak[t] = r.omzet[t].omzet; _alasanOmzet[t] = r.omzet[t].alasan || ''; });
+      terapBekuPajak(bacaSetting());
+    } catch (e) { /* tetap terkunci dengan alasan bawaan; server yang memutuskan saat menyimpan */ }
+  }
+  const uraiPajakTahun = (v) => { try { const j = JSON.parse(String(v || '{}')); return j && typeof j === 'object' && !Array.isArray(j) ? j : {}; } catch (e) { return {}; } };
+  const tahunPajakPilihan = () => { const t = new Date().getFullYear();
+    return [...new Set([t - 1, t, t + 1].map(String).concat(Object.keys(_pajakTahun)))].sort(); };
+  const pilihanPajak = (tahun) => { const x = _pajakTahun[tahun] || {};
+    return { bentuk: PAJAK.bentukSah(x.bentuk), cara: x.cara === 'FINAL' ? 'FINAL' : 'UMUM', ptkp: PAJAK.statusSah(x.ptkp) }; };
+  const bolehFinalTahun = (tahun) => { const lalu = String(Number(tahun) - 1), v = _omzetPajak[lalu];
+    return PAJAK.bolehFinal({ omzetLalu: v == null ? null : v, tahunLalu: lalu,
+      alasanKosong: _alasanOmzet[lalu] || (lalu === '2026' ? 'Isi dulu omzet Januari sampai Juli 2026.' : 'Omzet ' + lalu + ' belum diketahui.') }); };
+  function isianPajakTahun(r) {
+    _pajakTahun = uraiPajakTahun(r.nilai);
+    setTimeout(muatOmzetPajak, 0);   /* sesudah isian ini masuk ke layar */
+    const tahun = String(new Date().getFullYear()), p = pilihanPajak(tahun);
+    const opsi = (daftar, kini, nama) => daftar.map((v) => `<option value="${esc(v)}"${v === kini ? ' selected' : ''}>${esc(nama(v))}</option>`).join('');
+    return `<input type="hidden" data-setting="pajak_tahun" value="${esc(r.nilai)}">
+      <div class="grup"><label for="ptTahun">Tahun pajak</label>
+        <select id="ptTahun" data-pt="tahun" data-tanpa-jejak>${opsi(tahunPajakPilihan(), tahun, (v) => v)}</select>
+        <span class="set-bantu">Bentuk usaha dipilih untuk tiap tahun.</span></div>
+      <div class="grup"><label for="ptBentuk">Bentuk usaha</label>
+        <select id="ptBentuk" data-pt="bentuk">${opsi(PAJAK.BENTUK, p.bentuk, (v) => PAJAK.NAMA_BENTUK[v])}</select>
+        <span class="set-bantu" data-pt-bantu="bentuk"></span></div>
+      <div class="grup"><label for="ptCara">Cara menghitung PPh</label>
+        <select id="ptCara" data-pt="cara">${opsi(PAJAK.CARA, p.cara, (v) => PAJAK.NAMA_CARA[v])}</select>
+        <span class="set-bantu" data-pt-bantu="cara"></span></div>
+      <div class="grup"><label for="ptPtkp">Status PTKP pemilik</label>
+        <select id="ptPtkp" data-pt="ptkp">${opsi(PAJAK.STATUS_PTKP, p.ptkp, (v) => v)}</select>
+        <span class="set-bantu" data-pt-bantu="ptkp"></span></div>`;
+  }
+  /** Perubahan di empat pilihan pajak: ganti tahun = tampilkan pilihan tahun itu; selain itu tulis ke setelan. */
+  function ketikPajakTahun(t) {
+    const el = (k) => $('#isiSistem [data-pt="' + k + '"]'), isi = $('#isiSistem [data-setting="pajak_tahun"]');
+    if (!isi || !el('tahun')) return;
+    const tahun = el('tahun').value;
+    if (t.dataset.pt === 'tahun') {
+      const p = pilihanPajak(tahun);
+      el('bentuk').value = p.bentuk; el('cara').value = p.cara; el('ptkp').value = p.ptkp;
+      return;
+    }
+    const bentuk = el('bentuk').value, lama = _pajakTahun[tahun] || {};
+    /* Kendali beku tidak menulis: cara dan PTKP yang tersimpan dibiarkan. */
+    const baru = { bentuk: bentuk,
+      cara: el('cara').disabled ? (lama.cara || 'UMUM') : el('cara').value,
+      ptkp: el('ptkp').disabled ? (lama.ptkp || 'TK/0') : el('ptkp').value };
+    if (!bentuk && !_pajakTahun[tahun]) return;
+    _pajakTahun[tahun] = baru;
+    const rapi = {}; Object.keys(_pajakTahun).sort().forEach((k) => { rapi[k] = _pajakTahun[k]; });
+    isi.value = JSON.stringify(rapi);
+  }
+  /** Bekukan yang belum berlaku dan tulis syarat aktifnya (butir 18). Dipanggil tiap layar berubah. */
+  function terapBekuPajak(kini) {
+    const ubah = bolehIzin('setting', 'ubah');
+    const pkp = kini.pkp === 'true';
+    Object.keys(BEKU_IKUT_PKP).forEach((k) => {
+      const el = $(`#isiSistem [data-setting="${k}"]`), grup = el && el.closest('.grup, .set-cek');
+      if (!grup) return;
+      const kendali = grup.querySelector('input:not([type=hidden]), select') || el;
+      kendali.disabled = !pkp || !ubah;
+      if (!pkp) kendali.dataset.beku = '1'; else delete kendali.dataset.beku;
+      const bantu = grup.querySelector('.set-bantu, em');
+      if (bantu) bantu.textContent = pkp ? (BANTU_SETTING[k] || SUB_SETTING[k] || '') : BEKU_IKUT_PKP[k];
+    });
+    const el = (k) => $('#isiSistem [data-pt="' + k + '"]'), bantu = (k, t) => { const b = $('#isiSistem [data-pt-bantu="' + k + '"]'); if (b) b.textContent = t; };
+    if (!el('bentuk')) return;
+    const bentuk = el('bentuk').value, tahun = el('tahun').value, boleh = bolehFinalTahun(tahun);
+    const set = (k, beku) => { el(k).disabled = beku || !ubah; if (beku) el(k).dataset.beku = '1'; else delete el(k).dataset.beku; };
+    el('bentuk').disabled = !ubah;
+    set('cara', !bentuk); set('ptkp', bentuk !== 'OP');
+    const final = el('cara').querySelector('option[value="FINAL"]');
+    if (final) final.disabled = !boleh.boleh && el('cara').value !== 'FINAL';
+    bantu('bentuk', bentuk ? 'Menentukan tarif PPh dan bentuk laporannya.' : 'Selama belum dipilih, PPh tidak masuk pembukuan.');
+    bantu('cara', !bentuk ? 'Aktif sesudah bentuk usaha dipilih.' : (boleh.boleh ? 'Final 0,5% hanya selama omzet setahun sampai Rp4,8 miliar.' : boleh.alasan));
+    bantu('ptkp', bentuk === 'OP' ? 'Bagian laba pemilik yang tidak kena pajak.' : 'Aktif bila bentuk usahanya orang pribadi.');
+  }
 
   /**
    * Susun baris setelan menjadi kelompok, menurut GRUP_SETTING.
@@ -13390,6 +13593,29 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
         <textarea rows="3" data-setting="${esc(r.kunci)}">${esc(r.nilai)}</textarea>${bantu}</div>`;
     }
     if (r.kunci === 'teks_berjalan') return isianPesanJalan(r);
+    /* PAKET 461: pilihan pajak per tahun, PKP sebagai pilihan (bukan sakelar) dengan tanggal mulainya,
+       dan kategori yang PPN-nya sudah dipungut distributor. */
+    if (r.kunci === 'pajak_tahun') return isianPajakTahun(r);
+    if (r.kunci === 'pkp') {
+      const nyala = String(r.nilai).toLowerCase() === 'true';
+      return `<div class="grup"><label>${esc(label)}</label>
+        <select data-setting="pkp"><option value="false"${nyala ? '' : ' selected'}>Belum PKP</option>
+          <option value="true"${nyala ? ' selected' : ''}>Sudah PKP</option></select>${bantu}</div>`;
+    }
+    if (r.kunci === 'pkp_mulai') {
+      return `<div class="grup"><label>${esc(label)}</label>
+        <input type="date" data-setting="pkp_mulai" value="${esc(String(r.nilai || '').slice(0, 10))}">${bantu}</div>`;
+    }
+    if (r.kunci === 'ppn_dipungut_kategori') {
+      const dipilih = String(r.nilai || '').split('|').map((x) => x.trim()).filter(Boolean);
+      const semua = [...new Set(kategoriProdukSemua().concat(dipilih))];
+      return `<div class="grup"><label>${esc(label)}</label>
+        <input type="hidden" data-setting="ppn_dipungut_kategori" value="${esc(dipilih.join('|'))}">
+        <select data-ppn-kategori data-tanpa-jejak aria-label="${esc(label)}">
+          <option value="">${dipilih.length ? dipilih.length + ' kategori dipilih' : 'Belum ada kategori'}</option>
+          ${semua.map((k) => `<option value="${esc(k)}">${dipilih.includes(k) ? '✓ ' : ''}${esc(k)}</option>`).join('')}
+        </select>${bantu}</div>`;
+    }
     if (r.kunci === 'absen_jam_khusus') return isianJamKhusus(r);   // PAKET 449.1
     /* Warnanya kini per pesan (bagian 514). Setelan lama tetap dititipkan,
        tersembunyi: ia warna baris lama yang belum berawalan. (Sejak titipan Y2-g
@@ -13489,6 +13715,8 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     $$('#isiSistem [data-setting]').forEach(i => {
       /* Kotak ber-titik-ribuan (nilai_poin, PAKET 448.8) dibaca TANPA titiknya: titik dipasang sesudah ketikan,
          jadi "1500" dan "1.500" tidak boleh terhitung sebagai perubahan (peninjau rilis v1.443.0). */
+      /* Kendali beku (PAKET 461 butir 18) tidak ikut disimpan: yang terbaca nilai awalnya. */
+      if (i.dataset.beku && Object.prototype.hasOwnProperty.call(_awalSetting, i.dataset.setting)) { nilai[i.dataset.setting] = _awalSetting[i.dataset.setting]; return; }
       nilai[i.dataset.setting] = i.type === 'checkbox' ? String(i.checked) : (i.classList.contains('uang') ? i.value.replace(/\./g, '') : i.value);
     });
     return nilai;
@@ -13510,7 +13738,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
   const jamTitik = (v) => String(v || '').replace(':', '.');
   const RINGKAS_SETTING = {
     identitas: (v) => v.nama_usaha || 'Nama usaha belum diisi',
-    pajak: (v) => [v.pkp === 'true' ? 'PKP' : 'Bukan PKP',
+    pajak: (v) => [v.pkp === 'true' ? 'PKP' : 'Belum PKP',
       v.auto_jurnal === 'false' ? 'jurnal manual' : 'jurnal otomatis', _metodeHppSistem].filter(Boolean).join(', '),
     struk: (v) => v.lebar_struk ? 'Kertas ' + v.lebar_struk + ' mm' : '',
     wa: (v) => { const f = uraiWaDraft(v.wa_draft_kepala, v.wa_draft_kaki);   // PAKET 429.12: istilah form baru
@@ -13578,13 +13806,8 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
    * berlaku — padahal justru dia yang cuma bisa membaca.
    */
   function segarkanJejakSetting() {
+    terapBekuPajak(bacaSetting());   // PAKET 461 butir 18: sebelum perubahan dihitung, supaya kendali beku tidak terhitung
     const u = ubahanSistem(), kini = u.kini;
-    const pkpMati = kini.pkp === 'false';
-    SETTING_IKUT_PKP.forEach(k => {
-      const el = $(`#isiSistem [data-setting="${k}"]`);
-      const grup = el && el.closest('.grup');
-      if (grup) grup.classList.toggle('set-tidur', pkpMati);
-    });
     $$('#isiSistem .st2-nav [data-st-bagian]').forEach((b) => {
       const id = b.dataset.stBagian, rk = b.querySelector('.st2-rk'), f = RINGKAS_SETTING[id];
       if (rk) rk.textContent = f ? f(kini) : '';
@@ -13724,6 +13947,17 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       if (e.target.matches('[data-wa-usaha], [data-wa-judul], [data-wa-catatan]')) ketikWaDraft(e.target);
       if (e.target.matches('[data-wa-nama-cabang], [data-wa-cabang]')) ketikWaNamaCabang(e.target);
       if (e.target.matches('[data-centang]')) rakitCentangSetting(e.target);
+      if (e.target.matches('[data-pt]')) ketikPajakTahun(e.target);   // PAKET 461
+      /* Memilih satu kategori = menambah atau mencabutnya; baris pertama selalu ringkasannya. */
+      if (e.type === 'change' && e.target.matches('[data-ppn-kategori]') && e.target.value) {
+        const sel = e.target, isi = $('#isiSistem [data-setting="ppn_dipungut_kategori"]'), v = sel.value;
+        const d = String(isi.value || '').split('|').filter(Boolean), i = d.indexOf(v);
+        if (i >= 0) d.splice(i, 1); else d.push(v);
+        isi.value = d.join('|');
+        [...sel.options].forEach((o) => { if (o.value) o.textContent = (d.includes(o.value) ? '✓ ' : '') + o.value;
+          else o.textContent = d.length ? d.length + ' kategori dipilih' : 'Belum ada kategori'; });
+        sel.value = '';
+      }
       /* 13.11: memilih dari daftar = satu centang baru di kisi pelanggan internal. */
       if (e.type === 'change' && e.target.matches('[data-tambah-internal]') && e.target.value) {
         const sel = e.target, v = sel.value, opt = sel.selectedOptions[0];
@@ -20385,6 +20619,22 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     return `<span class="abs-ket">${l.join('')}${tunggu}</span>`;
   }
 
+  /* REKAP-ABSEN-MULAI — hitungan Rekap per petugas. SATU rumus dengan Absensi di slip gaji
+     (_absenSlipGaji, 29_Absensi.gs): uji.js menjalankan keduanya atas data yang sama (PAKET 461 butir 13). */
+  function rekapAbsenPetugas(baris, hariIni) {
+    const peta = {};
+    baris.filter((r) => !r.batal).forEach((r) => {
+      const x = peta[r.kode] || (peta[r.kode] = { kode: r.kode, nama: r.nama, hadir: 0, telat: 0, menit: 0, awal: 0, lupa: 0, izin: 0, sakit: 0 });
+      if (r.status === 'IZIN' || r.status === 'SAKIT') { x[r.status === 'SAKIT' ? 'sakit' : 'izin'] += 1; return; }
+      x.hadir += 1;
+      if (r.status === 'TERLAMBAT') { x.telat += 1; x.menit += r.terlambat_menit; }
+      if (r.pulang_awal) x.awal += 1;
+      if (!r.pulang && r.tanggal < hariIni) x.lupa += 1;
+    });
+    return peta;
+  }
+  /* REKAP-ABSEN-SELESAI */
+
   function gambarAbsensi() {
     const d = absenData;
     if (!d || !$('#hasilAbsen')) return;
@@ -20411,16 +20661,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       </div>`;
 
     /* Rekap per petugas — dari baris yang sama dengan daftar harian di bawahnya. */
-    const peta = {};
-    baris.filter((r) => !r.batal).forEach((r) => {
-      const x = peta[r.kode] || (peta[r.kode] = { kode: r.kode, nama: r.nama, hadir: 0, telat: 0, menit: 0, awal: 0, lupa: 0, izin: 0, sakit: 0 });
-      if (tidakHadirAbsen(r)) { x[r.status === 'SAKIT' ? 'sakit' : 'izin'] += 1; return; }
-      x.hadir += 1;
-      if (r.status === 'TERLAMBAT') { x.telat += 1; x.menit += r.terlambat_menit; }
-      if (r.pulang_awal) x.awal += 1;
-      if (!r.pulang && r.tanggal < hariIni) x.lupa += 1;
-    });
-    const rekap = Object.values(peta).sort((a, b) => urutNama(a.nama, b.nama));
+    const rekap = Object.values(rekapAbsenPetugas(baris, hariIni)).sort((a, b) => urutNama(a.nama, b.nama));
     const kolomRekap = [
       { judul: 'Petugas', render: (r) => orangPetugas(r.kode, `<strong>${esc(r.nama)}</strong>`) },
       { judul: 'Hadir', angka: true, render: (r) => esc(r.hadir + ' hari') },
@@ -20771,7 +21012,11 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
         ...KOMPONEN_GAJI.map(([k, l]) => [l, rp(s[k] || 0)]),
         s.redeem > 0 && ['Redeem poin', rp(s.redeem) + ' <span class="redup">(' + esc(poinTeks(s.redeem_poin)) + ' poin × ' + esc(ribuan(s.redeem_nilai)) + ')</span>'],
         ['Sisa poin', '<span id="slipSisaPoin" class="redup">Menghitung…</span>'],
-        ['Potongan kasbon', rp(s.potongan_kasbon || 0)], ['Diterima', '<strong>' + rp(s.diterima) + '</strong>'],
+        /* PAKET 461 butir 13: Absensi menyusul seperti Sisa poin; periode uji coba (sebelum 2027) tidak punya barisnya. */
+        String(s.periode).substring(0, 7) >= '2027-01' && ['Absensi', '<span id="slipAbsen" class="redup">Menghitung…</span>'],
+        ['Potongan kasbon', rp(s.potongan_kasbon || 0)],
+        s.pph21 && [s.pph21 < 0 ? 'Kelebihan PPh 21 dikembalikan' : 'PPh 21', rp(s.pph21) + (s.pph21 > 0 && s.pph21_ket ? ' <span class="redup">(' + esc(s.pph21_ket) + ')</span>' : '')],
+        ['Diterima', '<strong>' + rp(s.diterima) + '</strong>'],
         s.status === 'DIBAYAR' && ['Dibayar', esc(tglTampil(s.tanggal_bayar)) + ' · <span id="slipNamaAkun">' + t(s.akun_kas) + '</span>'],
         s.catatan && ['Catatan', esc(s.catatan)]]),
         /* Cetak slip (ADR-0584): jalur cetakSlip yang sama dengan tombol di daftar — hanya slip DIBAYAR. */
@@ -20909,9 +21154,64 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       () => API.daftarGaji({ periode: per }), (d) => { gajiData = d; _poinSlipIngat = {}; gambarGaji(); });
   }
 
+  /* ==== PAKET 461 butir 12, 13: PPh 21 dan Absensi di slip gaji ==== */
+  /** Potongan satu slip = kasbon + PPh 21 (minus di Desember = lebih potong dikembalikan). */
+  const potongSlip = (s) => (Number(s.potongan_kasbon) || 0) + (Number(s.pph21) || 0);
+  /** Angka polos bertitik ribuan dengan tanda minus di depan — untuk baris kecil dan kertas slip. */
+  const angkaTanda = (n) => (Number(n) < 0 ? '−' : '') + ribuan(Math.abs(Number(n) || 0));
+  /** Tampilan pajak di menu Gaji: Potong PPh 21 menyala, atau ada slip yang sudah terlanjur dipotong. */
+  const pajakGajiTampil = (d) => !!(d && (d.potong_pph21 || (d.slip || []).some((s) => s.pph21)));
+  const labelPph21 = (s) => s.pph21 < 0 ? 'Kelebihan PPh 21 dikembalikan' : 'PPh 21' + (s.pph21_ket ? ' (' + s.pph21_ket + ')' : '');
+  /** PPh 21 slip Draft dari gaji kotor yang sedang diketik — penghitung yang SAMA dengan server (PAJAK, pos.js). */
+  function pph21Layar(s, bruto) {
+    const st = s.status_ptkp || 'TK/0', ekor = ', status ' + st + '. Status diatur di menu Petugas.';
+    if (s.pph21_setahun) {
+      const r = s.pph21_setahun, setahun = (Number(r.bruto_lalu) || 0) + bruto;
+      const a = PAJAK.pph21Akhir({ brutoSetahun: setahun, bulan: r.bulan, status: st, sudahDipotong: r.sudah });
+      return { pph: a.pph, ket: 'Dihitung sendiri: hitungan setahun dari gaji kotor ' + ribuan(setahun) + ', dikurangi yang sudah dipotong ' + ribuan(r.sudah) + ekor };
+    }
+    const h = PAJAK.pph21Bulan(bruto, st);
+    return { pph: h.pph, ket: 'Dihitung sendiri: ' + PAJAK.persen(h.tarif) + '% dari gaji kotor ' + ribuan(bruto) + ekor };
+  }
+  /** Gaji kotor dari borang Ubah slip: komponen gaji + redeem poin (poin × rupiah per poin). */
+  function brutoBorangSlip() {
+    let t = 0;
+    KOMPONEN_GAJI.forEach(([k]) => { t += angka('gj_' + k); });
+    const poin = poinKetik('gj_redeem_poin');
+    return t + (poin > 0 ? Math.round(poin * angka('gj_redeem_nilai')) : 0);
+  }
+  /** 90 → "1 jam 30 menit"; 60 → "1 jam"; 35 → "35 menit" (slip gaji: tanpa singkatan). */
+  const lamaSlip = (menit) => {
+    const m = Math.max(0, Math.round(Number(menit) || 0)), j = Math.floor(m / 60), s = m % 60;
+    return [j ? j + ' jam' : '', s || !j ? s + ' menit' : ''].filter(Boolean).join(' ');
+  };
+  /** Baris "Absensi" di Rincian slip: nol tidak disebut; hutang jam memakai NAMA (di kertas kodenya). */
+  function htmlAbsenRinci(a) {
+    const kecil = (t) => `<span class="petunjuk" style="display:block;margin:2px 0 0">${esc(t)}</span>`;
+    const lain = [a.izin ? 'izin ' + a.izin + ' hari' : '', a.sakit ? 'sakit ' + a.sakit + ' hari' : '',
+      a.telat ? 'terlambat ' + a.telat + ' kali' + (a.menit ? ', ' + lamaSlip(a.menit) : '') : '', a.awal ? 'pulang awal ' + a.awal + ' kali' : ''].filter(Boolean);
+    return esc('Hadir ' + a.hadir + ' hari') + (lain.length ? kecil(lain.join(' · ')) : '') +
+      (a.hutang || []).map((h) => kecil(h.arah === 'KE' ? 'hutang jam ke ' + h.nama + ' ' + lamaSlip(h.menit) : h.nama + ' berhutang jam ' + lamaSlip(h.menit))).join('');
+  }
+  /** Tabel Absensi di slip cetak; hutang jam tabel tersendiri yang menempel. Paling banyak DUA BARIS: dua nama,
+      atau — bila lawannya lebih dari dua — yang terbesar lalu "dan N orang lain" (baris ketiga meluapkan slip). */
+  function tabelAbsenSlip(a) {
+    if (!a) return '';
+    const sel = (l, v) => `<td>${esc(l)}</td><td class="n">${esc(v)}</td>`;
+    const h = a.hutang || [], lebih = h.length > 2 ? h.length - 1 : 0;
+    return `<table class="isi absen"><thead><tr><th colspan="2">Absensi</th><th colspan="2" class="n">s/d ${esc(tglTampil(a.sampai))}</th></tr></thead><tbody>
+          <tr>${sel('Hadir', a.hadir + ' hari')}${sel('Terlambat', a.telat + ' kali')}</tr>
+          <tr>${sel('Izin', a.izin + ' hari')}${sel('Lama terlambat', lamaSlip(a.menit))}</tr>
+          <tr>${sel('Sakit', a.sakit + ' hari')}${sel('Pulang awal', a.awal + ' kali')}</tr></tbody></table>` +
+      (!h.length ? '' : `<table class="isi absen hutang"><tbody>${h.slice(0, lebih ? 1 : 2).map((x) =>
+          `<tr>${sel(x.arah === 'KE' ? 'Hutang jam ke ' + x.kode : x.kode + ' berhutang jam', lamaSlip(x.menit))}</tr>`).join('')}${
+          lebih > 0 ? `<tr><td colspan="2">dan ${lebih} orang lain</td></tr>` : ''}</tbody></table>`);
+  }
+
   function gambarGaji() {
     const d = gajiData;
     if (!d || !$('#hasilGaji')) return;
+    const pajak = pajakGajiTampil(d);
     queueMicrotask(() => pulihkanTandaBasi($('#hasilGaji')));
     const slip = d.slip.filter((s) => cabangGaji === '*' || s.cabang === cabangGaji);
     const jum = (k) => slip.reduce((a, s) => a + (Number(s[k]) || 0), 0);
@@ -20921,7 +21221,8 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       `<div class="mini"><div class="mini-kepala"><div class="mini-label">${esc(label)}</div></div><div class="mini-nilai">${isi}</div><div class="mini-ekor">${esc(ekor)}</div></div>`;
     $('#ringkasGaji').innerHTML = `<div class="petak-mini petak-uang petak-stok-mini" style="margin-top:12px" data-kotak-gulir='[data-bagian="Slip gaji"]'>
         ${kotak('Total gaji', rp(jum('bruto')), 'sebelum potongan')}
-        ${kotak('Potongan kasbon', rp(jum('potongan_kasbon')), nPotong + ' orang')}
+        ${pajak ? kotak('Potongan', rp(jum('potongan_kasbon') + jum('pph21')), 'kasbon ' + ribuan(jum('potongan_kasbon')) + ' · pajak ' + angkaTanda(jum('pph21')))
+                : kotak('Potongan kasbon', rp(jum('potongan_kasbon')), nPotong + ' orang')}
         ${kotak('Total diterima', rp(jum('diterima')), 'uang yang keluar')}
         ${kotak('Sudah dibayar', esc(dibayar.length + ' / ' + slip.length), 'orang')}
       </div>
@@ -20938,7 +21239,12 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       { judul: 'Tunjangan', angka: true, render: (s) => rp(s.tunj_kesehatan + s.tunj_makan) },
       { judul: 'Bonus + komisi', angka: true, render: (s) => rp(s.bonus + s.komisi + (s.redeem || 0)) +
           (s.redeem > 0 ? `<span class="petunjuk" style="display:block;margin:0">poin ${esc(ribuan(s.redeem))}</span>` : '') },
-      { judul: 'Potongan kasbon', angka: true, render: (s) => rp(s.potongan_kasbon) +
+      /* PAKET 461 butir 12: selama Potong PPh 21 mati kolomnya persis seperti dulu. */
+      pajak ? { judul: 'Potongan', angka: true, render: (s) => rp(potongSlip(s)) +
+          (s.pph21 ? `<span class="petunjuk" style="display:block;margin:0">pajak ${esc(angkaTanda(s.pph21))}</span>` : '') +
+          (s.status === 'DRAF' && sisaKb(s.kode_petugas) > 0
+            ? `<span class="petunjuk" style="display:block;margin:0">sisa kasbon ${esc(ribuan(sisaKb(s.kode_petugas)))}</span>` : '') }
+      : { judul: 'Potongan kasbon', angka: true, render: (s) => rp(s.potongan_kasbon) +
           (s.status === 'DRAF' && sisaKb(s.kode_petugas) > 0
             ? `<span class="petunjuk" style="display:block;margin:0">sisa ${esc(rpTeks(sisaKb(s.kode_petugas)))}</span>` : '') },
       { judul: 'Diterima', angka: true, render: (s) => `<strong>${rp(s.diterima)}</strong>` },
@@ -21019,6 +21325,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     const s = slipDari(id);
     if (!s) return;
     const sisa = ((gajiData.kasbon || {})[s.kode_petugas] || { sisa: 0 }).sisa;
+    const pajakNyala = !!gajiData.potong_pph21;
     const kolom = KOMPONEN_GAJI.map(([k, l]) =>
       `<label>${esc(l)}</label><input type="text" inputmode="numeric" class="uang" id="gj_${k}" value="${ribuan(s[k] || 0)}">`).join('');
     bukaPanel('Ubah slip — ' + s.nama + ', ' + namaBulan(s.periode), `<div class="baris-form">
@@ -21026,6 +21333,9 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       <label>Potongan kasbon</label>
       <input type="text" inputmode="numeric" class="uang" id="gj_potongan_kasbon" value="${ribuan(s.potongan_kasbon || 0)}" ${sisa > 0 || s.potongan_kasbon ? '' : 'disabled'}>
       <p class="petunjuk">Sisa kasbon ${esc(s.nama)}: <strong>${esc(rpTeks(sisa))}</strong>. Potongan tidak boleh melebihi sisanya.</p>
+      <label>PPh 21</label>
+      <input type="text" class="uang" id="gj_pph21" value="${pajakNyala ? esc(angkaTanda(s.pph21 || 0)) : '0'}" disabled>
+      <p class="petunjuk" id="gjKetPph21">${esc(pajakNyala ? pph21Layar(s, s.bruto).ket : 'Potongan PPh 21 belum diaktifkan di Pengaturan Sistem.')}</p>
       <label>Redeem poin</label>
       <div class="baris2"><div class="grup"><label>Poin ditukar</label><input type="text" inputmode="decimal" id="gj_redeem_poin" value="${s.redeem_poin > 0 ? esc(poinTeks(s.redeem_poin)) : ''}" placeholder="" autocomplete="off"></div>
         <div class="grup"><label>Rupiah per poin</label><input type="text" inputmode="numeric" class="uang" id="gj_redeem_nilai" value="${Number((APP_STATE.setting || {}).nilai_poin) > 0 ? esc(ribuan(Number(APP_STATE.setting.nilai_poin))) : ''}" disabled></div></div>
@@ -21040,6 +21350,14 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     </div>`,
     `<button class="tombol" data-tutup="1">${ikonAlat('batal')}<span>Batal</span></button>
      <button class="tombol utama" data-simpan-slip="${esc(s.id_slip)}">${ikonAlat('simpan')}<span>Simpan</span></button>`);
+    /* PPh 21 ikut berubah saat angka gaji diketik (PAKET 461 butir 12); kotaknya sendiri terkunci, dan
+       angka yang DISIMPAN tetap hitungan server. */
+    const kotakPajak = $('#gj_pph21');
+    if (kotakPajak && pajakNyala) kotakPajak.closest('.baris-form').addEventListener('input', () => {
+      const h = pph21Layar(s, brutoBorangSlip());
+      kotakPajak.value = angkaTanda(h.pph);
+      $('#gjKetPph21').textContent = h.ket;
+    });
     isiSaldoPoinSlip(s);
   }
 
@@ -21059,18 +21377,28 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     const elAkun = $('#slipNamaAkun');
     /* Nama akun gagal dibaca: kodenya sudah tertulis di tempatnya, tidak ada yang perlu dikabarkan. */
     if (elAkun) namaAkunKasBank().then((nm) => { if (document.contains(elAkun) && nm[String(s.akun_kas)]) elAkun.textContent = nm[String(s.akun_kas)]; }).catch(() => { /* kode akun tetap tampil */ });
-    const el = $('#slipSisaPoin');
+    const el = $('#slipSisaPoin'), elAbsen = $('#slipAbsen');
     if (!el) return;
-    const buang = () => { if (document.contains(el)) { const b = el.closest('.daftar-rinci > div'); if (b) b.remove(); } };
+    const buangBaris = (x) => { if (x && document.contains(x)) { const b = x.closest('.daftar-rinci > div'); if (b) b.remove(); } };
+    const buang = () => buangBaris(el);
     /* Klaim dibaca seluruh riwayat (±3 detik di server): jawaban per slip diingat sampai daftar gaji dimuat
        ulang, supaya membuka rincian yang sama tidak membacanya lagi. Gagal baca DISEBUT, tidak disamakan
        dengan "tidak punya poin" (peninjau rilis v1.443.0). */
     const kunci = s.id_slip + '|' + (s.diubah || '') + '|' + (s.status || '');
     let o = _poinSlipIngat[kunci];
     if (!o) {
-      try { const r = await API.poinSlipGaji({ id_slip: [s.id_slip] }); o = r && r.poin && r.poin[s.id_slip]; if (o) _poinSlipIngat[kunci] = o; }
-      catch (e) { if (document.contains(el)) el.textContent = 'Tidak terbaca. Tutup lalu buka lagi rincian ini.'; return; }
+      try {
+        const r = await API.poinSlipGaji({ id_slip: [s.id_slip] });
+        o = r && r.poin && r.poin[s.id_slip];
+        /* Absensi (PAKET 461 butir 13) ikut jawaban yang sama dan ikut diingat bersama poinnya. */
+        if (o) { o.absen = (r.absen && r.absen[s.id_slip]) || null; _poinSlipIngat[kunci] = o; }
+        else if (r && r.absen && r.absen[s.id_slip]) o = { pernah: false, absen: r.absen[s.id_slip] };
+      }
+      catch (e) { buangBaris(elAbsen); if (document.contains(el)) el.textContent = 'Tidak terbaca. Tutup lalu buka lagi rincian ini.'; return; }
     }
+    /* Tanpa catatan absensi di bulannya, atau tidak terbaca: barisnya dibuang — tidak pernah menulis nol. */
+    if (!o || !o.absen) buangBaris(elAbsen);
+    else if (elAbsen && document.contains(elAbsen)) { elAbsen.classList.remove('redup'); elAbsen.innerHTML = htmlAbsenRinci(o.absen); }
     if (!o || !o.pernah || !document.contains(el)) return buang();
     const tukar = (Number(o.sebelum) || 0) + (Number(o.ini) || 0);
     el.classList.remove('redup');
@@ -21127,14 +21455,17 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     const akun = await namaAkunKas();
     bukaPanel('Bayar gaji — ' + s.nama, `<div class="baris-form">
       <p>Gaji ${esc(namaBulan(s.periode))}: <strong>${rp(s.bruto)}</strong>
-         ${s.potongan_kasbon ? `dikurangi kasbon <strong>${rp(s.potongan_kasbon)}</strong>` : ''}.
+         ${s.potongan_kasbon ? `dikurangi kasbon <strong>${rp(s.potongan_kasbon)}</strong>` : ''}${
+           s.pph21 > 0 ? `${s.potongan_kasbon ? ' dan' : 'dikurangi'} PPh 21 <strong>${rp(s.pph21)}</strong>` : ''}${
+           s.pph21 < 0 ? ` ditambah kelebihan PPh 21 <strong>${rp(-s.pph21)}</strong>` : ''}.
          Uang yang diserahkan <strong>${rp(s.diterima)}</strong>, dibebankan ke ${esc(s.ditanggung_pusat ? TEKS_KANTOR : s.cabang)}.</p>
       <label>Dibayar dari</label>
       <select id="gjSumber">${akun.map(([k, l]) => `<option value="${esc(k)}" ${k === '1-1150' ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
       <label>Tanggal bayar</label>
       <input type="date" id="gjTanggal" value="${esc(tanggalLokal(new Date()))}">
       <p class="petunjuk">Dicatat Dr 6-1100 Beban Gaji / Cr akun di atas${s.potongan_kasbon
-        ? ', dan potongan kasbonnya Dr 6-1100 / Cr 1-1310' : ''}. Slip yang sudah dibayar tidak bisa diubah lagi.</p>
+        ? ', dan potongan kasbonnya Dr 6-1100 / Cr 1-1310' : ''}${s.pph21
+        ? ', dan PPh 21-nya lawan 2-1600 Utang PPh 21' : ''}. Slip yang sudah dibayar tidak bisa diubah lagi.</p>
     </div>`,
     `<button class="tombol" data-tutup="1">${ikonAlat('batal')}<span>Batal</span></button>
      <button class="tombol utama" data-bayar-simpan="${esc(s.id_slip)}">${ikonAlat('bayar')}<span>Bayar</span></button>`);
@@ -21154,6 +21485,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
              <tr><td>Gaji</td><td class="kanan">${rp(s.bruto)}</td></tr>
              ${s.redeem > 0 ? `<tr><td>Termasuk redeem ${esc(poinTeks(s.redeem_poin))} poin</td><td class="kanan">${rp(s.redeem)}</td></tr>` : ''}
              <tr><td>Potongan kasbon</td><td class="kanan">${rp(s.potongan_kasbon)}</td></tr>
+             ${s.pph21 ? `<tr><td>${esc(labelPph21(s))}</td><td class="kanan">${rp(s.pph21)}</td></tr>` : ''}
              <tr><td><strong>Diserahkan</strong></td><td class="kanan"><strong>${rp(s.diterima)}</strong></td></tr>
              <tr><td>Dari</td><td class="kanan">${esc(dari)}</td></tr>
              <tr><td>Beban</td><td class="kanan">${esc(s.ditanggung_pusat ? TEKS_KANTOR : s.cabang)}</td></tr></tbody></table>
@@ -21183,7 +21515,14 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
           <tfoot><tr><td>Sisa poin</td><td class="n">${esc(poinTeks(o.sisa))}</td></tr></tfoot></table>`;
     /* PAKET 448.10: NAMA akun, bukan kodenya; akun yang tidak dikenal kembali ke kodenya. */
     const akun = (lain && lain.namaAkun && lain.namaAkun[String(s.akun_kas)]) || s.akun_kas;
-    return `<div class="slip">
+    /* PAKET 461 butir 13: tabel Absensi di bawah Penerimaan. Slip yang memuatnya dirapatkan (kelas padat)
+       supaya tetap muat 136 mm; slip tanpa Absensi tidak berubah sedikit pun. */
+    const absen = tabelAbsenSlip(lain && lain.absen);
+    /* Dirapatkan juga bila ada baris PPh 21: satu baris tambahan di kolom Potongan sudah cukup meluapkan slip
+       terpanjang. Ruang tanda tangan berkurang satu baris bila slipnya padat dan bercatatan, atau catatannya
+       panjang (dua baris): catatan 200 huruf di slip terpanjang v1.446.0 sudah meluap ±4 mm. */
+    const padat = !!absen || !!s.pph21, ttdRapat = !!s.catatan && (padat || String(s.catatan).length > 100);
+    return `<div class="slip${padat ? ' padat' : ''}">
       <div class="kop"><div><h1>${esc(String(set.nama_usaha || 'SINDIKAT KARTU').toUpperCase())}</h1>
           <p class="sub">${esc(set.alamat_usaha || ('Cabang ' + s.cabang))}</p></div>
         <div class="kanan"><h2 class="judul-dok">SLIP GAJI</h2><p class="sub">Periode <b>${esc(namaBulan(s.periode))}</b></p></div></div>
@@ -21191,17 +21530,18 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
         <tr><td class="k">Kode</td><td>${esc(s.kode_petugas)}</td><td class="k">Dari</td><td>${esc(akun)}</td></tr>
         <tr><td class="k">Cabang</td><td>${esc(s.cabang)}</td><td class="k">No. slip</td><td>${esc(s.id_slip)}</td></tr></table>
       <div class="dua">
-        <table class="isi"><thead><tr><th>Penerimaan</th><th class="n">Rp</th></tr></thead><tbody>
+        ${absen ? '<div class="kolom-kanan">' : ''}<table class="isi"><thead><tr><th>Penerimaan</th><th class="n">Rp</th></tr></thead><tbody>
           ${KOMPONEN_GAJI.map(([k, l]) => baris(l, s[k])).join('')}${s.redeem > 0 ? baris('Redeem poin (' + poinTeks(s.redeem_poin) + ' × ' + ribuan(s.redeem_nilai) + ')', s.redeem) : ''}</tbody>
-          <tfoot><tr><td>Total penerimaan</td><td class="n">${esc(ribuan(s.bruto))}</td></tr></tfoot></table>
+          <tfoot><tr><td>Total penerimaan</td><td class="n">${esc(ribuan(s.bruto))}</td></tr></tfoot></table>${absen ? absen + '</div>' : ''}
         <div class="kolom-kanan"><table class="isi"><thead><tr><th>Potongan</th><th class="n">Rp</th></tr></thead><tbody>
           ${baris('Kasbon', s.potongan_kasbon)}
-          <tr><td class="kosong">Sisa kasbon sesudah ini</td><td class="n kosong">${esc(ribuan(sisaSesudah))}</td></tr></tbody>
-          <tfoot><tr><td>Total potongan</td><td class="n">${esc(ribuan(s.potongan_kasbon))}</td></tr></tfoot></table>${tabelPoin}</div>
+          <tr><td class="kosong">Sisa kasbon sesudah ini</td><td class="n kosong">${esc(ribuan(sisaSesudah))}</td></tr>${
+            s.pph21 ? `<tr><td>${esc(labelPph21(s))}</td><td class="n">${esc(angkaTanda(s.pph21))}</td></tr>` : ''}</tbody>
+          <tfoot><tr><td>Total potongan</td><td class="n">${esc(angkaTanda(potongSlip(s)))}</td></tr></tfoot></table>${tabelPoin}</div>
       </div>
       <div class="terima">Diterima <b>Rp ${esc(ribuan(s.diterima))}</b><span>${esc(terbilang(s.diterima))}</span></div>
       ${s.catatan ? `<p class="sub">Catatan: ${esc(s.catatan)}</p>` : ''}
-      <div class="ttd"><div>Penerima<br><br><br>( ${esc(s.nama)} )</div><div>Diserahkan oleh<br><br><br>( ................................ )</div></div>
+      <div class="ttd"><div>Penerima<br><br>${ttdRapat ? '' : '<br>'}( ${esc(s.nama)} )</div><div>Diserahkan oleh<br><br>${ttdRapat ? '' : '<br>'}( ................................ )</div></div>
     </div>`;
   }
 
@@ -21220,6 +21560,17 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     .slip table.isi th, .slip table.isi td { padding: 2px 6px; }
     .terima { margin-top: 8px; border: 2px solid #000; padding: 5px 8px; font-size: 11pt; }
     .terima span { display: block; font-size: 8.5pt; font-style: italic; }
+    /* PAKET 461 butir 12, 13: slip yang memuat tabel Absensi atau baris PPh 21 dirapatkan; baris hutang jam
+       tabel tersendiri yang menempel di bawahnya supaya lamanya tidak patah. Jarak baris 1.15 = yang terukur
+       di gambar yang disetujui (dokumen cetak sungguhan mewarisi 1.35 dari body). Diukur uji-gaji. */
+    .slip.padat { padding: 2mm 1mm; }
+    .slip.padat table.isi th, .slip.padat table.isi td { padding: 1px 6px; line-height: 1.15; }
+    .slip.padat table.info td { line-height: 1.15; }
+    .slip.padat table.isi { margin-top: 6px; }
+    .slip table.absen td { font-size: 8.5pt; }
+    .slip .kolom-kanan > table.isi.hutang { margin-top: -1px; }
+    .hutang td { border-top-width: 1px; white-space: nowrap; }
+    .slip.padat .terima { margin-top: 6px; padding: 3px 8px; }
     .ttd { margin-top: auto; display: grid; grid-template-columns: 1fr 1fr; text-align: center; font-size: 9pt; }
   </style>`;
 
@@ -21233,17 +21584,18 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     try { jendela = Struk.bukaJendelaDokumen(judul); }
     catch (e) { return toast(e.message, 'galat'); }
     if (tombol) tombol.disabled = true;
-    let poin = null, namaAkun = {};
+    let poin = null, namaAkun = {}, absen = null;
     try {
+      /* Absensi (PAKET 461 butir 13) datang di jawaban yang sama; tidak terbaca = slip tanpa tabel Absensi. */
       [poin, namaAkun] = await Promise.all([
-        API.poinSlipGaji({ id_slip: daftar.map((s) => s.id_slip) }).then((r) => (r && typeof r.poin === 'object' && r.poin) || null).catch(() => null),
+        API.poinSlipGaji({ id_slip: daftar.map((s) => s.id_slip) }).then((r) => { absen = (r && typeof r.absen === 'object' && r.absen) || null; return (r && typeof r.poin === 'object' && r.poin) || null; }).catch(() => null),
         namaAkunKasBank().catch(() => ({}))]);
     } finally { if (tombol) tombol.disabled = false; }
     if (!poin) toast('Poin tidak terbaca, slip dicetak tanpa rincian poin.', 'galat');
     /* Sisa kasbon SESUDAH slip ini = sisa hari ini ditambah potongan slip-slip
        yang dibayar SESUDAHNYA. Untuk slip bulan berjalan keduanya sama. */
     const sisa = (s) => ((gajiData.kasbon || {})[s.kode_petugas] || { sisa: 0 }).sisa;
-    const isi = GAYA_SLIP + daftar.map((s) => htmlSlip(s, sisa(s), APP_STATE.setting || {}, { poin: poin && poin[s.id_slip], namaAkun })).join('');
+    const isi = GAYA_SLIP + daftar.map((s) => htmlSlip(s, sisa(s), APP_STATE.setting || {}, { poin: poin && poin[s.id_slip], absen: absen && absen[s.id_slip], namaAkun })).join('');
     /* Jendelanya ditutup selama menunggu: pesan peramban yang teknis tidak diteruskan. */
     try { Struk.isiJendelaDokumen(jendela, judul, isi); }
     catch (e) { toast('Jendela cetak tertutup sebelum slipnya siap. Tekan Cetak lagi.', 'galat'); }
@@ -21762,6 +22114,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       if (t.id === 'btnPembelianBaru')    return formPembelian();
       if (t.id === 'btnTambahBaris')      return tambahBarisBeli();
       if (t.id === 'btnSimpanPembelian')  return simpanPembelian();
+      if (t.id === 'btnSimpanFaktur')     return simpanIsiFaktur();   /* PAKET 461 */
 
       /* --- mitra --- */
       if (t.id === 'btnPelangganBaru') return editorPelanggan(null);
@@ -21795,7 +22148,9 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
             bisa_jual: centang('ptBisaJual'), bisa_pasang: centang('ptBisaPasang'),
             /* PIN awal absen HP (ADR-0595): kosong = tidak diubah. */
             pin_absen: nilai('ptPinAbsen') || undefined,
-            cabang: nilai('ptCabang'), aktif: centang('ptAktif')
+            cabang: nilai('ptCabang'), aktif: centang('ptAktif'),
+            /* PAKET 461: kotak yang beku tidak dikirim. */
+            status_ptkp: $('#ptStatusPtkp') && !$('#ptStatusPtkp').disabled ? nilai('ptStatusPtkp') : undefined
           });
           // Daftar petugas ikut turun lewat tarik_master, jadi layar kasir di
           // perangkat ini langsung mengenal nama baru itu tanpa perlu login ulang.
@@ -23233,6 +23588,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
         return;
       }
       if (d.isiExpired) return formIsiExpired();
+      if (d.isiFaktur) return formIsiFaktur(d.isiFaktur);   /* PAKET 461 butir 17 */
       if (t.id === 'btnSimpanExpired') return simpanIsiExpired();
       if (t.id === 'btnCariNotaAjukan') {
         const q = nilai('ajukanCari');
@@ -23457,6 +23813,10 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
             : bb.PENJUAL + bb.PEMASANG <= 0 ? 'Bobot peran: salah satu harus lebih dari 0.' : '';
           if (tolak) { pilihBagianSistem('bobot', true); toast(tolak, 'galat'); return; }
           setting.bobot_peran_klaim = JSON.stringify(bb);
+        }
+        /* Banding PAKET 461 butir B: Sudah PKP wajib bertanggal — tanpa tanggal semua dokumen lama ikut dianggap PKP. */
+        if (('pkp' in setting || 'pkp_mulai' in setting) && u.kini.pkp === 'true' && !String(u.kini.pkp_mulai || '').trim()) {
+          pilihBagianSistem('pajak', true); toast('Isi tanggal PKP sejak.', 'galat'); return;
         }
         if (!Object.keys(setting).length) return;
         try {
@@ -23696,8 +24056,8 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
         if (e.target.id === 'cariStok') tundaCari(gambar, e); else { batalCari(); gambar(); }
       }
       if (e.target.closest('#barisBeli .seri-blok')) hitungSeriBeli(e.target.closest('.seri-blok'));   /* PAKET 12.1 */
-      if (e.target.closest('#barisBeli') || ['beliDiskon', 'beliPpn'].includes(e.target.id)) {
-        hitungTotalBeli();
+      if (e.target.closest('#barisBeli') || ['beliDiskon', 'beliPpn', 'beliPpnJenis', 'beliTanggal'].includes(e.target.id)) {
+        hitungTotalBeli(e.target);
       }
       if (e.target.closest('#barisRt') || e.target.closest('#barisRp')) hitungRetur();
       if (e.target.closest('#barisRb')) hitungReturBeli();

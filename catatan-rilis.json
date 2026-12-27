@@ -1,5 +1,14 @@
 [
   {
+    "versi": "1.447.0",
+    "tanggal": "2026-12-28",
+    "isi": [
+      "Laporan Keuangan: ada tab Laporan Tahunan untuk seluruh usaha termasuk ecer. Isinya Laba Rugi, Posisi Keuangan, Modal, Catatan, dan Pajak setahun, bisa dicetak A4. Ada juga Simulasi pajak untuk mencoba hitungan PPh usaha, PPN, dan PPh 21 tanpa mengubah pembukuan.",
+      "Pengaturan Sistem › Pajak & pembukuan: bentuk usaha, cara menghitung PPh, status PKP, dan Potong PPh 21 kini diatur di sini. Semuanya masih mati, jadi nota, pembelian, dan slip gaji tidak berubah sampai dinyalakan. Yang belum bisa dipakai tampil redup beserta syaratnya.",
+      "Pembelian: PPN supplier dicatat menurut jenisnya (tanpa PPN, harga belum atau sudah termasuk PPN), dan nomor faktur pajak bisa diisi menyusul. Slip gaji kini memuat ringkasan Absensi bulan itu. Absen dari HP: bila Anda berada di antara dua toko, kalimat lokasinya menyebut keduanya."
+    ]
+  },
+  {
     "versi": "1.446.0",
     "tanggal": "2026-12-27",
     "isi": [

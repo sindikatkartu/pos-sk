@@ -142,14 +142,24 @@ const Keranjang = (() => {
     const bruto = baris.reduce((a, b) => a + b.qty * b.harga_satuan, 0);
     const diskonItem = baris.reduce((a, b) => a + (b.diskon || 0), 0);
     const netto = bruto - diskonItem - diskonNota;
-    const ppn = hitungPpnNota(netto, APP_STATE.pkp, APP_STATE.tarifPpn);
+    /* PAKET 461: kategori yang PPN-nya sudah dipungut distributor tidak dihitung lagi. Diskon nota dibagi rata
+       menurut nilai baris, jadi bagian bebasnya = nilai baris bebas × (netto / nilai sebelum diskon nota).
+       Baris tanpa data produk (tidak tahu kategorinya) dianggap kena. Harga termasuk PPN: total TIDAK bertambah. */
+    const bebas = APP_STATE.pkp && (APP_STATE.ppnBebas || []).length ? APP_STATE.ppnBebas : null;
+    const nilaiBebas = bebas ? baris.reduce((a, b) => a + (bebas.includes(String((b._produk && b._produk.kategori) || '').trim().toLowerCase())
+      ? b.qty * b.harga_satuan - (b.diskon || 0) : 0), 0) : 0;
+    const sebelumNota = bruto - diskonItem;
+    const termasuk = !!(APP_STATE.pkp && APP_STATE.ppnTermasuk);
+    const ppn = hitungPpnNota(netto, APP_STATE.pkp, APP_STATE.tarifPpn,
+      { termasuk, nettoBebas: nilaiBebas && sebelumNota > 0 ? nilaiBebas * netto / sebelumNota : 0 });
     return {
       bruto: Math.round(bruto),
       diskon_item: Math.round(diskonItem),
       diskon_nota: Math.round(diskonNota),
       netto: Math.round(netto),
       ppn,
-      total: Math.round(netto + ppn),
+      ppn_termasuk: termasuk && ppn > 0,
+      total: Math.round(netto + (termasuk ? 0 : ppn)),
       jumlah_item: baris.reduce((a, b) => a + b.qty * b.faktor, 0)
     };
   };
@@ -584,8 +594,179 @@ function jamTampil(v) {
  * hilang perangkatnya mendapat kode baru, jadi nomornya tetap tidak kembar.
  */
 /** PPN satu nota (PAKET 430.8): satu penghitung untuk Keranjang dan nota contoh pratinjau struk. */
-function hitungPpnNota(netto, pkp, tarif) {
-  return pkp ? Math.round(netto * (Number(tarif) || 0) / 100) : 0;
+/* PENGHITUNG PAJAK BERSAMA (PAKET 461). Bagian di antara dua penanda INTI-PAJAK SAMA PERSIS dengan
+   apps-script/33_Pajak.gs (dijaga uji.js): jangan disunting di satu tempat saja. Ditaruh di pos.js, bukan
+   berkas sendiri, supaya setiap halaman dan panggung uji yang memuat pos.js otomatis memilikinya. */
+/* INTI-PAJAK-MULAI */
+var PJ_BENTUK = ['', 'OP', 'PT_PERORANGAN', 'CV', 'PT'];
+var PJ_NAMA_BENTUK = { '': 'Belum dipilih', OP: 'Orang pribadi', PT_PERORANGAN: 'PT perorangan', CV: 'CV', PT: 'PT' };
+var PJ_CARA = ['UMUM', 'FINAL'];
+var PJ_NAMA_CARA = { UMUM: 'Tarif umum, dari laba', FINAL: 'Final 0,5%, dari omzet' };
+var PJ_STATUS_PTKP = ['TK/0', 'TK/1', 'TK/2', 'TK/3', 'K/0', 'K/1', 'K/2', 'K/3'];
+var PJ_KET_PTKP = { 'TK/0': 'lajang tanpa tanggungan', 'TK/1': 'lajang, 1 tanggungan', 'TK/2': 'lajang, 2 tanggungan',
+  'TK/3': 'lajang, 3 tanggungan', 'K/0': 'menikah tanpa tanggungan', 'K/1': 'menikah, 1 tanggungan',
+  'K/2': 'menikah, 2 tanggungan', 'K/3': 'menikah, 3 tanggungan' };
+var PJ_BATAS_OMZET_FINAL = 4800000000, PJ_BATAS_OMZET_FASILITAS = 50000000000, PJ_OMZET_BEBAS_OP = 500000000;
+/* Tarif efektif rata-rata PPh 21 (Lampiran PP 58/2023): [batas atas bruto sebulan termasuk, persen]. */
+var PJ_TER = { A: [[5400000,0],[5650000,0.25],[5950000,0.5],[6300000,0.75],[6750000,1],[7500000,1.25],[8550000,1.5],[9650000,1.75],[10050000,2],[10350000,2.25],[10700000,2.5],[11050000,3],[11600000,3.5],[12500000,4],[13750000,5],[15100000,6],[16950000,7],[19750000,8],[24150000,9],[26450000,10],[28000000,11],[30050000,12],[32400000,13],[35400000,14],[39100000,15],[43850000,16],[47800000,17],[51400000,18],[56300000,19],[62200000,20],[68600000,21],[77500000,22],[89000000,23],[103000000,24],[125000000,25],[157000000,26],[206000000,27],[337000000,28],[454000000,29],[550000000,30],[695000000,31],[910000000,32],[1400000000,33],[null,34]],
+  B: [[6200000,0],[6500000,0.25],[6850000,0.5],[7300000,0.75],[9200000,1],[10750000,1.5],[11250000,2],[11600000,2.5],[12600000,3],[13600000,4],[14950000,5],[16400000,6],[18450000,7],[21850000,8],[26000000,9],[27700000,10],[29350000,11],[31450000,12],[33950000,13],[37100000,14],[41100000,15],[45800000,16],[49500000,17],[53800000,18],[58500000,19],[64000000,20],[71000000,21],[80000000,22],[93000000,23],[109000000,24],[129000000,25],[163000000,26],[211000000,27],[374000000,28],[459000000,29],[555000000,30],[704000000,31],[957000000,32],[1405000000,33],[null,34]],
+  C: [[6600000,0],[6950000,0.25],[7350000,0.5],[7800000,0.75],[8850000,1],[9800000,1.25],[10950000,1.5],[11200000,1.75],[12050000,2],[12950000,3],[14150000,4],[15550000,5],[17050000,6],[19500000,7],[22700000,8],[26600000,9],[28100000,10],[30100000,11],[32600000,12],[35400000,13],[38900000,14],[43000000,15],[47400000,16],[51200000,17],[55800000,18],[60400000,19],[66700000,20],[74500000,21],[83200000,22],[95600000,23],[110000000,24],[134000000,25],[169000000,26],[221000000,27],[390000000,28],[463000000,29],[561000000,30],[709000000,31],[965000000,32],[1419000000,33],[null,34]] };
+var PJ_KATEGORI_TER = { 'TK/0': 'A', 'TK/1': 'A', 'K/0': 'A', 'TK/2': 'B', 'TK/3': 'B', 'K/1': 'B', 'K/2': 'B', 'K/3': 'C' };
+var PJ_LAPIS_17 = [[60000000, 5], [250000000, 15], [500000000, 25], [5000000000, 30], [null, 35]];
+
+function _pjAngka(x) { var n = Number(x); return isFinite(n) ? n : 0; }
+function _pjRibuan(n) { return String(Math.round(Math.abs(n))).replace(/\B(?=(\d{3})+(?!\d))/g, '.'); }
+function _pjPersen(p) { return String(p).replace('.', ','); }
+function _pjStatusSah(s) { return PJ_STATUS_PTKP.indexOf(String(s)) >= 0 ? String(s) : 'TK/0'; }
+function _pjBentukSah(b) { return PJ_BENTUK.indexOf(String(b == null ? '' : b)) >= 0 ? String(b == null ? '' : b) : ''; }
+
+/** PTKP setahun: 54 juta, + 4,5 juta bila menikah, + 4,5 juta per tanggungan (paling banyak 3). */
+function _pjPtkp(status) {
+  var s = _pjStatusSah(status), t = Number(s.split('/')[1]) || 0;
+  return 54000000 + (s.charAt(0) === 'K' ? 4500000 : 0) + t * 4500000;
+}
+
+/** Tarif Pasal 17 berlapis atas penghasilan kena pajak (sudah dibulatkan turun ke ribuan). */
+function _pjPasal17(pkp) {
+  var sisa = Math.max(0, Math.floor(_pjAngka(pkp) / 1000) * 1000), bawah = 0, lapis = [], pajak = 0;
+  for (var i = 0; i < PJ_LAPIS_17.length && sisa > 0; i++) {
+    var atas = PJ_LAPIS_17[i][0], lebar = atas === null ? sisa : Math.min(sisa, atas - bawah);
+    var p = Math.round(lebar * PJ_LAPIS_17[i][1] / 100);
+    lapis.push({ tarif: PJ_LAPIS_17[i][1], dasar: lebar, pajak: p });
+    pajak += p; sisa -= lebar; bawah = atas;
+  }
+  return { pajak: pajak, lapis: lapis };
+}
+
+/** Boleh memakai final 0,5%? Dasarnya omzet SELURUH usaha tahun pajak sebelumnya. */
+function _pjBolehFinal(o) {
+  o = o || {};
+  if (o.omzetLalu === null || o.omzetLalu === undefined || o.omzetLalu === '') {
+    return { boleh: false, alasan: o.alasanKosong || 'Omzet tahun sebelumnya belum diketahui.' };
+  }
+  if (_pjAngka(o.omzetLalu) > PJ_BATAS_OMZET_FINAL) {
+    return { boleh: false, alasan: '0,5% tidak bisa dipilih: omzet ' + (o.tahunLalu || 'tahun sebelumnya') + ' di atas Rp4,8 miliar.' };
+  }
+  return { boleh: true, alasan: '' };
+}
+
+var PJ_NAMA_LAPIS = ['pertama', 'kedua', 'ketiga', 'keempat', 'kelima'];
+/**
+ * PPh usaha setahun. o: { bentuk, cara, ptkp, laba, omzet }.
+ * Pulang { pph, langkah: [[nama, keterangan, jumlah, tebal]] }; bentuk kosong = pph null.
+ */
+function _pjPphUsaha(o) {
+  o = o || {};
+  var bentuk = _pjBentukSah(o.bentuk), cara = o.cara === 'FINAL' ? 'FINAL' : 'UMUM';
+  var laba = Math.round(_pjAngka(o.laba)), omzet = Math.round(_pjAngka(o.omzet)), L = [];
+  if (!bentuk) return { pph: null, langkah: [] };
+  if (cara === 'FINAL') {
+    if (bentuk === 'OP') {
+      var kena = Math.max(0, omzet - PJ_OMZET_BEBAS_OP), pf = Math.round(kena * 0.005);
+      L.push(['Omzet setahun', 'Seluruh usaha, sebelum diskon', omzet, 0]);
+      L.push(['Omzet yang tidak kena pajak', 'Rp500.000.000 pertama untuk orang pribadi', -Math.min(omzet, PJ_OMZET_BEBAS_OP), 0]);
+      L.push(['Omzet kena pajak', 'Omzet dikurangi bagian yang bebas', kena, 1]);
+      L.push(['PPh setahun', '0,5% × ' + _pjRibuan(kena), pf, 1]);
+      return { pph: pf, langkah: L };
+    }
+    var pb = Math.round(omzet * 0.005);
+    L.push(['Omzet setahun', 'Seluruh usaha, sebelum diskon', omzet, 0]);
+    L.push(['PPh setahun', '0,5% × ' + _pjRibuan(omzet), pb, 1]);
+    return { pph: pb, langkah: L };
+  }
+  L.push(['Laba sebelum pajak', 'Omzet dikurangi modal barang dan beban', laba, 0]);
+  if (bentuk === 'OP') {
+    var st = _pjStatusSah(o.ptkp), bebas = _pjPtkp(st);
+    var pk = Math.max(0, Math.floor((laba - bebas) / 1000) * 1000), h = _pjPasal17(pk);
+    L.push(['PTKP (' + st + ')', 'Bagian yang tidak kena pajak, ' + st + ' = ' + PJ_KET_PTKP[st], -bebas, 0]);
+    L.push(['Penghasilan kena pajak', 'Laba dikurangi PTKP', pk, 1]);
+    h.lapis.forEach(function (x, i) {
+      L.push(['Lapis ' + PJ_NAMA_LAPIS[i] + ' ' + x.tarif + '%', x.tarif + '% × ' + _pjRibuan(x.dasar), x.pajak, 0]);
+    });
+    L.push(['PPh setahun', h.lapis.length ? 'Jumlah semua lapis' : 'Laba tidak melebihi PTKP', h.pajak, 1]);
+    return { pph: h.pajak, langkah: L };
+  }
+  var pkb = Math.max(0, Math.floor(laba / 1000) * 1000), pph;
+  L.push(['Penghasilan kena pajak', 'Laba dibulatkan turun ke ribuan', pkb, 1]);
+  if (omzet > PJ_BATAS_OMZET_FASILITAS) {
+    pph = Math.round(pkb * 0.22);
+    L.push(['PPh setahun', '22% × ' + _pjRibuan(pkb), pph, 1]);
+  } else if (omzet <= PJ_BATAS_OMZET_FINAL) {
+    pph = Math.round(pkb * 0.11);
+    L.push(['PPh setahun', '11% × ' + _pjRibuan(pkb) + ', separuh tarif karena omzet sampai Rp4,8 miliar', pph, 1]);
+  } else {
+    var f = Math.round(pkb * PJ_BATAS_OMZET_FINAL / omzet), a = Math.round(f * 0.11), b = Math.round((pkb - f) * 0.22);
+    pph = a + b;
+    L.push(['Bagian omzet sampai Rp4,8 miliar', '11% × ' + _pjRibuan(f) + ', separuh tarif', a, 0]);
+    L.push(['Bagian selebihnya', '22% × ' + _pjRibuan(pkb - f), b, 0]);
+    L.push(['PPh setahun', 'Jumlah kedua bagian', pph, 1]);
+  }
+  return { pph: pph, langkah: L };
+}
+
+/** PPN dari sebuah dasar. termasuk = harga sudah memuat PPN (tarif/(100+tarif)). */
+function _pjPpn(dasar, tarif, termasuk) {
+  var d = _pjAngka(dasar), t = _pjAngka(tarif);
+  if (!(t > 0) || !d) return 0;
+  return Math.round(termasuk ? d * t / (100 + t) : d * t / 100);
+}
+
+/** PKP pada sebuah tanggal (yyyy-MM-dd)? s: { pkp, pkp_mulai }. Tanpa tanggal mulai = sejak awal. */
+function _pjPkpPada(s, tanggal) {
+  s = s || {};
+  if (String(s.pkp).toLowerCase() !== 'true') return false;
+  var mulai = String(s.pkp_mulai || '').slice(0, 10);
+  return !mulai || !tanggal || String(tanggal).slice(0, 10) >= mulai;
+}
+
+/** Tarif TER PPh 21 untuk bruto sebulan. */
+function _pjTarifTer(bruto, status) {
+  var t = PJ_TER[PJ_KATEGORI_TER[_pjStatusSah(status)]], b = _pjAngka(bruto);
+  for (var i = 0; i < t.length; i++) if (t[i][0] === null || b <= t[i][0]) return t[i][1];
+  return t[t.length - 1][1];
+}
+/** PPh 21 bulan biasa (Januari sampai November): bruto sebulan × TER. */
+function _pjPph21Bulan(bruto, status) {
+  var b = Math.max(0, Math.round(_pjAngka(bruto))), t = _pjTarifTer(b, status);
+  return { tarif: t, pph: Math.round(b * t / 100), ket: _pjPersen(t) + '% × ' + _pjRibuan(b) };
+}
+/**
+ * PPh 21 bulan terakhir (Desember atau bulan terakhir bekerja).
+ * o: { brutoSetahun, bulan (jumlah bulan bekerja), status, sudahDipotong }. pph boleh minus (lebih potong).
+ */
+function _pjPph21Akhir(o) {
+  o = o || {};
+  var bruto = Math.max(0, Math.round(_pjAngka(o.brutoSetahun))), bulan = Math.min(12, Math.max(1, Math.round(_pjAngka(o.bulan)) || 12));
+  var st = _pjStatusSah(o.status), bj = Math.min(Math.round(bruto * 0.05), 500000 * bulan), bebas = _pjPtkp(st);
+  var pk = Math.max(0, Math.floor((bruto - bj - bebas) / 1000) * 1000), h = _pjPasal17(pk), sudah = Math.round(_pjAngka(o.sudahDipotong));
+  return { biayaJabatan: bj, ptkp: bebas, pkp: pk, setahun: h.pajak, lapis: h.lapis, sudah: sudah, pph: h.pajak - sudah };
+}
+
+var PAJAK = {
+  BENTUK: PJ_BENTUK, NAMA_BENTUK: PJ_NAMA_BENTUK, CARA: PJ_CARA, NAMA_CARA: PJ_NAMA_CARA, STATUS_PTKP: PJ_STATUS_PTKP, KET_PTKP: PJ_KET_PTKP, BATAS_OMZET_FINAL: PJ_BATAS_OMZET_FINAL,
+  ribuan: _pjRibuan, persen: _pjPersen, statusSah: _pjStatusSah, bentukSah: _pjBentukSah, ptkp: _pjPtkp, pasal17: _pjPasal17, bolehFinal: _pjBolehFinal, pphUsaha: _pjPphUsaha, ppn: _pjPpn, pkpPada: _pjPkpPada, tarifTer: _pjTarifTer, pph21Bulan: _pjPph21Bulan, pph21Akhir: _pjPph21Akhir
+};
+/* INTI-PAJAK-SELESAI */
+
+/**
+ * PPN satu nota. `o` (PAKET 461, semua opsional): { termasuk, nettoBebas }.
+ *   termasuk   = harga jual sudah memuat PPN: PPN dihitung dari DALAM harga dan total tidak bertambah;
+ *   nettoBebas = bagian netto dari kategori yang PPN-nya sudah dipungut distributor (tidak dihitung lagi).
+ * Tanpa `o`, hasilnya sama persis dengan sebelum Paket 461.
+ */
+function hitungPpnNota(netto, pkp, tarif, o) {
+  if (!pkp) return 0;
+  const kena = Math.max(0, netto - Math.max(0, Number(o && o.nettoBebas) || 0));
+  return PAJAK.ppn(kena, tarif, !!(o && o.termasuk));
+}
+/** Nota yang PPN-nya di dalam harga: total lebih dekat ke netto daripada ke netto + PPN (sama dengan server). */
+function ppnDiDalamNota(n) {
+  const ppn = Number(n && n.ppn) || 0, total = Number(n && n.total) || 0;
+  if (!(ppn > 0)) return false;
+  if (n.ppn_termasuk === true) return true;
+  const netto = n.netto !== undefined ? Number(n.netto)
+    : (Number(n.subtotal !== undefined ? n.subtotal : n.bruto) || 0) - (Number(n.diskon_item) || 0) - (Number(n.diskon_nota) || 0) - (n.diskon_item === undefined ? Number(n.diskon) || 0 : 0);
+  return Math.abs(total - netto) < Math.abs(total - (netto + ppn));
 }
 
 async function nomorNotaBerikutnya(prefixCabang, kodePerangkat, seri) {

@@ -463,11 +463,12 @@ const TokoDash = (() => {
     }
   }
 
-  /* ---------- cuaca: MET Norway (api.met.no), diambil klien; titik tengah kota, bukan alamat toko ----------
+  /* ---------- cuaca: MET Norway (api.met.no), diambil klien; satu titik untuk semua cabang: Desa Sukodono, Kecamatan
+     Tahunan, Jepara (pemilik 27 Des 2026: "kunci saja di lokasi cabang desa sukodono") ----------
      Diminta hanya saat gambarnya aktif, paling sering sejam sekali per perangkat dan tidak sebelum waktu Expires;
      hasilnya disimpan di perangkat. Gagal, lama, atau diambil lebih dari 3 jam lalu: gambar jalan tanpa label dan
      tanpa pesan. TANPA header buatan — If-Modified-Since tidak diizinkan CORS mereka. */
-  const MET = 'https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=-6.59&lon=110.67', KUNCI_CUACA = 'possk_cuaca', SEJAM = 3600000;
+  const MET = 'https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=-6.63&lon=110.68', KUNCI_CUACA = 'possk_cuaca', SEJAM = 3600000;
   const NAMA_CUACA = { cerah: 'Cerah', berawan: 'Berawan', mendung: 'Mendung', kabut: 'Kabut', petir: 'Hujan petir', hujan: 'Hujan' };
   /** symbol_code MET → jenis cuaca di gambar; kode yang tidak dikenal = '' (tanpa cuaca). */
   function jenisCuaca(kode) {
@@ -559,6 +560,9 @@ const TokoDash = (() => {
 
   function letak(o) {
     o.e.style.transform = 'translate3d(' + (o.x - 13) + 'px,' + (o.y - 42) + 'px,0) scale(' + uk() * o.a + ',' + uk() + ')';
+    /* Irama langkah mengikuti laju (susulan v1.447.0): satu siklus = dua tapak, tiap tapak menyapu ±9,4 px tanah
+       (kaki 10 px berayun ±28°). Dibatasi 0,32–1,3 dtk supaya yang berlari tidak bergetar. */
+    if (o.v && o.vLk !== o.v) { o.vLk = o.v; o.e.style.setProperty('--lk', Math.min(1.3, Math.max(0.32, 18.8 * uk() / o.v)).toFixed(2) + 's'); }
     if (o.s === undefined || !o.e.classList.contains('tk-dlm')) return;
     /* Di dalam toko orang hanya terlihat di BIDANG JENDELA: yang berjalan antara jendela dan pintu terhalang dinding,
        bukan badan tanpa kaki di depan dinding dan daun pintu. (HP: jendelanya sempit — batasnya tepi kiri pintu.) */

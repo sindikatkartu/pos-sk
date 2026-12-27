@@ -132,7 +132,7 @@ const API = (() => {
     'absen_hp_lokasi',
     'ping', 'tarik_master', 'shift_aktif', 'daftar_shift', 'laporan_shift',
     'stok_terkini', 'kartu_stok', 'daftar_kas', 'laporan_penjualan', 'laporan_nota', 'laporan_pelanggan', 'laporan_kunjungan', 'laporan_produk',
-    'laporan_diskon', 'laba_rugi', 'hpp_stok_minus', 'neraca', 'neraca_saldo', 'uji_kebenaran', 'ringkasan_dashboard', 'denyut_nota',
+    'laporan_diskon', 'laba_rugi', 'hpp_stok_minus', 'neraca', 'neraca_saldo', 'laporan_tahunan', 'omzet_pajak', 'uji_kebenaran', 'ringkasan_dashboard', 'denyut_nota',
     'daftar_produk', 'produk_satu', 'peta_sku', 'daftar_nama_sku', 'cek_hapus_produk', 'lencana_nav', 'produk_terjual', 'daftar_pelanggan',
     'daftar_supplier', 'daftar_user', 'daftar_peran', 'daftar_cabang_admin',
     'daftar_gaji', 'saldo_poin_gaji', 'poin_slip_gaji', 'daftar_kasbon', 'matriks_pulsa', 'daftar_aset', 'daftar_coa',
@@ -267,7 +267,7 @@ const API = (() => {
     /* pembacaan */
     'ping', 'tarik_master', 'shift_aktif', 'daftar_shift', 'laporan_shift',
     'stok_terkini', 'kartu_stok', 'daftar_kas', 'laporan_penjualan', 'laporan_nota', 'laporan_pelanggan', 'laporan_kunjungan', 'laporan_produk',
-    'laporan_diskon', 'laba_rugi', 'hpp_stok_minus', 'neraca', 'neraca_saldo', 'uji_kebenaran', 'ringkasan_dashboard', 'denyut_nota',
+    'laporan_diskon', 'laba_rugi', 'hpp_stok_minus', 'neraca', 'neraca_saldo', 'laporan_tahunan', 'omzet_pajak', 'uji_kebenaran', 'ringkasan_dashboard', 'denyut_nota',
     'daftar_produk', 'produk_satu', 'peta_sku', 'daftar_nama_sku', 'cek_hapus_produk', 'lencana_nav', 'produk_terjual', 'daftar_pelanggan',
     'daftar_supplier', 'daftar_user', 'daftar_peran', 'daftar_cabang_admin',
     'daftar_gaji', 'saldo_poin_gaji', 'poin_slip_gaji', 'daftar_kasbon', 'matriks_pulsa',
@@ -301,7 +301,7 @@ const API = (() => {
     'ajukan_void', 'putus_minta_void', 'tarik_minta_void',
     /* PAKET 430.2: pengajuan berkunci uuid, putusan menjawab "duplikat", isian expired
        hanya menulis tanggal yang berbeda — ketiganya aman diulang; tiga lainnya bacaan. */
-    'ajukan_rusak', 'putus_rusak', 'isi_expired_pembelian', 'daftar_rusak', 'foto_rusak', 'daftar_expired',
+    'ajukan_rusak', 'putus_rusak', 'isi_expired_pembelian', 'isi_faktur_pajak', 'simpan_isi_2026', 'daftar_rusak', 'foto_rusak', 'daftar_expired',
     'riwayat_rusak', 'kerugian_persediaan',
     /* PAKET 435.1: klaim garansi — buat berkunci uuid per barang, serah/batal/selesai menjawab
        "duplikat" bila keadaannya sudah tercapai, dan potong utang ditandai di baris klaimnya. */
@@ -780,6 +780,7 @@ let _pernahJawab = false;
     simpanPembelian: (d) => panggil('simpan_pembelian', d, { timeout: 120000 }),
     batalPembelian:  (d) => panggil('batal_pembelian', d, { timeout: 90000 }),
     periksaPembelian: (d) => panggil('periksa_pembelian', d, { timeout: 90000 }),
+    isiFakturPajak:   (d) => panggil('isi_faktur_pajak', d, { timeout: 60000 }),   // PAKET 461
     simpanKas:       (d) => panggil('simpan_kas', d),
     transferBank:    (d) => panggil('transfer_bank', d),
     dokumenKas:      (d) => panggil('dokumen_kas', d),
@@ -830,6 +831,10 @@ let _pernahJawab = false;
     riwayatPersetujuan: (d) => panggil('riwayat_persetujuan', d || {}, { timeout: 60000 }),
     koreksiHppBulan: (d) => panggil('hpp_stok_minus', d, { latar: true, timeout: 60000 }),   // bagian 554
     labaRugi:        (d) => panggil('laba_rugi', d, { timeout: 60000 }),
+    /* PAKET 461: Laporan Tahunan seluruh usaha, omzet tahun pajak, angka Januari–Juli 2026. */
+    laporanTahunan:  (d) => panggil('laporan_tahunan', d, { timeout: 120000 }),
+    omzetPajak:      (d) => panggil('omzet_pajak', d, { timeout: 120000 }),
+    simpanIsi2026:   (d) => panggil('simpan_isi_2026', d, { timeout: 60000 }),
     neraca:          (d) => panggil('neraca', d, { timeout: 60000 }),
     neracaSaldo:     (d) => panggil('neraca_saldo', d, { timeout: 60000 }),   // bagian 518
     /* Absen petugas (bagian 519): publik, dijaga perangkat. */

@@ -229,7 +229,10 @@ const Struk = (() => {
     out.push(...duaKolom('Subtotal', rupiah(t.bruto)));
     if (t.diskon_item > 0) out.push(...duaKolom('Diskon item', '-' + rupiah(t.diskon_item)));
     if (nota.diskon_nota > 0) out.push(...duaKolom('Diskon nota', '-' + rupiah(nota.diskon_nota)));
-    if (nota.ppn > 0) out.push(...duaKolom('PPN', rupiah(nota.ppn)));
+    /* PAKET 461: PPN di dalam harga (total = subtotal − diskon) ditulis "Termasuk PPN" — angkanya tidak
+       menambah total, dan label "PPN" saja akan terbaca seolah ditambahkan. */
+    if (nota.ppn > 0) out.push(...duaKolom(ppnDiDalamNota({ ppn: nota.ppn, total: nota.total, ppn_termasuk: t.ppn_termasuk,
+      netto: (Number(t.bruto) || 0) - (Number(t.diskon_item) || 0) - (Number(nota.diskon_nota) || 0) }) ? 'Termasuk PPN' : 'PPN', rupiah(nota.ppn)));
     out.push(...duaKolom('TOTAL', rupiah(nota.total)));
     out.push(garis);
 

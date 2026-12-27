@@ -1396,6 +1396,14 @@ function segarkanUnduhHp(idHasil, idSlot, idBaris) {
   } else if (k && k.dataset.unduhCetak === 'kerugian') {
     isi = `<button class="popover-item" role="menuitem" data-cetak-kerugian>${ikonAksi('cetak')}<span>Cetak A4</span></button>`;
     tombol = `<button type="button" class="tombol" id="btnCetakKerugian">${ikonAksi('cetak')}<span>Cetak A4</span></button>`;
+  } else if (k && k.dataset.unduhCetak === 'tahunan') {
+    /* PAKET 461: Ekspor Laporan Tahunan = dokumen A4 dari jawaban yang sama dengan layarnya. Sesudah angka
+       Januari–Juli 2026 diisi, mengubahnya lewat ⋮ (butir 16). */
+    const ubah = k.dataset.ubahIsi ? `<button class="popover-item" role="menuitem" data-lt-isi>${ikonAksi('ubah')}<span>Ubah angka Januari–Juli 2026</span></button>` : '';
+    isi = `<button class="popover-item" role="menuitem" data-lt-cetak>${ikonAksi('cetak')}<span>Cetak A4</span></button>` + ubah;
+    tombol = `<span class="ekspor"><button class="tombol kecil" data-ekspor-buka aria-haspopup="true" aria-expanded="false">${ikonAksi('ekspor')}Ekspor${ikonAksi('buka_menu')}</button>
+      <div class="ekspor-menu" role="menu"><button role="menuitem" data-lt-cetak>Cetak A4<span>.pdf</span></button></div></span>` +
+      (ubah ? Admin.menuTindakan({ id: 'menuLtIsi', idTombol: 'btnLtIsi', kunci: 'ltIsi', isi: ubah }) : '');
   }
   /* PAKET 20a (aturan 7), PAKET 21.12: di HP dan di kartu kerja yang lebih sempit dari 908 px (`bar-sempit`,
      pantauBarSempit) tombol sekunder kartu kerja (`sekunder-hp`, mis. Uji kebenaran) masuk ⋮ ini. */
@@ -1763,7 +1771,7 @@ function pasangPengawasTabel() {
      Tablet & PC (PAKET 12.6): tombolnya jadi "Ringkas", diketuk lagi = kembali satu baris. */
   document.addEventListener('click', (e) => {
     /* "Muat ulang" Jejak audit memakai rupa tautan yang sama, tetapi bukan pembuka "Tentang" (peninjau-rilis). */
-    const t = e.target.closest('.tautan-tentang:not([data-audit-muat-ulang])');
+    const t = e.target.closest('.tautan-tentang:not([data-audit-muat-ulang]):not([data-lt])');
     const k = t && t.closest('.kartu-kerja');
     if (k) t.setAttribute('aria-expanded', String(k.classList.toggle('tentang-buka')));
     const ganti = e.target.closest('[data-klik-id]');
@@ -1909,6 +1917,11 @@ function rapikanTanggal(akar) {
     rupa.setAttribute('aria-label', (asli.getAttribute('aria-label') || 'Tanggal') + ' — tekan untuk memilih di kalender');
     rupa.value = _isoKeRupa(asli.value);
     if (asli.disabled) rupa.disabled = true;
+    /* PAKET 461 butir 18: kotak tanggal yang dibekukan atau dicairkan BELAKANGAN (Tanggal faktur pajak, PKP sejak)
+       ikut tampil beku atau aktif. Dulu hanya dibaca sekali saat dipasang, jadi kotaknya tetap tampak beku. */
+    if (typeof MutationObserver === 'function') {
+      new MutationObserver(() => { rupa.disabled = asli.disabled; }).observe(asli, { attributes: true, attributeFilter: ['disabled'] });
+    }
     bungkus.appendChild(rupa);
 
     const tombol = document.createElement('button');
@@ -2366,7 +2379,7 @@ const ISTILAH_LAZIM = {
       'Per produk': 'By Product', Kunjungan: 'Visits' },
     poin: { 'Peringkat cabang': 'Branch Ranking', 'Per petugas': 'By Staff', 'Rincian klaim': 'Claim Details' },
     keuangan: { 'Buku besar': 'General Ledger', 'Neraca saldo': 'Trial Balance', 'Laba Rugi': 'Profit & Loss',
-      Neraca: 'Balance Sheet', 'Kerugian persediaan': 'Inventory Loss' },
+      Neraca: 'Balance Sheet', 'Laporan Tahunan': 'Annual Report', 'Kerugian persediaan': 'Inventory Loss' },
     pulsa: { Shift: 'Shift', 'Sumber Saldo': 'Balance Sources', Laporan: 'Report', Saldo: 'Balance' },
     produksi: { 'Catat produksi': 'Record Production', 'Saldo aplikasi': 'App Balance', Laporan: 'Report', 'Nomor bahan': 'Serial Numbers' },
     cabang: { 'Daftar cabang': 'Branch List', 'Meja & lini usaha': 'Desks & Business Lines' },
@@ -2381,7 +2394,8 @@ const ISTILAH_LAZIM = {
 };
 /* Kata cari tambahan per tab (PAKET 448.8): bagian "Bobot peran" berganti nama jadi "Poin petugas" —
    ketikan "bobot" (nama lamanya) dan "rupiah per poin" tetap menemukannya. Tidak ditampilkan. */
-const KATA_CARI_TAB = { sistem: { 'Poin petugas': 'bobot peran rupiah per poin nilai poin' } };
+const KATA_CARI_TAB = { sistem: { 'Poin petugas': 'bobot peran rupiah per poin nilai poin' },
+  keuangan: { 'Laporan Tahunan': 'pajak pph spt sak emkm simulasi tahunan' } };   // PAKET 461
 /** Teks tab tanpa angka lencananya ("Gaji24" → "Slip gaji", bagian 551). */
 function teksTab(b) {
   const c = b.cloneNode(true);
@@ -2662,7 +2676,7 @@ function bangunNav() {
    - kata = nama menu, grup, tab, dan istilah Inggris ketiganya.
    Pencarian tidak boleh jadi jalan tahu adanya menu/tab yang tidak berhak dibuka. */
 const TAB_TERSARING = {
-  keuangan: (t) => t !== 'Kerugian persediaan' || bolehTabKerugian(),
+  keuangan: (t) => (t !== 'Kerugian persediaan' || bolehTabKerugian()) && (t !== 'Laporan Tahunan' || bolehTabTahunan()),
   pulsa: (t) => Admin.tabPulsaBoleh().some((x) => x[1] === t),
   kas: (t) => Admin.tabKasBoleh().some((x) => x[1] === t),
   sistem: (t) => Admin.bagianSistemBoleh(t),
@@ -4111,6 +4125,8 @@ const KunciLayar = (() => {
           if (nama === 'keydown') e.preventDefault();
         }
       }, { capture: true, passive: nama === 'wheel' || nama === 'touchstart' }));
+      /* Susulan v1.447.0: Safari di iPad mengabaikan user-scalable=no; cubitannya dibatalkan selama terkunci. */
+      ['gesturestart', 'gesturechange'].forEach((nama) => document.addEventListener(nama, (e) => { if (terkunci) e.preventDefault(); }, { passive: false }));
       setInterval(periksa, 30 * 1000);
       document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') periksa(); });
       $('#kunciBuka').addEventListener('click', buka);
@@ -4330,6 +4346,7 @@ async function mulaiSesi(d) {
      dropdownnya kosong dan penyaringnya tidak pernah muncul. */
   pasangPilihCabangLaporan();
   pasangTabKerugian();
+  pasangTabTahunan();
   Sync.mulai();
   Sync.tarikStok();
   /* Ditunda 15 detik (bagian 497): stok cabang lain boleh basi asal jamnya
@@ -4460,10 +4477,18 @@ function bacaSettingKeState() {
   const st = APP_STATE.setting || {};
   terapkanTema(st.tema);
   terapkanTeksBerjalan(st);
-  APP_STATE.pkp = String(st.pkp) === 'true';
+  /* PAKET 461: PKP dinilai pada TANGGAL hari ini (setelan pkp_mulai), bukan hanya nyala/mati —
+     nota sebelum tanggal pengukuhan tidak ber-PPN. */
+  const kini = new Date();
+  const hariIni = kini.getFullYear() + '-' + String(kini.getMonth() + 1).padStart(2, '0') + '-' + String(kini.getDate()).padStart(2, '0');
+  APP_STATE.pkp = PAJAK.pkpPada(st, hariIni);
   APP_STATE.tarifPpn = Number(st.tarif_ppn || 0);
+  APP_STATE.ppnTermasuk = String(st.ppn_termasuk) === 'true';
+  APP_STATE.ppnBebas = String(st.ppn_dipungut_kategori || '').split('|').map((x) => x.trim().toLowerCase()).filter(Boolean);
   const brs = $('#brsPpn');
   if (brs) brs.style.display = APP_STATE.pkp ? 'flex' : 'none';
+  /* PAKET 461: PPN di dalam harga tidak menambah total — labelnya menyebut itu. */
+  if (brs && brs.firstElementChild) brs.firstElementChild.textContent = APP_STATE.ppnTermasuk ? 'Termasuk PPN' : 'PPN';
 
   APP_STATE.klaimWajib = String(st.klaim_petugas_wajib) === 'true';
 
@@ -5097,7 +5122,7 @@ const KirimWa = (() => {
       [kepala, (nilai.tanggal + ' ' + nilai.jam).trim(), d.pelanggan ? 'Pelanggan: ' + d.pelanggan : ''],
       barisBarang(d.baris),
       ['Subtotal: Rp ' + angka(d.bruto), d.diskon > 0 ? 'Diskon: Rp ' + angka(d.diskon) : '',
-       d.ppn > 0 ? 'PPN: Rp ' + angka(d.ppn) : '', '*Total: Rp ' + angka(d.total) + '*'],
+       d.ppn > 0 ? (ppnDiDalamNota({ ppn: d.ppn, total: d.total, netto: d.bruto - d.diskon }) ? 'Termasuk PPN' : 'PPN') + ': Rp ' + angka(d.ppn) : '', '*Total: Rp ' + angka(d.total) + '*'],
       [kaki]
     ]);
   }
@@ -5131,7 +5156,8 @@ const KirimWa = (() => {
       [S.jumlahBarang ? S.jumlahBarang(n.item) : '',
        'Subtotal: Rp ' + angka(t.bruto), Number(t.diskon_item) > 0 ? 'Diskon item: Rp ' + angka(t.diskon_item) : '',
        Number(n.diskon_nota) > 0 ? 'Diskon nota: Rp ' + angka(n.diskon_nota) : '',
-       Number(n.ppn) > 0 ? 'PPN: Rp ' + angka(n.ppn) : '', '*Total: Rp ' + angka(n.total) + '*'],
+       Number(n.ppn) > 0 ? (ppnDiDalamNota({ ppn: n.ppn, total: n.total, ppn_termasuk: t.ppn_termasuk,
+         netto: (Number(t.bruto) || 0) - (Number(t.diskon_item) || 0) - (Number(n.diskon_nota) || 0) }) ? 'Termasuk PPN' : 'PPN') + ': Rp ' + angka(n.ppn) : '', '*Total: Rp ' + angka(n.total) + '*'],
       bayar,
       /* Cadangan SAMA dengan kertas (print.js): footer kosong tetap 'Terima kasih'. */
       perBaris(String(s.footer_struk || '').trim() || 'Terima kasih').map((x) => '_' + x + '_')
@@ -9356,8 +9382,10 @@ function tandaDihitung(d) {
 function pilihTabKeu(tab) {
   const peta = { labarugi: tampilkanLabaRugi, neraca: tampilkanNeraca,
                  neracasaldo: tampilkanNeracaSaldo,   /* bagian 518 */
-                 bukubesar: tampilkanBukuBesar, kerugian: tampilkanKerugianKeu };
+                 bukubesar: tampilkanBukuBesar, kerugian: tampilkanKerugianKeu,
+                 tahunan: tampilkanTahunan };   /* PAKET 461 */
   tandaDihitung(null);
+  modeTahunan(tab === 'tahunan');
   $$('#tabKeu button').forEach(b => b.classList.toggle('aktif', b.dataset.tabKeu === tab));
   if (!tab) return;
   keuTerakhir = peta[tab] || tampilkanLabaRugi;
@@ -9791,7 +9819,7 @@ async function bukaRincianNota(cabang, uuid, retur) {
   const brsR = (l, n, kelas) => `<tr${kelas ? ' class="' + kelas + '"' : ''}><td class="lbl" data-l="">${l}</td><td class="kanan" data-l="${esc(String(l).replace(/<[^>]*>/g, ''))}">${n}</td></tr>`;
   const ringkas = brsR('Subtotal', rp(d.subtotal)) +
     (d.diskon_nota ? brsR('Diskon nota' + (d.penyetuju_diskon ? ' <span class="petunjuk">disetujui ' + esc(d.penyetuju_diskon) + '</span>' : ''), '−' + rp(d.diskon_nota)) : '') +
-    (d.ppn ? brsR('PPN', rp(d.ppn)) : '') + brsR('Total', rp(d.total), 'tebal pisah');
+    (d.ppn ? brsR(d.ppn_termasuk ? 'Termasuk PPN' : 'PPN', rp(d.ppn)) : '') + brsR('Total', rp(d.total), 'tebal pisah');
   const bayar = d.bayar.length ? d.bayar.map(b => `<tr><td data-l="Metode">${esc(labelMetode(b.metode))}${b.referensi ? ' <span class="petunjuk">' + esc(b.referensi) + '</span>' : ''}</td>
       <td class="kanan" data-l="Nominal">${rp(b.jumlah)}</td></tr>`).join('') : '<tr><td colspan="2">Belum ada pembayaran tercatat.</td></tr>';
   /* PAKET 14.4 (ADR-0671): tiap retur menjelaskan kronologinya — kepala (nomor, waktu, jenis, petugas, alasan),
@@ -10205,6 +10233,369 @@ async function tampilkanNeraca() {
     await denganSimpananLap(w, 'neraca', par, () => API.neraca(par), gambarNeraca,
       () => tiket === _keuTiket && keuTerakhir === tampilkanNeraca);
   } catch (e) { if (tiket === _keuTiket) w.innerHTML = `<div class="pesan galat">${esc(e.message)}</div>`; }
+}
+
+/* ==================== LAPORAN TAHUNAN (PAKET 461 butir 1, 7, 9, 15, 16) ====================
+ * Tab sesudah Neraca. Dua pilihan di atas: tahun dan bagian. Selalu seluruh usaha (semua cabang, pulsa,
+ * dan unit ecer dari Accurate), jadi Periode dan Cabang disembunyikan selama tab ini terbuka.
+ *
+ * SATU jawaban server (API.laporanTahunan) untuk layar, dokumen A4, dan angka awal Simulasi pajak;
+ * barisnya disusun barisTahunan() — dipakai layar DAN kertas, supaya keduanya tidak pernah berbeda.
+ * Mengganti bagian tidak memanggil server lagi.
+ */
+let _ltData = null;      /* jawaban yang sedang tampil */
+let _simPajak = null;    /* isian Simulasi pajak selama tabnya terbuka; tidak pernah disimpan */
+const LT_BAGIAN = [['labarugi', 'Laba Rugi'], ['posisi', 'Posisi Keuangan'], ['modal', 'Modal'],
+                   ['catatan', 'Catatan'], ['pajak', 'Pajak'], ['simulasi', 'Simulasi pajak']];
+const LT_RINCI = [['kas', 'Kas dan bank'], ['piutang', 'Piutang'], ['persediaan', 'Persediaan'],
+                  ['tetap', 'Aset tetap'], ['utang_usaha', 'Utang usaha'], ['beban', 'Beban usaha']];
+const LT_KATA_BENTUK = { OP: 'orang pribadi ', PT_PERORANGAN: 'PT perorangan ', CV: 'CV ', PT: 'PT ' };
+const LT_KET_BENTUK = { OP: 'Tarif 5% sampai 35%, sesudah PTKP', PT_PERORANGAN: '22%, separuhnya untuk bagian omzet sampai Rp4,8 miliar',
+                        CV: 'Sama dengan PT perorangan', PT: 'Sama dengan PT perorangan' };
+
+/** Tab ini terbuka? Periode dan Cabang diganti Tahun dan Bagian. */
+function modeTahunan(nyala) {
+  const kartu = $('#layarKeuangan .kartu-kerja');
+  if (kartu) kartu.classList.toggle('mode-tahunan', !!nyala);
+}
+
+/** Hanya untuk yang boleh melihat semua cabang: laporannya seluruh usaha. */
+const bolehTabTahunan = () => !!APP_STATE.flag?.akses_lintas_cabang;
+function pasangTabTahunan() {
+  const b = $('#tabKeu button[data-tab-keu="tahunan"]');
+  if (b) b.classList.toggle('sembunyi', !bolehTabTahunan());
+}
+
+/**
+ * Baris satu bagian: [nama, nilai tahun ini, nilai tahun lalu, jenis]. jenis 1 = tebal, 2 = kepala
+ * kelompok. Tahun lalu null bila tidak ada pembandingnya. Dipakai layar dan A4.
+ */
+function barisTahunan(bagian, k, l) {
+  const B = (nama, f, jenis) => [nama, f(k), l ? f(l) : null, jenis || 0];
+  const ada = (f) => !!(f(k) || (l && f(l)));
+  if (bagian === 'labarugi') return [
+    B('Penjualan', (d) => d.lr.penjualan), B('Diskon dan retur', (d) => -d.lr.diskon_retur),
+    B('Penjualan bersih', (d) => d.lr.penjualan_bersih, 1),
+    B('Harga pokok penjualan', (d) => -d.lr.hpp), B('Laba kotor', (d) => d.lr.laba_kotor, 1),
+    B('Beban usaha', (d) => -d.lr.beban), B('Laba usaha', (d) => d.lr.laba_usaha, 1),
+    B('Pendapatan dan beban lain', (d) => d.lr.lain), B('Laba sebelum pajak', (d) => d.lr.laba_sebelum_pajak, 1),
+    B('Pajak penghasilan', (d) => -d.lr.pajak), B('Laba bersih', (d) => d.lr.laba_bersih, 1)];
+  if (bagian === 'modal') return [
+    B('Modal awal tahun', (d) => d.modal.awal), B('Laba bersih', (d) => d.modal.laba),
+    B('Prive', (d) => -d.modal.prive), B('Modal akhir tahun', (d) => d.modal.akhir, 1)];
+  if (bagian === 'posisi') {
+    const P = (nama, kunci, jenis) => B(nama, (d) => d.posisi[kunci], jenis);
+    const r = [['Aset', null, null, 2], P('Kas dan bank', 'kas'), P('Piutang', 'piutang'), P('Persediaan', 'persediaan'),
+               P('Biaya dibayar di muka', 'dimuka')];
+    if (ada((d) => d.posisi.ppn)) r.push(P('PPN yang bisa dikurangkan', 'ppn'));
+    r.push(P('Aset tetap', 'tetap'), P('Akumulasi penyusutan', 'akum'));
+    if (ada((d) => d.posisi.aset_lain)) r.push(P('Aset lain', 'aset_lain'));
+    r.push(P('Jumlah aset', 'jumlah_aset', 1), ['Liabilitas dan modal', null, null, 2], P('Utang usaha', 'utang_usaha'),
+           P('Beban yang masih harus dibayar', 'akrual'), P('Utang pajak', 'utang_pajak'));
+    if (ada((d) => d.posisi.liab_lain)) r.push(P('Liabilitas lain', 'liab_lain'));
+    r.push(P('Jumlah liabilitas', 'jumlah_liab', 1), P('Modal pemilik', 'modal'), P('Jumlah liabilitas dan modal', 'jumlah_lm', 1));
+    return r;
+  }
+  if (bagian === 'catatan') {
+    const r = [];
+    LT_RINCI.forEach(([kunci, judul]) => {
+      const a = (k.rinci && k.rinci[kunci]) || [], b = (l && l.rinci && l.rinci[kunci]) || [];
+      const nama = [...new Set(a.concat(b).map((x) => x[0]))];
+      if (!nama.length) return;
+      const nilai = (arr, n) => { const x = arr.find((y) => y[0] === n); return x ? x[1] : 0; };
+      const jumlah = (arr) => arr.reduce((s, x) => s + x[1], 0);
+      r.push([judul, null, null, 2]);
+      nama.forEach((n) => r.push([n, nilai(a, n), l ? nilai(b, n) : null, 0]));
+      r.push(['Jumlah', jumlah(a), l ? jumlah(b) : null, 1]);
+    });
+    return r;
+  }
+  return [];
+}
+
+/**
+ * Baris Perhitungan PPh satu tahun: [nama, jumlah, jenis]. rinci = true (A4) memuat tiap lapis tarif
+ * dan baris Penyesuaian fiskal; di layar lapisnya diringkas ke "PPh setahun".
+ */
+function barisPajakTahunan(k, rinci) {
+  const p = k.pajak, r = [];
+  (p.langkah || []).forEach((x, i) => {
+    if (/^Lapis /.test(x[0])) { if (rinci) r.push([x[1], x[2], 0]); return; }
+    r.push([x[0], x[2], x[3] ? 1 : 0]);
+    if (rinci && i === 0 && p.cara !== 'FINAL') r.push(['Penyesuaian fiskal', 0, 0]);
+  });
+  /* Banding butir A: PPh tahun lalu yang belum dibayar ikut ditagih tahun ini; yang disetor = isian 2026 +
+     pembayaran lewat akun Utang PPh. */
+  if (p.sisa_lalu) r.push(['Sisa tahun sebelumnya', p.sisa_lalu, 0]);
+  if (p.disetor) r.push(['PPh yang sudah disetor', -p.disetor, 0]);
+  r.push([p.kurang < 0 ? 'Lebih bayar' : 'Kurang bayar', Math.abs(p.kurang), 1]);
+  return r;
+}
+/** Baris PPN setahun (butir 14), atau [] bila tidak ada PPN di tahun itu. */
+function barisPpnTahunan(k) {
+  const n = k.ppn || {};
+  if (!n.keluaran && !n.masukan) return [];
+  return [['PPN keluaran', n.keluaran, 0], ['PPN masukan berfaktur pajak', -n.dikurangkan, 0],
+          [n.setor < 0 ? 'PPN lebih bayar' : 'PPN yang disetor', Math.abs(n.setor), 1]];
+}
+
+const ltDaftarBulan = (a) => { const n = a.map((p) => KAL_BULAN[Number(String(p).slice(5, 7)) - 1]);
+  return (n.length > 2 ? n.slice(0, -1).join(', ') + ', dan ' + n[n.length - 1] : n.join(' dan ')) + ' ' + String(a[0]).slice(0, 4); };
+/** Tanggal posisi: akhir bulan terakhir yang dihitung, atau hari ini bila bulannya masih berjalan. */
+const ltTanggalPosisi = (k) => { if (k.berjalan) return tanggalLokal(); const [y, m] = String(k.sampai).split('-').map(Number);
+  return k.sampai + '-' + String(new Date(y, m, 0).getDate()).padStart(2, '0'); };
+const ltBulanSebelum = (p) => { const [y, m] = String(p).split('-').map(Number); return m > 1 ? y + '-' + String(m - 1).padStart(2, '0') : (y - 1) + '-12'; };
+
+/** Kalimat di atas tabel: yang belum masuk dan yang tidak sama DITULIS, tidak ditutup baris penyeimbang. */
+function pesanTahunan(bagian, d) {
+  const k = d.kini, T = d.tahun, p = [];
+  if (k.perlu_isi) p.push('Angka Januari sampai Juli 2026 belum diisi, jadi laporan ini baru memuat Agustus sampai Desember.' +
+    (bolehIzin('setting', 'ubah') ? ' <button type="button" class="tautan-tentang" data-lt="isi">Isi sekarang</button>' : ''));
+  if (bagian === 'posisi') {
+    const harap = k.berjalan ? ltBulanSebelum(k.sampai) : k.sampai;
+    if (!k.neraca_ecer) p.push('Angka ecer dari Accurate belum masuk untuk ' + esc(teksBulan(harap)) + '.');
+    else if (k.neraca_ecer < harap) p.push('Angka ecer dari Accurate baru sampai ' + esc(teksBulan(k.neraca_ecer)) + '.');
+    if (Math.abs(k.rk.selisih) >= 1) p.push('R/K Unit Ecer di POS ' + rp(k.rk.pos) + ', R/K Grosir di Accurate ' + rp(k.rk.ecer) + ': selisih ' + rp(Math.abs(k.rk.selisih)) + '.');
+    if (Math.abs(k.posisi.selisih) >= 1) p.push('Jumlah aset belum sama dengan jumlah liabilitas dan modal: selisih ' + rp(Math.abs(k.posisi.selisih)) + '.');
+  } else if (k.ecer_belum && k.ecer_belum.length) p.push('Angka ecer dari Accurate belum masuk untuk ' + esc(ltDaftarBulan(k.ecer_belum)) + '.');
+  if (bagian === 'modal' && Math.abs(k.modal.selisih) >= 1) p.push('Modal akhir tahun berbeda ' + rp(Math.abs(k.modal.selisih)) + ' dari Modal pemilik di Posisi Keuangan.');
+  if (bagian === 'pajak' && k.pajak.pph === null) p.push('Bentuk usaha belum dipilih, jadi pajak belum masuk laporan. <button type="button" class="tautan-tentang" data-lt="atur">Buka Pengaturan pajak</button>');
+  if (bagian === 'pajak' && k.ppn && k.ppn.belum_faktur) p.push('PPN masukan ' + rp(k.ppn.belum_faktur) + ' belum bernomor faktur pajak, jadi belum dikurangkan.');
+  return p.map((x) => '<p class="pesan peringatan lt-pesan">' + x + '</p>').join('');
+}
+
+const ltKepala = (a) => '<thead><tr>' + a.map((x, i) => '<th' + (i ? ' class="angka"' : '') + '>' + esc(x) + '</th>').join('') + '</tr></thead>';
+const ltSel = (n) => '<td class="angka">' + (n == null ? '' : rp(n)) + '</td>';
+/** Tabel tiga kolom (atau dua bila tanpa pembanding); di HP tegak tetap tabel (kelas lt). */
+function tabelTahunan(baris, kepala) {
+  const dua = kepala.length === 2;
+  return '<div class="gulir-x"><table class="lt" data-hp="tetap">' + ltKepala(kepala) + '<tbody>' + baris.map((r) => r[3] === 2
+    ? '<tr class="kepala-lt"><td colspan="' + kepala.length + '">' + esc(r[0]) + '</td></tr>'
+    : '<tr' + (r[3] ? ' class="tebal"' : '') + '><td>' + esc(r[0]) + '</td>' + ltSel(r[1]) + (dua ? '' : ltSel(r[2])) + '</tr>').join('') + '</tbody></table></div>';
+}
+
+/** Tiga alinea tetap Catatan atas Laporan Keuangan (butir 15): [judul, isi]. */
+function alineaCatatan(bentuk) {
+  return [['Umum', 'Usaha ' + (LT_KATA_BENTUK[bentuk] || '') + 'yang menjual pulsa, kartu perdana, dan aksesori ponsel. Laporan mencakup seluruh cabang, termasuk unit ecer.'],
+          ['Dasar penyusunan', 'Laporan disusun menurut SAK EMKM, dengan dasar akrual, biaya historis, dan kelangsungan usaha.'],
+          ['Kebijakan akuntansi', 'Persediaan dinilai dengan metode FIFO. Aset tetap disusutkan dengan metode garis lurus. Pendapatan diakui saat barang diserahkan.']];
+}
+
+function isiPilihanTahunan(d) {
+  const sel = $('#ltTahun');
+  if (!sel) return;
+  const daftar = (d && d.daftar_tahun && d.daftar_tahun.length) ? d.daftar_tahun : [String(new Date().getFullYear())];
+  const kini = (d && d.tahun) || sel.value || daftar[0];
+  const html = daftar.map((t) => '<option value="' + esc(t) + '">Tahun ' + esc(t) + '</option>').join('');
+  if (sel.dataset.isi !== html) { sel.innerHTML = html; sel.dataset.isi = html; }
+  sel.value = daftar.indexOf(kini) >= 0 ? kini : daftar[0];
+}
+
+async function tampilkanTahunan() {
+  const w = $('#hasilKeuangan');
+  const tiket = ++_keuTiket;
+  if (!$('#ltTahun').value) isiPilihanTahunan(null);
+  const par = { tahun: $('#ltTahun').value };
+  if (!bacaSimpanLap('laporan_tahunan', par)) Rangka.pasang(w, rangkaLaporan());
+  const sah = () => tiket === _keuTiket && keuTerakhir === tampilkanTahunan && $('#ltTahun').value === par.tahun;
+  try {
+    await denganSimpananLap(w, 'laporan_tahunan', par, () => API.laporanTahunan(par), (d) => {
+      _ltData = d;
+      if (_simPajak && _simPajak.tahun !== d.tahun) _simPajak = null;
+      isiPilihanTahunan(d);
+      gambarTahunan();
+    }, sah);
+  } catch (e) { if (sah()) w.innerHTML = `<div class="kartu"><div class="pesan galat">${esc(e.message)}</div></div>`; }
+}
+
+/** Gambar bagian yang dipilih dari jawaban yang sudah ada — tanpa panggilan server. */
+function gambarTahunan() {
+  const w = $('#hasilKeuangan'), d = _ltData;
+  if (!d || !d.kini) return;
+  const bagian = $('#ltBagian').value || 'labarugi';
+  if (bagian === 'simulasi') return gambarSimulasiPajak(w, d);
+  const k = d.kini, l = d.lalu, T = d.tahun, luas = 'Seluruh usaha, termasuk ecer';
+  const kepala = l ? ['Keterangan', T, l.tahun] : ['Keterangan', T];
+  let ket = ['Tahun ' + esc(T), luas], isi = '', kaki = '';
+  if (bagian === 'posisi') ket = ['Per ' + esc(tglTampil(ltTanggalPosisi(k))), luas];
+  else if (bagian === 'modal') ket = ['Perubahan modal tahun ' + esc(T), luas];
+  if (bagian === 'pajak') {
+    if (k.pajak.pph === null) {
+      ket = ['Tahun ' + esc(T), 'Perkiraan dari laba Rp' + esc(ribuan(k.pajak.laba)) + ' dan omzet Rp' + esc(ribuan(k.pajak.omzet))];
+      isi = '<div class="gulir-x"><table class="lt" data-hp="tetap">' + ltKepala(['Bentuk usaha', 'Perkiraan PPh setahun']) + '<tbody>' +
+        k.pajak.perkiraan.map((x) => '<tr><td>' + esc(PAJAK.NAMA_BENTUK[x.bentuk]) + '<small class="ket-total">' + esc(LT_KET_BENTUK[x.bentuk] || '') + '</small></td>' + ltSel(x.pph) + '</tr>').join('') + '</tbody></table></div>';
+      kaki = '<p class="petunjuk lt-kaki">Hanya PPh usaha. Gaji pemilik dan pembagian laba belum dihitung.</p>';
+    } else {
+      ket = ['Tahun ' + esc(T), esc(PAJAK.NAMA_BENTUK[k.pajak.bentuk]) + ', ' + (k.pajak.cara === 'FINAL' ? 'final 0,5%' : 'tarif umum')];
+      isi = tabelTahunan(barisPajakTahunan(k, false).map((r) => [r[0], r[1], null, r[2]]), ['Keterangan', 'Jumlah']);
+      kaki = '<p class="petunjuk lt-kaki">Perkiraan dari pembukuan. Periksa bersama konsultan pajak sebelum menyetor dan melapor.</p>';
+    }
+    const ppn = barisPpnTahunan(k);
+    if (ppn.length) isi += '<h4 class="lt-judul">PPN</h4>' + tabelTahunan(ppn.map((r) => [r[0], r[1], null, r[2]]), ['Keterangan', 'Jumlah']);
+  } else {
+    isi = tabelTahunan(barisTahunan(bagian, k, l), kepala);
+    if (bagian === 'catatan') isi = '<div class="lt-alinea">' + alineaCatatan(k.pajak.bentuk).map((x) => '<h4>' + esc(x[0]) + '</h4><p>' + esc(x[1]) + '</p>').join('') +
+      '<h4 class="lt-judul">Rincian akun</h4></div>' + isi;
+  }
+  const bisaUbahIsi = T === '2026' && k.isi_2026 && bolehIzin('setting', 'ubah');
+  w.innerHTML = '<i class="sumber-unduh" hidden data-unduh-cetak="tahunan"' + (bisaUbahIsi ? ' data-ubah-isi="1"' : '') + '></i>' +
+    '<div class="kartu laporan-uang laporan-sempit isi-kerja" id="kartuTahunan" data-lt-bagian="' + esc(bagian) + '">' +
+    '<div class="bar-alat"><h3 class="judul-tab">Laporan Tahunan ' + esc(T) + '</h3></div>' +
+    barisKet(ket) + pesanTahunan(bagian, d) + isi + kaki + '</div>';
+}
+
+/* ---------- Simulasi pajak (butir 9): untuk belajar. Tidak menyimpan, tidak menjurnal, tanpa Ekspor. ---------- */
+const SIM_JENIS = { pph: ['PPh usaha', 'Pajak atas laba usaha, dibayar pemilik atau badan usahanya.'],
+                    ppn: ['PPN', 'Pajak titipan pembeli. Yang disetor selisihnya, hanya bila sudah PKP. Pulsa dan perdana tidak ikut.'],
+                    pph21: ['PPh 21 karyawan', 'Pajak gaji karyawan. Toko memotong dari gaji lalu menyetorkannya.'] };
+
+/** Langkah hitung satu simulasi: [nama, cara hitung, jumlah, tebal]. Penghitungnya PAJAK — sama dengan laporan dan slip gaji. */
+function langkahSimulasi(s) {
+  const rb = PAJAK.ribuan;
+  if (s.jenis === 'ppn') {
+    const t = s.tarif, kel = PAJAK.ppn(s.ppn.jual, t, true), mas = PAJAK.ppn(s.ppn.beli, t, false), sel = kel - mas;
+    return [['PPN keluaran', PAJAK.persen(t) + '/' + PAJAK.persen(100 + t) + ' × ' + rb(s.ppn.jual) + ', PPN di dalam harga jual', kel, 0],
+            ['PPN masukan', PAJAK.persen(t) + '% × ' + rb(s.ppn.beli) + ', sudah dibayar ke supplier', -mas, 0],
+            sel < 0 ? ['PPN lebih bayar', 'Masukan lebih besar, bisa dipakai bulan berikutnya', -sel, 1]
+                    : ['PPN yang disetor', 'Keluaran dikurangi masukan', sel, 1]];
+  }
+  if (s.jenis === 'pph21') {
+    const g = Math.max(0, s.pph21.gaji), st = s.pph21.status, b = PAJAK.pph21Bulan(g, st);
+    const a = PAJAK.pph21Akhir({ brutoSetahun: g * 12, bulan: 12, status: st, sudahDipotong: b.pph * 11 });
+    const lapis = (a.lapis || []).map((x) => x.tarif + '% × ' + rb(x.dasar)).join(' + ') || 'Gaji setahun tidak melebihi PTKP';
+    return [['Potongan Januari sampai November', b.ket + ', tiap bulan', b.pph, 0],
+            ['Gaji setahun', '12 × ' + rb(g), g * 12, 0],
+            ['Biaya jabatan', '5% dari gaji, paling banyak 6.000.000', -a.biayaJabatan, 0],
+            ['PTKP', st, -a.ptkp, 0],
+            ['Penghasilan kena pajak', 'Gaji setahun dikurangi keduanya', a.pkp, 1],
+            ['PPh 21 setahun', lapis, a.setahun, 0],
+            ['Potongan Desember', 'Setahun dikurangi yang sudah dipotong 11 bulan', a.pph, 1]];
+  }
+  return PAJAK.pphUsaha({ bentuk: s.pph.bentuk, cara: 'UMUM', ptkp: s.pph.ptkp, laba: s.pph.laba, omzet: s.pph.omzet }).langkah;
+}
+
+/** Angka awal simulasi dari pembukuan tahun yang dibuka (bila ada); sesudah itu bebas diganti. */
+function simulasiAwal(d) {
+  const k = d.kini, t = Number(d.tarif_ppn) > 0 ? Number(d.tarif_ppn) : 11, n = k.ppn || {};
+  return { tahun: d.tahun, jenis: 'pph', tarif: t,
+    pph: { laba: k.pajak.laba, omzet: k.pajak.omzet, bentuk: k.pajak.bentuk || 'OP', ptkp: k.pajak.ptkp },
+    ppn: { jual: n.keluaran > 0 ? Math.round(n.keluaran * (100 + t) / t) : 0, beli: n.dikurangkan > 0 ? Math.round(n.dikurangkan * 100 / t) : 0 },
+    pph21: { gaji: 0, status: 'TK/0' } };
+}
+
+function gambarSimulasiPajak(w, d) {
+  if (!_simPajak || _simPajak.tahun !== d.tahun) _simPajak = simulasiAwal(d);
+  const s = _simPajak, J = SIM_JENIS[s.jenis];
+  const grup = (label, isi) => '<div class="grup"><label>' + esc(label) + '</label>' + isi + '</div>';
+  const uang = (label, bagian, kunci) => grup(label, '<input type="text" inputmode="numeric" class="uang" data-sim="' + bagian + '.' + kunci +
+    '" aria-label="' + esc(label) + '" value="' + esc(ribuan(s[bagian][kunci])) + '">');
+  const pilih = (label, bagian, kunci, daftar, nama, beku) => grup(label, '<select data-sim="' + bagian + '.' + kunci + '" aria-label="' + esc(label) + '"' + (beku ? ' disabled' : '') + '>' +
+    daftar.map((v) => '<option value="' + esc(v) + '"' + (v === s[bagian][kunci] ? ' selected' : '') + '>' + esc(nama(v)) + '</option>').join('') + '</select>');
+  const isian = s.jenis === 'ppn' ? uang('Penjualan termasuk PPN', 'ppn', 'jual') + uang('Pembelian berfaktur pajak', 'ppn', 'beli')
+    : s.jenis === 'pph21' ? uang('Gaji sebulan', 'pph21', 'gaji') + pilih('Status PTKP', 'pph21', 'status', PAJAK.STATUS_PTKP, (v) => v)
+    : uang('Laba sebelum pajak', 'pph', 'laba') + uang('Omzet setahun', 'pph', 'omzet') +
+      pilih('Bentuk usaha', 'pph', 'bentuk', PAJAK.BENTUK.filter(Boolean), (v) => PAJAK.NAMA_BENTUK[v]) +
+      pilih('Status PTKP', 'pph', 'ptkp', PAJAK.STATUS_PTKP, (v) => v, s.pph.bentuk !== 'OP');
+  w.innerHTML = '<div class="kartu laporan-uang laporan-sempit isi-kerja" id="kartuTahunan" data-lt-bagian="simulasi">' +
+    '<div class="bar-alat"><h3 class="judul-tab">' + esc(J[0]) + '</h3></div>' +
+    barisKet([esc(J[1]) + ' Angka di sini hanya untuk mencoba dan tidak masuk pembukuan.']) +
+    '<div class="sim" id="simIsian">' + grup('Pajak yang dicoba', '<select data-sim="jenis" aria-label="Pajak yang dicoba">' +
+      Object.keys(SIM_JENIS).map((j) => '<option value="' + j + '"' + (j === s.jenis ? ' selected' : '') + '>' + esc(SIM_JENIS[j][0]) + '</option>').join('') + '</select>') + isian + '</div>' +
+    '<div class="gulir-x"><table class="lt" data-hp="tetap">' + ltKepala(['Langkah', 'Jumlah']) + '<tbody id="simHasil"></tbody></table></div></div>';
+  gambarHasilSimulasi();
+}
+function gambarHasilSimulasi() {
+  const t = $('#simHasil');
+  if (!t || !_simPajak) return;
+  t.innerHTML = langkahSimulasi(_simPajak).map((x) => '<tr' + (x[3] ? ' class="tebal"' : '') + '><td>' + esc(x[0]) +
+    '<small class="ket-total">' + esc(x[1]) + '</small></td>' + ltSel(x[2]) + '</tr>').join('');
+}
+/** Isian simulasi berubah: jenis atau bentuk usaha menggambar ulang isiannya; angka hanya menghitung ulang. */
+function ubahSimulasi(el) {
+  const s = _simPajak, kunci = el && el.dataset.sim;
+  if (!s || !kunci || !_ltData) return;
+  if (kunci === 'jenis') { s.jenis = SIM_JENIS[el.value] ? el.value : 'pph'; return gambarSimulasiPajak($('#hasilKeuangan'), _ltData); }
+  const [bagian, k] = kunci.split('.');
+  if (!s[bagian]) return;
+  s[bagian][k] = el.tagName === 'SELECT' ? el.value : angkaDari(el.value);
+  if (kunci === 'pph.bentuk') return gambarSimulasiPajak($('#hasilKeuangan'), _ltData);
+  gambarHasilSimulasi();
+}
+
+/* ---------- Angka Januari sampai Juli 2026 (butir 16): setelan, bukan jurnal ---------- */
+const ISI_2026 = [['penjualan', 'Penjualan sebelum diskon *', 'Ini yang menentukan batas omzet Rp4,8 miliar.'], ['diskon_retur', 'Diskon dan retur'],
+                  ['hpp', 'Harga pokok penjualan'], ['beban', 'Beban usaha'], ['lain', 'Pendapatan dan beban lain'], ['prive', 'Prive'],
+                  ['pph_disetor', 'PPh yang sudah disetor']];
+function bukaIsi2026() {
+  if (!bolehIzin('setting', 'ubah')) return;
+  const lama = (_ltData && _ltData.tahun === '2026' && _ltData.kini.isi_2026) || {};
+  const kotak = ([k, label, bantu]) => '<div class="grup"><label for="i26_' + k + '">' + esc(label) + '</label>' +
+    '<input type="text" inputmode="numeric" class="uang" id="i26_' + k + '" autocomplete="off" value="' + (lama[k] ? esc(ribuan(lama[k])) : '') + '">' +
+    (bantu ? '<p class="petunjuk" style="margin:4px 0 0">' + esc(bantu) + '</p>' : '') + '</div>';
+  const dua = (a, b) => '<div class="baris2">' + kotak(a) + kotak(b) + '</div>';
+  Admin.panel('Angka Januari–Juli 2026',
+    '<div id="borangIsi2026"><p class="petunjuk" style="margin-top:0">Pembukuan di aplikasi mulai Agustus 2026. Isi jumlah tujuh bulan sebelumnya untuk seluruh usaha: semua cabang, pulsa, dan ecer.</p>' +
+    kotak(ISI_2026[0]) + dua(ISI_2026[1], ISI_2026[2]) + dua(ISI_2026[3], ISI_2026[4]) + dua(ISI_2026[5], ISI_2026[6]) +
+    '<p class="petunjuk">Hanya untuk Laporan Tahunan 2026. Tidak membuat jurnal dan tidak mengubah stok, kas, atau laporan bulanan.</p></div>',
+    `<button class="tombol" data-tutup="1">${ikonAksi('batal')}<span>Batal</span></button>
+     <button type="button" class="tombol utama" id="btnSimpanIsi2026">${ikonAksi('simpan')}<span>Simpan</span></button>`);
+  Admin.jagaIsianPanel();
+}
+async function simpanIsi2026() {
+  const d = {};
+  ISI_2026.forEach(([k]) => { d[k] = angkaDari(($('#i26_' + k) || {}).value); });
+  if (!(d.penjualan > 0)) return Admin.toast('Penjualan sebelum diskon wajib diisi.', 'galat');
+  if (ISI_2026.some(([k]) => k !== 'lain' && d[k] < 0)) return Admin.toast('Hanya "Pendapatan dan beban lain" yang boleh minus.', 'galat');
+  try {
+    await API.tugas(() => API.simpanIsi2026(d));
+    buangSimpanLap('laporan_tahunan', { tahun: '2026' });
+    buangSimpanLap('laporan_tahunan', { tahun: '2027' });   /* pembanding 2027 memakai angka 2026 */
+    $('#modalUmum')._isianAwal = null;
+    Admin.tutupModal();
+    Admin.toast('Angka Januari sampai Juli 2026 tersimpan.', 'sukses');
+    if (keuTerakhir === tampilkanTahunan) tampilkanTahunan();
+  } catch (e) { Admin.toast(e.message, 'galat'); }
+}
+
+/* ---------- Dokumen A4 (butir 1): empat bagian, tiap bagian mulai di halaman baru ---------- */
+function cetakTahunan() {
+  const d = _ltData;
+  if (!d || !d.kini || $('#hasilKeuangan').dataset.basi) return Admin.toast('Tunggu laporannya selesai dimuat.', 'galat');
+  const k = d.kini, l = d.lalu, T = d.tahun, s = APP_STATE.setting || {};
+  const f = (x) => x == null ? '' : (x < 0 ? '(' + ribuan(Math.abs(Math.round(x))) + ')' : ribuan(Math.round(x)));
+  const tabel = (baris, kepala) => '<table class="isi"><thead><tr>' + kepala.map((x, i) => '<th' + (i ? ' class="n"' : '') + '>' + esc(x) + '</th>').join('') + '</tr></thead><tbody>' +
+    baris.map((r) => r[3] === 2 ? '<tr><td colspan="' + kepala.length + '"><b>' + esc(r[0]) + '</b></td></tr>'
+      : '<tr><td>' + (r[3] ? '<b>' : '') + esc(r[0]) + (r[3] ? '</b>' : '') + '</td>' + [r[1], r[2]].slice(0, kepala.length - 1).map((v) => '<td class="n">' + (r[3] ? '<b>' : '') + f(v) + (r[3] ? '</b>' : '') + '</td>').join('') + '</tr>').join('') + '</tbody></table>';
+  const kol = (awal) => l ? [awal, T, l.tahun] : [awal, T];
+  const usaha = '<h1>' + esc(String(s.nama_usaha || 'SINDIKAT KARTU').toUpperCase()) + '</h1>' + (s.alamat_usaha ? '<p class="sub">' + esc(s.alamat_usaha) + '</p>' : '');
+  const akhir = tglTampil(ltTanggalPosisi(k));
+  const judul = (j, sub) => '<h2 class="judul-dok">' + esc(j) + '</h2><p class="sub">' + esc(sub) + ', dalam rupiah</p>';
+  const catatan = (teks) => teks.length ? '<div class="catatan">' + teks.map((x) => '<p>' + x + '</p>').join('') + '</div>' : '';
+  const teksPesan = (bagian) => [...new DOMParser().parseFromString(pesanTahunan(bagian, d), 'text/html').querySelectorAll('p')]
+    .map((p) => { p.querySelectorAll('button').forEach((b) => b.remove()); return esc(p.textContent.trim()); });
+  const posisi = barisTahunan('posisi', k, l), batas = posisi.findIndex((r) => r[0] === 'Liabilitas dan modal');
+  const pajak = k.pajak.pph === null
+    ? tabel(k.pajak.perkiraan.map((x) => [PAJAK.NAMA_BENTUK[x.bentuk], x.pph, null, 0]), ['Bentuk usaha', 'Perkiraan PPh setahun']) +
+      catatan(['Bentuk usaha belum dipilih, jadi pajak belum masuk laporan. Angka di atas perkiraan PPh usaha untuk tiap bentuk usaha.'])
+    : tabel(barisPajakTahunan(k, true).map((r) => [r[0], r[1], null, r[2]]), ['Keterangan', 'Jumlah']);
+  const ppn = barisPpnTahunan(k);
+  const hal = [
+    usaha + judul('Laporan Laba Rugi', 'Tahun yang berakhir ' + akhir) + catatan(teksPesan('labarugi')) + tabel(barisTahunan('labarugi', k, l), kol('Keterangan')) +
+      judul('Laporan Perubahan Modal', 'Tahun yang berakhir ' + akhir) + catatan(teksPesan('modal').filter((x) => /Modal akhir/.test(x))) + tabel(barisTahunan('modal', k, l), kol('Keterangan')),
+    usaha + judul('Laporan Posisi Keuangan', 'Per ' + akhir) + catatan(teksPesan('posisi')) +
+      tabel(posisi.slice(1, batas), kol('Aset')) + tabel(posisi.slice(batas + 1), kol('Liabilitas dan modal')),
+    usaha + judul('Catatan atas Laporan Keuangan', 'Tahun yang berakhir ' + akhir) +
+      alineaCatatan(k.pajak.bentuk).map((x, i) => '<h3>' + (i + 1) + '. ' + esc(x[0]) + '</h3><p>' + esc(x[1]) + '</p>').join('') +
+      '<h3>4. Rincian akun</h3>' + tabel(barisTahunan('catatan', k, l), kol('Keterangan')),
+    usaha + judul('Perhitungan Pajak Penghasilan', 'Tahun pajak ' + T) + pajak +
+      (ppn.length ? '<h3>PPN</h3>' + tabel(ppn.map((r) => [r[0], r[1], null, r[2]]), ['Keterangan', 'Jumlah']) + catatan(teksPesan('pajak').filter((x) => /faktur pajak/.test(x))) : '') +
+      catatan(['Perkiraan dari pembukuan. Periksa bersama konsultan pajak sebelum menyetor dan melapor.'])];
+  let jendela;
+  try { jendela = Struk.bukaJendelaDokumen('Laporan Tahunan ' + T); }
+  catch (e) { return Admin.toast(e.message, 'galat'); }
+  Struk.isiJendelaDokumen(jendela, 'Laporan Tahunan ' + T,
+    hal.map((x, i) => '<section class="bagian"' + (i ? ' style="break-before:page;page-break-before:always;margin-top:0"' : '') + '>' + x + '</section>').join('') +
+    '<div class="kaki">' + esc(String(s.nama_usaha || 'Sindikat Kartu')) + ' · v' + esc(CONFIG.VERSI) + ' · Laporan Tahunan ' + esc(T) + '</div>');
 }
 
 /* NERACA SALDO (bagian 518): per akun saldo awal, mutasi debit/kredit, saldo
@@ -12180,7 +12571,22 @@ function pasangEvent() {
      keduanya di luar hasil (ADR-0649). Sebelumnya butir ⋮ HP juga di luar hasil dan tidak mencetak apa pun. */
   $('#layarKeuangan').addEventListener('click', e => {
     if (e.target.closest('#btnCetakKerugian, [data-cetak-kerugian]') && !document.body.classList.contains('tunggu')) cetakKerugianKeu();
+    /* PAKET 461, tab Laporan Tahunan: Cetak A4, Isi/Ubah angka Januari–Juli 2026, Buka Pengaturan pajak. */
+    const lt = e.target.closest('[data-lt], [data-lt-cetak], [data-lt-isi]');
+    if (lt && !document.body.classList.contains('tunggu')) {
+      const grup = lt.closest('.ekspor');
+      if (grup) { grup.classList.remove('buka'); grup.querySelector('[data-ekspor-buka]')?.setAttribute('aria-expanded', 'false'); }
+      if (lt.dataset.lt === 'atur') location.hash = '#/sistem/pajak';
+      else if (lt.dataset.lt === 'isi' || lt.hasAttribute('data-lt-isi')) bukaIsi2026();
+      else cetakTahunan();
+    }
   });
+  /* Tahun berganti = muat dari server; bagian berganti = gambar ulang dari jawaban yang sudah ada. */
+  $('#ltTahun').addEventListener('change', () => { if (keuTerakhir === tampilkanTahunan) tampilkanTahunan(); });
+  $('#ltBagian').innerHTML = LT_BAGIAN.map(([v, n]) => `<option value="${v}">${n}</option>`).join('');
+  $('#ltBagian').addEventListener('change', () => { if (keuTerakhir === tampilkanTahunan) (_ltData && !$('#hasilKeuangan').dataset.basiGalat ? gambarTahunan() : tampilkanTahunan()); });
+  $('#hasilKeuangan').addEventListener('input', (e) => { if (e.target.closest('#simIsian input[data-sim]')) ubahSimulasi(e.target); });
+  $('#modalUmum').addEventListener('click', (e) => { if (e.target.closest('#btnSimpanIsi2026') && !document.body.classList.contains('tunggu')) simpanIsi2026(); });
   $('#tabKeu').addEventListener('click', e => {
     const t = e.target.closest('[data-tab-keu]');
     if (t) pilihTabKeu(t.dataset.tabKeu);
@@ -12228,6 +12634,7 @@ function pasangEvent() {
   });
   $('#hasilKeuangan').addEventListener('change', e => {
     if (e.target.id === 'bbAkun') { _bbAkun = e.target.value; tampilkanBukuBesar(); }
+    if (e.target.closest('#simIsian select[data-sim]')) ubahSimulasi(e.target);
   });
   /* Klik baris → sumber (bagian 538). Satu pendengar di dokumen: baris akun ada
      di layar Keuangan, COA, Kas & Bank, dan Konsolidasi. Klik pada tombol, menu ⋮
