@@ -567,6 +567,8 @@
           <!-- PAKET 461: pengganti Periode dan Cabang selama tab Laporan Tahunan terbuka (kelas mode-tahunan). -->
           <div class="kendali-tetap hanya-tahunan"><label>Tahun</label><select id="ltTahun" aria-label="Tahun"></select></div>
           <div class="kendali-tetap hanya-tahunan"><label>Bagian</label><select id="ltBagian" aria-label="Bagian"></select></div>
+          <!-- PAKET 462.7: cara MELIHAT Laba Rugi dan Posisi Keuangan. Pajak dan cetakan A4 selalu seluruh usaha. -->
+          <div class="kendali-tetap hanya-tahunan lt-cakupan"><label>Cakupan</label><select id="ltCakupan" aria-label="Cakupan"></select></div>
           <!-- PAKET 11.3 (ADR-0649), > 620 px: jam hitungan + "Hitung ulang" (ikon, PAKET 445.2) dan Ekspor/Cetak A4 tab yang
                terbuka, rata kanan di baris ini. Ekspor diisi segarkanUnduh (app.js) dari penanda di hasil laporan. -->
           <div class="segar-keu tanpa-cetak" id="keuSegar">
@@ -1196,7 +1198,7 @@
         <div class="kartu">
           <h3>B8c. Laporan Tahunan &amp; pajak</h3>
           <p>Tab <strong>Laporan Tahunan</strong> di Laporan Keuangan menyusun laporan setahun untuk <strong>seluruh usaha, termasuk ecer</strong>: Laba Rugi, Neraca, Perubahan modal, dan bagian Pajak. Angka grosir dibaca dari buku aplikasi ini, angka ecer dari file Accurate yang sudah di-upload. Kalau angka ecer suatu bulan belum masuk, kalimat di atas laporannya menyebut bulan yang kurang. <strong>Simulasi</strong> menghitung perkiraan pajak dari angka yang diketik sendiri, tanpa mengubah pembukuan. <strong>Ekspor › Cetak A4</strong> menyusun dokumen laporannya.</p>
-          <p class="petunjuk">Untuk tahun 2026, angka Januari sampai Juli diisi sekali lewat <strong>Isi sekarang</strong> (sesudah terisi: titik tiga › Ubah angka Januari–Juli 2026), karena pembukuan di aplikasi ini baru mulai Agustus 2026. Bagian Pajak baru terisi sesudah <strong>bentuk usaha</strong> dipilih di Pengaturan Sistem › Pajak &amp; pembukuan; selama belum dipilih, pajak tidak masuk laporan dan tidak masuk pembukuan.</p>
+          <p class="petunjuk">Untuk tahun 2026, angka Januari sampai Juli diisi sekali lewat <strong>Isi sekarang</strong> (sesudah terisi: titik tiga › Ubah angka Januari–Juli 2026), karena pembukuan di aplikasi ini baru mulai Agustus 2026. Bagian Pajak baru terisi sesudah <strong>bentuk usaha</strong> dipilih di Pengaturan Sistem › Pajak &amp; pembukuan; selama belum dipilih, pajak tidak masuk laporan dan tidak masuk pembukuan. Pilihan <strong>Cakupan</strong> memperlihatkan POS saja atau ecer saja di Laba Rugi dan Posisi Keuangan. Pajak dan cetakan A4 tetap seluruh usaha.</p>
           <p class="petunjuk"><strong>Pengaturan pajak.</strong> Bentuk usaha, cara hitung PPh, dan status PTKP disimpan <strong>per tahun pajak</strong>. Pilihan yang belum berlaku tetap tampil tetapi tidak bisa diisi, dan syaratnya tertulis di bawahnya — misalnya tarif PPN baru aktif sesudah status diubah menjadi <strong>Sudah PKP</strong>. Selama <strong>Belum PKP</strong>, PPN di dokumen pembelian masuk ke harga beli barang; sesudah PKP, PPN dicatat terpisah dan nomor <strong>faktur pajak</strong> bisa diisi di dokumen pembeliannya. <strong>Potong PPh 21 karyawan</strong>, bila dinyalakan, dihitung di slip gaji menurut status tiap petugas. Status <strong>Sudah PKP</strong> hanya tersimpan bila tanggal <strong>PKP sejak</strong> diisi.</p>
           <p class="petunjuk"><strong>Membayar PPh usaha.</strong> Catat di Kas &amp; Bank sebagai <strong>Kas keluar</strong> dengan akun <strong>Utang PPh</strong> (2-1700). Laporan Tahunan membacanya sebagai <em>PPh yang sudah disetor</em>. PPh yang belum dibayar sampai akhir tahun tampil di tahun berikutnya sebagai <em>Sisa tahun sebelumnya</em> dan tetap masuk Utang pajak sampai dibayar.</p>
         </div>
@@ -1328,7 +1330,7 @@
             <div class="petak petak-form">
             <div class="grup set-panjang"><label for="setLabelProfil">Profil isi stiker</label>
               <span class="set-bantu" id="infoLabelProfil"></span>
-              <div class="dua-tombol"><select id="setLabelProfil" aria-label="Profil isi stiker"></select><select id="setLabelProfilAksi" aria-label="Tindakan profil">
+              <div class="dua-tombol tumpuk"><select id="setLabelProfil" aria-label="Profil isi stiker"></select><select id="setLabelProfilAksi" aria-label="Tindakan profil">
                 <option value="">Pilih tindakan…</option>
                 <option value="simpan">Simpan ke profil ini</option>
                 <option value="baru">Simpan sebagai profil baru…</option>

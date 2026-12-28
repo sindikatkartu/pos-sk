@@ -42,13 +42,35 @@ const DB = (() => {
           (def.index || []).forEach(([n, k]) => st.createIndex(n, k, { unique: false }));
         });
       };
-      req.onsuccess = () => { _db = req.result; res(_db); };
+      req.onsuccess = () => {
+        const db = req.result;
+        /* PAKET 462.4: peramban bisa menutup koneksinya sendiri (memori menipis, penyimpanan dibersihkan).
+           Koneksi yang sudah tertutup dibuang, supaya pemakaian berikutnya membuka yang baru. */
+        db.onclose = () => { if (_db === db) _db = null; };
+        _db = db; res(db);
+      };
       req.onerror = () => rej(req.error);
     });
   }
 
+  /* PAKET 462.4 — SATU pintu membuka transaksi. Bila koneksinya ternyata sudah tertutup ("The database connection
+     is closing", InvalidStateError), koneksi dibuka ulang SEKALI lalu transaksinya dibuka lagi. Yang diulang hanya
+     PEMBUKAAN transaksi: belum ada satu tulisan pun yang berjalan, jadi nota dan nomor tidak bisa ganda. `pakai`
+     dipanggil saat itu juga, tanpa jeda, karena IndexedDB menutup transaksi yang menganggur. */
+  async function transaksi(store, mode, pakai) {
+    let db = await buka(), t;
+    try { t = db.transaction(store, mode); }
+    catch (e) {
+      if (!e || e.name !== 'InvalidStateError') throw e;
+      if (_db === db) _db = null;
+      db = await buka();
+      t = db.transaction(store, mode);
+    }
+    return pakai(t);
+  }
+
   function tx(store, mode) {
-    return buka().then(db => db.transaction(store, mode).objectStore(store));
+    return transaksi(store, mode, (t) => t.objectStore(store));
   }
 
   const bungkus = (req) => new Promise((res, rej) => {
@@ -179,14 +201,14 @@ const DB = (() => {
      */
     async gantiSemua(store, objs) {
       if (CACHEABLE[store] && _cache[store] && !_menulis[store] && _samaIsi(_cache[store], objs)) return objs.length;
-      const db = await buka();
       const nomor = _nomor[store];
       _menulis[store] = (_menulis[store] || 0) + 1;
-      return new Promise((res, rej) => {
-        /* transaction() sendiri bisa MELEMPAR (koneksi sedang ditutup): penghitung penulis wajib turun lagi, kalau
-           tidak jalan pintas "isi sama persis" mati untuk store ini sampai halaman dimuat ulang (peninjau-rilis). */
-        let t;
-        try { t = db.transaction(store, 'readwrite'); } catch (e) { _menulis[store]--; _lupakan(store); return rej(e); }
+      /* Membuka transaksi bisa GAGAL (koneksi tertutup dan pembukaan ulangnya juga gagal): penghitung penulis wajib
+         turun lagi, kalau tidak jalan pintas "isi sama persis" mati untuk store ini sampai halaman dimuat ulang
+         (peninjau-rilis). `terbuka` membedakannya dari kegagalan transaksi, yang sudah menurunkan sendiri. */
+      let terbuka = false;
+      return transaksi(store, 'readwrite', (t) => new Promise((res, rej) => {
+        terbuka = true;
         const st = t.objectStore(store);
         let sebab = null, sudah = false;
         const gagal = () => { if (sudah) return; sudah = true; _menulis[store]--; _lupakan(store); rej(sebab || t.error); };
@@ -199,20 +221,18 @@ const DB = (() => {
           st.clear();
           objs.forEach(o => st.put(o));
         } catch (e) { sebab = e; try { t.abort(); } catch (_) { gagal(); } }
-      });
+      })).catch((e) => { if (!terbuka) { _menulis[store]--; _lupakan(store); } throw e; });
     },
 
     /** Tulis banyak sekaligus dalam satu transaksi — jauh lebih cepat saat tarik master. */
     async putBanyak(store, objs) {
       _buangCache(store);
-      const db = await buka();
-      return new Promise((res, rej) => {
-        const t = db.transaction(store, 'readwrite');
+      return transaksi(store, 'readwrite', (t) => new Promise((res, rej) => {
         const st = t.objectStore(store);
         objs.forEach(o => st.put(o));
         t.oncomplete = () => res(objs.length);
         t.onerror = () => rej(t.error);
-      });
+      }));
     },
 
     /* --- kv helper --- */
@@ -236,9 +256,7 @@ const DB = (() => {
      * localStorage yang selamat saat IndexedDB dibuang peramban).
      */
     async naikkan(k, lantai = 0) {
-      const db = await buka();
-      return new Promise((res, rej) => {
-        const t = db.transaction('kv', 'readwrite');
+      return transaksi('kv', 'readwrite', (t) => new Promise((res, rej) => {
         const st = t.objectStore('kv');
         const g = st.get(k);
         let nilai;
@@ -249,7 +267,7 @@ const DB = (() => {
         };
         t.oncomplete = () => res(nilai);
         t.onerror = () => rej(t.error);
-      });
+      }));
     },
 
     /* --- outbox --- */

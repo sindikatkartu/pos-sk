@@ -1434,6 +1434,28 @@ function cocokProduk(p, kueri) {
 }
 
 /**
+ * Seberapa COCOK sebuah produk dengan kata-kata yang dicari — makin kecil makin cocok.
+ *
+ * Penyaringnya mencocokkan potongan huruf di mana saja, dan itu perlu ("a11" ada di dalam "SM-A115").
+ * Tetapi diurutkan menurut abjad saja, potongan itu menyesatkan: huruf "e" ada di dalam kata "case",
+ * jadi "fashion case e" cocok dengan SEMUA Fashion Case dan "Case A" tampil di atas "Case E"
+ * (laporan pemilik 28 Des 2026). Maka tiap kata dinilai: kata UTUH 0, AWAL kata 1, di TENGAH kata 2;
+ * cocok di luar nama (tipe HP, kata kunci, SKU) dihitung setengah langkah di bawah cocok di nama.
+ */
+function skorCari(nama, lain, kata, kunci) {
+  const pecah = (s) => String(s == null ? '' : s).toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  const kelas = (daftar, k) => { let terbaik = 2; for (let i = 0; i < daftar.length; i++) { if (daftar[i] === k) return 0; if (terbaik === 2 && daftar[i].indexOf(k) === 0) terbaik = 1; } return terbaik; };
+  /* Pecahan kata diingat per produk (kunci = objeknya) selama teksnya tidak berubah: pencarian berjalan di
+     SETIAP ketikan, dan memecah ribuan nama tiap huruf itulah yang terasa menunggu di tablet. */
+  let c = kunci && _pecahCari.get(kunci);
+  if (!c || c.nama !== nama || c.lain !== lain) { c = { nama, lain, n: pecah(nama), l: pecah(lain) }; if (kunci) _pecahCari.set(kunci, c); }
+  let jumlah = 0;
+  for (let i = 0; i < (kata || []).length; i++) { const a = kelas(c.n, kata[i]); jumlah += a === 0 ? 0 : Math.min(a, kelas(c.l, kata[i]) + 0.5); }
+  return jumlah;
+}
+const _pecahCari = new WeakMap();
+
+/**
  * Hasil pencarian yang sudah urut dan dibatasi jumlahnya.
  *
  * Pengurutan keduanya memakai tipe HP, tidak berhenti di nama. Untuk 41 SKU
@@ -1447,12 +1469,22 @@ function cocokProduk(p, kueri) {
  */
 function cariProduk(daftar, kueri, batas) {
   const q = String(kueri == null ? '' : kueri).trim().toLowerCase();
-  const hasil = (daftar || []).filter(p => cocokProduk(p, q));
+  /* Yang paling cocok di atas, baru abjad (lihat skorCari). Teks tiap produk dirakit SEKALI per ketikan —
+     dipakai menyaring dan menilai — dan nilainya dihitung sekali per produk, bukan per perbandingan. */
+  const kata = q.split(/\s+/).filter(Boolean), skor = new Map();
+  const hasil = !kata.length ? (daftar || []).slice() : (daftar || []).filter(p => {
+    const t = tokenProduk(p);
+    for (let i = 0; i < kata.length; i++) if (t.indexOf(kata[i]) === -1) return false;
+    skor.set(p, skorCari(p.nama, t, kata, p));
+    return true;
+  });
   hasil.sort((a, b) => {
     // SKU yang diketik utuh — biasanya disalin dari faktur supplier — didahulukan.
     const sa = String(a.sku || '').toLowerCase() === q ? 0 : 1;
     const sb = String(b.sku || '').toLowerCase() === q ? 0 : 1;
     if (sa !== sb) return sa - sb;
+    const beda = (skor.get(a) || 0) - (skor.get(b) || 0);
+    if (beda) return beda;
     return urutNama(a.nama, b.nama) || urutNama(a.tipe_hp, b.tipe_hp)
         || urutNama(a.sku, b.sku);
   });

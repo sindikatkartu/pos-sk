@@ -1,5 +1,14 @@
 [
   {
+    "versi": "1.448.0",
+    "tanggal": "2026-12-29",
+    "isi": [
+      "Layar tidak lagi membesar saat tercubit dua jari, di semua layar. Kotak pilihan yang isinya terpotong (akun Kas & Bank, petugas Poin, sumber Riwayat, shift, profil stiker) kini memuat tulisannya.",
+      "Mencari produk di form (Minta barang, Pembelian, Transfer, Label stiker): yang paling cocok tampil paling atas. Mengetik \"fashion case e\" kini menaruh Fashion Case E di atas, bukan Case A. Cetak yang gagal kini menampilkan pesan \"Gagal mencetak\".",
+      "Laporan Tahunan: ada pilihan Cakupan untuk melihat POS saja atau Ecer saja di Laba Rugi dan Posisi Keuangan. Pajak dan cetakan A4 tetap memakai seluruh usaha."
+    ]
+  },
+  {
     "versi": "1.447.0",
     "tanggal": "2026-12-28",
     "isi": [

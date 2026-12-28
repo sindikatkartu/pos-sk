@@ -4396,8 +4396,8 @@ const Admin = (() => {
               ${SARING_PRODUK.map(s => `<option value="${s.id}" ${s.id === saringProduk ? 'selected' : ''}>${esc(s.label)}</option>`).join('')}
             </select>
             <select id="kolomProduk" data-bawaan="poin" style="max-width:170px" title="Kolom tambahan yang ditampilkan">
-              ${pilihan.map(k => `<option value="${k.id}" ${k.id === kolomProduk ? 'selected' : ''}>Tampilkan: ${esc(k.judul)}</option>`).join('')}
-              <option value="" ${kolomProduk ? '' : 'selected'}>Tampilkan: tidak ada</option>
+              ${pilihan.map(k => `<option value="${k.id}" ${k.id === kolomProduk ? 'selected' : ''}>Kolom: ${esc(k.judul)}</option>`).join('')}
+              <option value="" ${kolomProduk ? '' : 'selected'}>Kolom: tidak ada</option>
             </select>
             ${saring.butuhTerjual ? `
               <span class="terjual-rentang" style="display:inline-flex;gap:6px;align-items:center;white-space:nowrap"
@@ -5094,10 +5094,14 @@ const Admin = (() => {
     /* Penyaring AND lintas kata, sama seperti pemilih produk di form Pembelian:
        "og a11" harus menyisakan yang memuat KEDUANYA. */
     const kata = q.split(/\s+/).filter(Boolean);
-    const hasil = (await katalogStiker()).filter(p => {
+    const cocok = (await katalogStiker()).filter(p => {
       const t = String(p._cari || (p.nama + ' ' + p.sku)).toLowerCase();
       return kata.every(w => t.indexOf(w) >= 0);
-    }).slice(0, 12);
+    });
+    /* Yang paling cocok dulu, BARU dipotong 12: dipotong dulu, "Case E" bisa tidak pernah muncul
+       karena dua belas "Case A…" sudah memenuhi daftarnya (skorCari, pos.js). */
+    const nilai = new Map(cocok.map(p => [p, skorCari(p.nama, p._cari || p.sku, kata, p)]));
+    const hasil = cocok.sort((a, b) => nilai.get(a) - nilai.get(b)).slice(0, 12);
     wadah.innerHTML = hasil.length
       ? hasil.map(p => `<div class="baris-prd" data-stiker-tambah="${esc(p.sku)}">
           <div class="prd-judul">${esc(p.nama)}</div>
@@ -9211,7 +9215,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
         <div class="kartu kartu-kerja">
           <div class="saring-baris">
             ${Periode.html(periodeAwal)}
-            <div class="kendali-tetap"><label>Petugas</label><select id="poinPetugas" aria-label="Petugas" title="Petugas">
+            <div class="kendali-tetap kendali-panjang"><label>Petugas</label><select id="poinPetugas" aria-label="Petugas" title="Petugas">
               <option value="">Semua petugas</option>
               ${urutkanOleh(rows, r => r.nama).map(r => `<option value="${esc(r.kode)}">${esc(r.nama)}</option>`).join('')}
             </select></div>
@@ -15115,7 +15119,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
         /* Cakupan satu cabang: pilihannya tidak digambar. */
         (cabang.length > 1 ? '<select id="rwCabang" class="kendali-tetap" aria-label="Cabang">' +
           opsi([['', 'Semua cabang']].concat(cabang.slice().sort(urutNama).map((c) => [c, c])), SARING_RIWAYAT.cabang) + '</select>' : '') +
-        '<select id="rwSumber" class="kendali-tetap" aria-label="Sumber">' +
+        '<select id="rwSumber" class="kendali-tetap kendali-panjang" aria-label="Sumber">' +
           opsi([['', 'Semua sumber']].concat(SUMBER_RIWAYAT_RUSAK.map((s) => [s, s])), SARING_RIWAYAT.sumber) + '</select></div>';
     const tentang = '<p class="petunjuk petunjuk-tentang">Semua barang yang keluar dari stok karena rusak atau expired, dari empat sumber: pengajuan di tab Pengajuan yang sudah disetujui, retur jual berkondisi rusak, barang kembali dari unit ecer yang rusak, dan voucher gagal inject di Produksi. Tanggalnya tanggal stok keluar (untuk pengajuan: tanggal disetujui). Nilainya modal FIFO yang dicatat sebagai kerugian barang rusak. Barang yang hilang di perjalanan kiriman antar cabang tidak termasuk; lihat menu Transfer Barang. Pilihan Semua periode memuat semua tahun yang belum diarsipkan.</p>';
     if (rwGalat) return bar + barisKet([], 'riwayat') + tentang + '<div class="pesan galat">Riwayat barang rusak gagal dimuat — ' + esc(rwGalat) + '</div>';
@@ -17801,7 +17805,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       <div class="saring-baris">
         <div class="kendali-tetap"><label for="nbBahan">Bahan</label><select id="nbBahan"${mati}><option value="">Semua bahan</option>
           ${bahan.map((b) => `<option value="${esc(b.sku)}"${b.sku === nbBahan ? ' selected' : ''}>${esc(b.nama)}</option>`).join('')}</select></div>
-        <div class="kendali-tetap"><label for="nbKeadaan">Keadaan</label><select id="nbKeadaan"${mati}><option value="">Semua keadaan</option>
+        <div class="kendali-tetap kendali-panjang"><label for="nbKeadaan">Keadaan</label><select id="nbKeadaan"${mati}><option value="">Semua keadaan</option>
           ${Object.keys(LABEL_NB).map((k) => `<option value="${k}"${k === nbKeadaan ? ' selected' : ''}>${LABEL_NB[k][0]}</option>`).join('')}</select></div>
       </div>
       <input type="search" class="input-cari" id="nbCari" placeholder="Cari nomor seri / MSISDN…" autocomplete="off" inputmode="numeric" style="width:100%;margin:8px 0"${mati}>
@@ -19403,7 +19407,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     w.innerHTML = `<div class="kartu laporan-uang isi-kerja" id="kartuKoran">
       <div class="bar-alat"><h3 class="judul-tab">Rekening koran</h3>
         <div style="flex:1"></div>
-        <select id="koranAkun" class="kendali-tetap" title="Akun">${akunKasAktif().concat(bankUmumBersaldo() ? [AKUN_BANK_UMUM] : []).map((k) =>
+        <select id="koranAkun" class="kendali-tetap kendali-panjang penuh-hp" title="Akun">${akunKasAktif().concat(bankUmumBersaldo() ? [AKUN_BANK_UMUM] : []).map((k) =>
           `<option value="${k}" ${k === akunKoran ? 'selected' : ''}>${esc(nm[k] || k)}</option>`).join('')}</select></div>
       <div id="isiKoran"></div></div>`;
     /* 1-1200 ditawarkan selama bersaldo (bagian 439) — dibaca dari neraca. Sejak Kas
@@ -19481,8 +19485,10 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
   function cetakRinciKi(d, ctx, ket) {
     const r = rinciKi(d);
     if (!r) return;
-    Struk.cetakDokumen('RINCIAN KIRIMAN INTERNAL',
-      kopLaporan('Rincian Kiriman Internal', null, ctx) + tabelRinciKi(r, true, ket) + kakiLaporan(ctx));
+    try {
+      Struk.cetakDokumen('RINCIAN KIRIMAN INTERNAL',
+        kopLaporan('Rincian Kiriman Internal', null, ctx) + tabelRinciKi(r, true, ket) + kakiLaporan(ctx));
+    } catch (x) { toast('Gagal mencetak: ' + x.message, 'galat'); }
   }
 
   /* ==================== KIRIMAN INTERNAL (PAKET 18.1, ADR-0682) ====================
@@ -19794,7 +19800,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     w.innerHTML = `<div class="kartu laporan-uang isi-kerja" id="kartuRekon">
       <div class="bar-alat"><h3 class="judul-tab">Rekonsiliasi bank</h3>
         <div style="flex:1"></div>
-        <select id="rekonAkun" class="kendali-tetap" title="Akun bank">${saringBankAktif(AKUN_REKON_LAYAR, APP_STATE.setting).map((k) =>
+        <select id="rekonAkun" class="kendali-tetap kendali-panjang penuh-hp" title="Akun bank">${saringBankAktif(AKUN_REKON_LAYAR, APP_STATE.setting).map((k) =>
           `<option value="${k}" ${k === akunRekon ? 'selected' : ''}>${esc(nm[k] || k)}</option>`).join('')}</select></div>
       <div id="isiRekon"></div></div>`;
     $('#rekonAkun').addEventListener('change', (e) => { akunRekon = e.target.value; muatRekon(); });

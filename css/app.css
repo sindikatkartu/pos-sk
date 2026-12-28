@@ -345,6 +345,9 @@ html[data-tema="gelap"] { color-scheme: dark; }
   --huruf-dasar: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans',
                  Helvetica, Arial, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji';
 }
+/* PAKET 462.1: zoom dikunci di SEMUA layar. pan-x pan-y = geser satu jari boleh ke dua arah, cubitan dan ketuk dua
+   kali tidak. Pasangannya di app.js (kunciZoom) untuk peramban yang mengabaikan touch-action. */
+html { touch-action: pan-x pan-y; }
 html, body {
   margin: 0; height: 100%; overflow: hidden;
   background: var(--bg); color: var(--teks);
@@ -3856,10 +3859,22 @@ table.matriks-kons tr.subtotal td.akun { background: var(--panel-2); }
 /* max-width: none — Periode berlabel = .kendali-tetap > select.kendali-tetap; tanpanya dropdown di dalam tertahan
    160 px sementara kotaknya mengisi sel grid HP (167), lebih sempit 7 px dari kendali sebelahnya (Paket 22). */
 .kendali-tetap > select, .kendali-tetap > input, .kendali-tetap > .tgl-rupa { min-height: 40px; width: 100%; max-width: none; }
-/* HP KECIL (360 px): setengah layar tinggal 152 px, dan "Posisi Keuangan" (Laporan Tahunan) butuh 154 — huruf
-   terakhirnya terpotong. Lebarnya tetap setengah layar; yang dikurangi jarak dalam kiri-kanan kotak pilihannya
-   (12 → 8 px), jadi isinya mendapat 8 px lagi (v1.447.0). */
-@media (max-width: 380px) { .kendali-tetap > select, select.kendali-tetap { padding-left: 8px; padding-right: 8px; } }
+/* PAKET 462.2 — KOTAK PILIHAN TIDAK MEMOTONG ISINYA. Jarak KANAN dalam kotak pilihan kendali tetap 4 px (dulu 12):
+   panah peramban sudah membawa jaraknya sendiri, dan 8 px itu yang membuat "Belum diserahkan" dan "Terjual saat
+   minus" terpotong. Jarak kiri dan ukuran 160 × 40 tetap. Di HP kecil (≤ 380 px, setengah layar tinggal 152 px)
+   hurufnya 13 px untuk SEMUA kotak itu, supaya dua kotak berdampingan sama besar hurufnya — menggantikan jarak
+   8 px v1.447.0. */
+.kendali-tetap > select, select.kendali-tetap { padding-right: 4px; }
+@media (max-width: 380px) { .kendali-tetap > select, select.kendali-tetap { font-size: 13px; } }
+/* Pilihan yang isinya memang PANJANG (nama akun, nama petugas, keadaan nomor, sumber, shift): 260 × 40 di atas
+   620 px. Di HP ukurannya tidak diatur di sini — hanya `.penuh-hp` (akun Kas & Bank) yang selebar penuh. */
+@media (min-width: 621px) {
+  .kendali-tetap.kendali-panjang, select.kendali-panjang { width: 260px; max-width: 260px; flex: 0 0 260px; }
+  select.kendali-panjang { min-height: 40px; }
+}
+@media (max-width: 620px) {
+  .kartu-kerja > .hasil-kerja > .isi-kerja > .bar-alat > select.kendali-tetap.penuh-hp { flex: 1 1 100%; width: 100%; max-width: none; }
+}
 /* Seluruh kendali di bar setinggi tombolnya: select 39, kotak cari 37, dan
    tanggal 37 px dulu bertangga di samping tombol 40. */
 .bar-alat select, .bar-alat input:not([type=checkbox]):not([type=radio]), .bar-alat .input-cari,
@@ -6086,6 +6101,8 @@ label.cek input.sakelar:focus-visible { outline: none; box-shadow: var(--cincin)
 .petak > .tab-jendela > .tab-badan > [data-tab-isi]:is(.set-baris, .set-tumpuk) { max-width: none; }
 #layarTentang .petak-tunggal { max-width: 820px; }
 :is(.st2, .set-baris) .petak-form > .grup > .dua-tombol { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; max-width: 328px; }
+/* PAKET 462.2: dua pilihan profil stiker BERTUMPUK, masing-masing selebar kotaknya — berdampingan keduanya terpotong. */
+:is(.st2, .set-baris) .petak-form > .grup > .dua-tombol.tumpuk { grid-template-columns: minmax(0, 1fr); }
 .dua-tombol > .tombol, .dua-tombol > select { margin: 0; width: 100%; min-width: 0; }
 .dua-tombol > .tombol { justify-content: center; }
 .set-baca .tombol { margin: 0; }
@@ -6224,7 +6241,7 @@ label.cek input.sakelar:focus-visible { outline: none; box-shadow: var(--cincin)
    Kelas di <html> sendiri (akar-absen), BUKAN html:has(> body…): halaman ini dibuka di HP
    pribadi petugas, dan peramban lama yang tidak mengenal :has() membuang aturannya utuh —
    halamannya tidak bergulir dan tombol Simpan PIN tidak terjangkau (temuan peninjau-rilis). */
-html.akar-absen { height: auto; overflow-y: auto; }
+html.akar-absen { height: auto; overflow-y: auto; touch-action: auto; }   /* PAKET 462.1: zoom di absen.html tidak dikunci */
 body.halaman-absen { height: auto; overflow: visible; min-height: 100vh; min-height: 100dvh; margin: 0; padding: 16px 12px 32px; display: flex;
   align-items: flex-start; justify-content: center; }
 .absen-hp { width: 100%; max-width: 440px; margin: 0; }
@@ -7275,6 +7292,8 @@ html[data-tema="gelap"] .kartu.kartu-toko { --tk-trk: #23262b; }
    dipasang pilihTabKeu). */
 .kartu-kerja:not(.mode-tahunan) .hanya-tahunan,
 .kartu-kerja.mode-tahunan :is(#wadahPeriodeKeu, .kendali-tetap:has(> #keuCabang)) { display: none; }
+/* PAKET 462.7: Cakupan di HP tegak = baris kedua selebar penuh (Tahun dan Bagian berdampingan di atasnya). */
+@media (max-width: 620px) { .kartu-kerja > .saring-baris > .kendali-tetap.lt-cakupan { flex: 1 1 100%; max-width: none; } }
 table.lt tr.kepala-lt td { font-weight: 700; padding-top: 18px; }
 .lt-alinea h4 { margin: 14px 0 4px; }
 .lt-alinea p { margin: 0; max-width: 75ch; }
