@@ -144,6 +144,7 @@ const API = (() => {
     'daftar_minta_void', 'daftar_lini', 'keadaan_pulsa_pos', 'daftar_sumber_pulsa',
     'daftar_rusak', 'foto_rusak', 'daftar_expired', 'riwayat_rusak', 'kerugian_persediaan', 'riwayat_persetujuan',   /* PAKET 441 — membaca saja */
     'daftar_klaim', 'sumber_klaim', 'ringkas_klaim', 'utang_klaim',   /* PAKET 435.1 — membaca saja */
+    'daftar_uji_kecocokan', 'foto_uji_kecocokan',   /* PAKET 464 — membaca saja */
     'shift_pulsa_aktif', 'daftar_shift_pulsa', 'riwayat_koreksi_shift_pulsa', 'foto_pulsa',
     'rincian_shift_pulsa', 'saldo_pulsa_cabang', 'ringkasan_konsolidasi', 'accurate_periode',
     'daftar_jurnal_manual', 'daftar_koreksi', 'buku_besar', 'daftar_akun_bergerak', 'rincian_jurnal', 'jurnal_dokumen', 'rincian_nota',
@@ -303,6 +304,8 @@ const API = (() => {
        hanya menulis tanggal yang berbeda — ketiganya aman diulang; tiga lainnya bacaan. */
     'ajukan_rusak', 'putus_rusak', 'isi_expired_pembelian', 'isi_faktur_pajak', 'simpan_isi_2026', 'daftar_rusak', 'foto_rusak', 'daftar_expired',
     'riwayat_rusak', 'kerugian_persediaan',
+    /* PAKET 464: berkunci uuid, dan putusan yang sudah tercapai dijawab "duplikat". */
+    'kirim_uji_kecocokan', 'tambah_kandidat_uji', 'putus_uji_kecocokan', 'daftar_uji_kecocokan', 'foto_uji_kecocokan',
     /* PAKET 435.1: klaim garansi — buat berkunci uuid per barang, serah/batal/selesai menjawab
        "duplikat" bila keadaannya sudah tercapai, dan potong utang ditandai di baris klaimnya. */
     'buat_klaim', 'serah_klaim', 'batal_klaim', 'selesai_klaim',
@@ -755,6 +758,12 @@ let _pernahJawab = false;
     kerugianPersediaan: (d) => panggil('kerugian_persediaan', d, { timeout: 60000 }),
     putusRusak:      (d) => panggil('putus_rusak', d, { timeout: 60000 }),
     fotoRusak:       (d) => panggil('foto_rusak', d, { timeout: 60000 }),
+    /* Uji kecocokan TG Multi_Fit (PAKET 464). Hasil uji bisa membawa foto base64. */
+    kirimUjiKecocokan:  (d) => panggil('kirim_uji_kecocokan', d, { timeout: 120000 }),
+    tambahKandidatUji:  (d) => panggil('tambah_kandidat_uji', d),
+    putusUjiKecocokan:  (d) => panggil('putus_uji_kecocokan', d),
+    daftarUjiKecocokan: () => panggil('daftar_uji_kecocokan', {}),
+    fotoUjiKecocokan:   (d) => panggil('foto_uji_kecocokan', d, { timeout: 60000 }),
     isiExpiredPembelian: (d) => panggil('isi_expired_pembelian', d),
     daftarExpired:   (d, o) => panggil('daftar_expired', d || {}, { timeout: 90000, ...o }),
     /* Klaim garansi ke supplier (PAKET 435.1). */

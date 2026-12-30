@@ -1,5 +1,14 @@
 [
   {
+    "versi": "1.450.0",
+    "tanggal": "2026-12-31",
+    "isi": [
+      "Kasir: bila tidak ada tempered glass yang tercatat cocok untuk sebuah HP, atau semuanya habis, muncul barang bertanda \"belum teruji\" yang mungkin cocok. Coba dulu ke HP pelanggan, ketuk barangnya, lalu catat hasilnya; Owner atau Head Admin mengesahkannya di menu Persetujuan.",
+      "Layar Kasir dan Pembayaran lebih ringkas: tombol nominal, Uang pas, dan C satu baris, angka uang tanpa tulisan Rp, dan tombol Selesaikan yang belum bisa ditekan selalu menyebut sebabnya.",
+      "Persetujuan diskon tidak hilang saat layar Bayar ditutup lalu dibuka lagi selama isi keranjangnya sama. Jumlah atau diskon yang tidak masuk akal kini ditolak, dan nota tidak tersimpan bila shift sudah ditutup dari perangkat lain."
+    ]
+  },
+  {
     "versi": "1.449.0",
     "tanggal": "2026-12-30",
     "isi": [

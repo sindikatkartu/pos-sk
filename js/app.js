@@ -16,7 +16,7 @@ const APP_STATE = {
   bobotPeran: { PENJUAL: 50, PEMASANG: 50 },
   // uuid nota disiapkan saat layar bayar dibuka, bukan saat disimpan: persetujuan
   // diskon menempel pada uuid, jadi nomornya harus sudah ada sebelum diminta.
-  uuidNota: null, otorisasiDiskon: null,
+  uuidNota: null, sidikNota: null, otorisasiDiskon: null,
   /* Lencana nav: { <id layar>: <berapa yang menunggu tindakan> }. Diisi
      `tarikLencanaNav()`, dibaca penggambar nav dan flyout. Kosong = tidak ada
      yang menunggu ATAU belum sempat ditarik; keduanya digambar sama, dan itu
@@ -590,12 +590,14 @@ async function kirimUlangDitolak(uuid) {
      ada dan terbukti tidak bisa dibuat merah oleh mutasi mana pun: kode yang
      tidak bisa gagal bukan penjagaan, ia hiasan. */
   await DB.put('outbox', o);
-  await Sync.kirim();
+  await Sync.kirimTuntas();   // kiriman yang sedang berjalan tidak memuat nota ini
 
   const lagi = await DB.get('outbox', uuid);
   if (lagi && lagi.status === 'SYNCED') {
     Admin.toast('Nota ' + (o.dokumen?.no_nota || uuid) + ' masuk pembukuan.', 'sukses');
-  } else if (lagi && lagi.pesan_galat) {
+  } else if (lagi && lagi.percobaan > 0) {
+    /* PAKET 465.2e: syaratnya percobaan yang BARU terjadi (dinolkan di atas), bukan `pesan_galat` — pesan itu
+       tertinggal dari penolakan lama, jadi kiriman yang belum sampai server pun dulu ditulis "Masih ditolak". */
     /* Ditolak lagi → LANGSUNG kembali ke DITOLAK, tidak menunggu jatah tiga
        percobaan habis.
        Tiga percobaan itu untuk antrean yang berjalan sendiri: penolakan pertama
@@ -611,7 +613,8 @@ async function kirimUlangDitolak(uuid) {
   } else {
     /* Tidak terkirim DAN tidak ditolak — jaringannya yang mati. Ini justru
        keadaan yang jatah percobaannya memang untuk itu: biarkan PENDING. */
-    Admin.toast('Nota dikembalikan ke antrean kirim.');
+    /* Akun yang tidak berjualan (Owner, mode lihat) menahan antreannya (PAKET 465.1g): bukan jaringannya. */
+    Admin.toast(modeLihat() || !bolehIzin('penjualan', 'buat') ? 'Belum terkirim. Nota menunggu akun kasir masuk di perangkat ini.' : 'Belum terkirim. Nota menunggu jaringan.');
   }
   const sisa = await DB.outboxDitolak();
   if (sisa.length) return tampilkanDitolak();
@@ -2380,6 +2383,7 @@ const ISTILAH_LAZIM = {
     poin: { 'Peringkat cabang': 'Branch Ranking', 'Per petugas': 'By Staff', 'Rincian klaim': 'Claim Details' },
     keuangan: { 'Buku besar': 'General Ledger', 'Neraca saldo': 'Trial Balance', 'Laba Rugi': 'Profit & Loss',
       Neraca: 'Balance Sheet', 'Laporan Tahunan': 'Annual Report', 'Kerugian persediaan': 'Inventory Loss' },
+    produk: { Katalog: 'Catalog', 'Uji kecocokan': 'Fit Testing' },
     pulsa: { Shift: 'Shift', 'Sumber Saldo': 'Balance Sources', Laporan: 'Report', Saldo: 'Balance' },
     produksi: { 'Catat produksi': 'Record Production', 'Saldo aplikasi': 'App Balance', Laporan: 'Report', 'Nomor bahan': 'Serial Numbers' },
     cabang: { 'Daftar cabang': 'Branch List', 'Meja & lini usaha': 'Desks & Business Lines' },
@@ -4316,7 +4320,7 @@ async function tutupSesiHabis(sesi) {
   try { KunciLayar.lepasPaksa(); } catch (e) { /* layar kunci belum terpasang */ }
   try {
     /* Saat dibuka APP_STATE.idShift belum terisi: id-nya dari simpanan, pengguna dan cabangnya dari sesi. */
-    const idShift = APP_STATE.idShift || await DB.kvGet('id_shift', null);
+    const idShift = APP_STATE.idShift || await bacaShiftTersimpan(sesi && sesi.user && sesi.user.id_user, sesi && sesi.cabang);
     if (idShift) {
       await antrikanKeluarPaksa({ sebab: 'SESI_BERAKHIR', id_shift: idShift,
         id_user: (sesi && sesi.user && sesi.user.id_user) || '', cabang: (sesi && sesi.cabang) || '' });
@@ -4923,12 +4927,25 @@ async function gambarProduk(kueri) {
        60. Dipotong dulu, yang paling cocok bisa tidak pernah tampil. */
     cocok = temukanProduk(semua, q); hasil = cocok.slice(0, 60);
   }
+  /* PAKET 464: kandidat kecocokan — hanya saat hasilnya nol, atau semua TG teruji untuk tipe itu habis di sini. */
+  const stokDari = (sku) => { const n = petaStok[sku + '|']; return n === undefined || n === null ? (stokSiap ? 0 : null) : n; };
+  const uji = q ? await kandidatUntukKueri(q, semuaProduk, semua, cocok, stokDari) : null;
+  if (basi()) return;
+  /* Barang yang mencatat tipe itu tidak ada: yang kena per kata bukan jawabannya. Kandidat tidak tampil dua kali. */
+  if (uji) {
+    const kand = new Set(uji.daftar.map((c) => c.sku));
+    /* NOL: yang dibuang hanya TG Multi_Fit yang tidak mencatat tipe itu (kena karena pencocokan per kata). Barang lain
+       tetap tampil: "LCD Reno 8 / 8 Pro" memang yang dicari, walau tipenya tidak terbaca utuh. */
+    cocok = cocok.filter((p) => !kand.has(String(p.sku)) && !(uji.sebab === 'NOL' && POLA_MULTI_FIT.test(p.nama)));
+    hasil = cocok.slice(0, 60);
+  }
   /* PAKET 457.8 c — penghitung mengikuti yang tampil: tanpa saringan = produk yang dijual di sini; dengan kata cari
      atau kategori = yang cocok; yang cocok lebih dari 60 (batas daftar) = "60 dari 214". Dulu diisi sekali dari
      seluruh katalog: satu hasil pencarian tetap bertuliskan "4 produk". */
-  { const l = $('#lncJumlahProduk'); if (l) l.textContent = (q || kat) && cocok.length > 60 ? '60 dari ' + cocok.length : cocok.length + ' produk'; }
+  { const l = $('#lncJumlahProduk'); if (l) l.textContent = uji && !cocok.length ? uji.daftar.length + ' belum teruji' : (q || kat) && cocok.length > 60 ? '60 dari ' + cocok.length : cocok.length + ' produk'; }
 
-  APP_STATE.produkTampil = hasil;
+  /* Kandidat ikut urutan panah dan Enter; `_uji` = dibuka panel ujinya, bukan masuk keranjang. */
+  APP_STATE.produkTampil = uji ? hasil.concat(uji.daftar.map((c) => ({ sku: c.sku, _uji: c.kunci }))) : hasil;
   APP_STATE.indeksSorot = 0;
   _kueriTampil = q;
   const level = Keranjang.level;
@@ -4942,9 +4959,22 @@ async function gambarProduk(kueri) {
     (petaLain[s.sku] = petaLain[s.sku] || []).push(s);
   });
 
+  const kartuUji = !uji ? '' : `<div class="uk-judul"><b>${esc(uji.judul)}</b>Barang di bawah mungkin cocok. Coba dulu ke HP pelanggan sebelum dijual.</div>` +
+    uji.daftar.map((c, i) => {
+      const p = semuaProduk.find((x) => String(x.sku) === c.sku);
+      return `<div class="kartu-produk kartu-uji ${!hasil.length && i === 0 ? 'sorot' : ''}" data-sku="${esc(c.sku)}" data-uji="${esc(c.kunci)}">
+      <div class="kiri-produk">
+        <div class="nama">${esc(c.nama)}${selaPil()}<span class="lencana kuning">${c.menunggu ? 'menunggu disahkan' : 'belum teruji'}</span></div>
+        <div class="meta">${c.jenis.length ? 'Cocok di ' + esc(c.jenis.join(', ')) : 'Usulan'} · ${esc(c.sku)}</div>
+      </div>
+      <div class="kanan-produk">
+        <div class="harga">${rp(Harga.pilihLevel(p.harga, level))}</div>
+        <div class="baris-stok">${lencanaStok(stokDari(c.sku), p.stok_min, { awalan: 'stok ', kosong: 'stok ?', tombol: true, sku: c.sku, ikon: svgIkon('cabang') })}</div>
+      </div>
+    </div>`;
+    }).join('');
   $('#daftarProduk').innerHTML = hasil.length ? hasil.map((p, i) => {
-    const mentah = petaStok[p.sku + '|'];
-    const qty = (mentah === undefined || mentah === null) ? (stokSiap ? 0 : null) : mentah;
+    const qty = stokDari(p.sku);
     const harga = Harga.pilihLevel(p.harga, level);
     const diLain = petaLain[p.sku] || [];
     // Yang paling menolong kasir: saat barang habis di sini, langsung terlihat cabang mana yang punya
@@ -4982,7 +5012,7 @@ async function gambarProduk(kueri) {
         </div>
       </div>
     </div>`;
-  }).join('') : '<p style="color:var(--teks-redup);text-align:center;padding:36px 0">Tidak ada produk cocok</p>';
+  }).join('') + kartuUji : kartuUji || '<p style="color:var(--teks-redup);text-align:center;padding:36px 0">Tidak ada produk cocok</p>';
 
   /* Bukan cuma saat kolomnya diubah orang: memilih pelanggan menyetel tingkat
      harga dari kode, dan perubahan yang datang dari kode tidak memicu
@@ -5024,6 +5054,8 @@ async function lihatStokCabangLain(sku, paksaSegar = false) {
         }).join('')}</tbody>
       </table></div>`,
       `<button class="tombol" data-tutup="1">${ikonAksi('batal')}<span>Tutup</span></button>
+       ${/* PAKET 464: hanya barang Multi_Fit yang mencatat tipe HP. */ produk && typeof kandidatKecocokan === 'function' && POLA_MULTI_FIT.test(produk.nama) && produk.tipe_hp
+          ? `<button class="tombol" data-lapor-cocok="${esc(sku)}">${ikonAksi('peringatan')}<span>Tidak cocok</span></button>` : ''}
        <button class="tombol utama" id="btnCekStokTerkini" data-sku="${esc(sku)}">${ikonAksi('segarkan')}<span>Cek terkini</span></button>`);
   };
 
@@ -5044,6 +5076,178 @@ async function lihatStokCabangLain(sku, paksaSegar = false) {
   const waktu = await DB.kvGet('stok_cabang_diperbarui', null);
   gambar(rows, waktu, false);
 }
+
+/* ==================== UJI KECOCOKAN DI KASIR (PAKET 464) ====================
+   Kandidat (kandidatKecocokan, pos.js) hanya tampil saat TG yang teruji tidak bisa dijual: (a) ketikan menyebut tipe
+   HP dan hasilnya nol, atau (b) semua TG teruji untuk tipe itu habis di cabang ini. Kartunya bertanda "belum teruji"
+   dan mengetuknya membuka panel uji, bukan memasukkan barang. Hasilnya menunggu disahkan Owner/Head Admin. */
+const PESAN_UJI_OFFLINE = 'Hasil uji butuh internet. Simpan lagi saat tersambung.';
+let _memoKandidat = { kunci: null, isi: null }, _ujiKasir = null, _fotoUji = null;
+async function kandidatKasir(produk) {
+  const uji = (await DB.kvGet('uji_kecocokan', null)) || [];
+  const kunci = [await DB.kvGet('versi_master', '0'), APP_STATE.cabang, produk.length, uji.map((u) => u.uuid + u.status).join()].join('|');
+  if (_memoKandidat.kunci !== kunci) _memoKandidat = { kunci, isi: kandidatKecocokan(produk, uji) };
+  return _memoKandidat.isi;
+}
+/**
+ * Kandidat untuk ketikan ini: null, atau { sebab: 'NOL'|'HABIS', tipe, judul, daftar }.
+ * @param stokDari (sku) => jumlah di cabang ini, atau null bila belum diketahui
+ */
+async function kandidatUntukKueri(q, produk, dalamSaringan, cocok, stokDari) {
+  if (typeof kandidatKecocokan !== 'function') return null;   // pos.js v1.449 di tengah pembaruan: Kasir tetap jalan
+  if (!q || !produk.some((p) => POLA_MULTI_FIT.test(p.nama))) return null;
+  const k = await kandidatKasir(produk), t = tipeDalamKueri(k.tipe, q);
+  if (!t) return null;
+  /* Yang dihitung "ada hasilnya" hanya barang yang benar-benar mencatat tipe itu. Pencari mencocokkan per KATA: "oppo
+     reno 8 pro" juga kena barang bertipe "Redmi NOTE 9 PRO / Oppo Reno 8", dan hasilnya tidak pernah nol. */
+  const ekor = rapatTipeHp(t.penuh.replace(MEREK_HP, ''));
+  const menyebut = (nama) => ekor.length > 2 ? rapatTipeHp(nama).indexOf(ekor) !== -1 : String(nama).toLowerCase().split(/[^a-z0-9]+/).includes(ekor);   // "A5" harus kata utuh
+  const jumlahHasil = cocok.filter((p) => uraiTipeHp(p.tipe_hp).some((x) => rapatTipeHp(x.penuh) === t.kunci) ||
+    (!POLA_MULTI_FIT.test(p.nama) && menyebut(p.nama))).length;
+  const oleh = new Map(produk.map((p) => [String(p.sku), p])), tampil = new Set(dalamSaringan.map((p) => String(p.sku)));
+  let daftar = k.daftar.filter((c) => c.kunci === t.kunci && c.menunggu !== 'TIDAK' && tampil.has(c.sku) &&
+    sisaMenyebut(t.sisa, t.kosa, [c.nama, c.sku, oleh.get(c.sku).kategori].join(' ')));
+  if (jumlahHasil) {
+    const teruji = k.teruji.get(t.kunci) || [];
+    if (!teruji.length || teruji.some((sku) => { const n = stokDari(sku); return n === null || n > 0; })) return null;
+    daftar = daftar.filter((c) => stokDari(c.sku) > 0);
+  }
+  if (!daftar.length) return null;
+  daftar.sort((a, b) => (stokDari(b.sku) > 0) - (stokDari(a.sku) > 0) || b.jenis.length - a.jenis.length || stokDari(b.sku) - stokDari(a.sku) || urutNama(a.nama, b.nama));
+  const jenis = [...new Set(daftar.map((c) => jenisTg(c.nama)))];
+  return { sebab: jumlahHasil ? 'HABIS' : 'NOL', tipe: t.penuh, daftar,
+           judul: jumlahHasil ? 'Stok TG yang teruji habis di sini'
+             : 'Belum ada TG ' + (jenis.length === 1 && t.sisa.some((s) => s !== 'tg') ? jenis[0] + ' ' : '') + 'teruji untuk ' + t.penuh };
+}
+
+/** Pilihan penguji: petugas yang bekerja di cabang ini hari ini. Penjual nota yang sedang dilayani terpilih lebih dulu. */
+function opsiPenguji() {
+  const kini = (Keranjang.petugasNota[0] || {}).kode || '';
+  const daftar = (APP_STATE.daftarPetugas || []).filter((p) => p && (!p.tamu_tanggal || p.tamu_tanggal === tanggalLokal()));
+  return '<option value="">Pilih petugas</option>' + urutkanOleh(daftar, (p) => p.nama).map((p) =>
+    `<option value="${esc(p.kode)}"${p.kode === kini ? ' selected' : ''}>${esc(p.nama)} · ${esc(p.kode)}</option>`).join('');
+}
+const isianUjiBersama = () => `
+  <div class="grup"><label for="ukPetugas">Diuji oleh *</label><select id="ukPetugas">${opsiPenguji()}</select></div>
+  <div class="grup"><label>Foto terpasang (boleh dikosongkan)</label>
+    <input type="file" id="ukFoto" accept="image/*" capture="environment" hidden>
+    <div class="rusak-ambil" id="ukFotoWadah"><button class="tombol" type="button" id="btnFotoUji">${ikonAksi('kamera')}<span>Ambil foto</span></button></div></div>`;
+const uuidBaru = () => (crypto.randomUUID ? crypto.randomUUID() : 'U' + Date.now() + Math.random().toString(36).slice(2));
+
+async function bukaUjiKecocokan(sku, kunci) {
+  const p = await DB.get('produk', sku);
+  const k = _memoKandidat.isi, c = k && k.daftar.find((x) => x.sku === String(sku) && x.kunci === kunci);
+  if (!p || !c) return;
+  /* Sudah diuji dan menunggu disahkan: barangnya bisa langsung dijual, tanpa uji kedua. */
+  if (c.menunggu) return tambahKeKeranjang(p);
+  _ujiKasir = { uuid: uuidBaru(), sku: c.sku, tipe: c.tipe, laporan: false, hasil: '' }; _fotoUji = null;
+  Admin.panel('Uji kecocokan', `
+    <p class="uk-barang">${esc(c.nama)} → ${esc(c.tipe)}</p>
+    <p class="petunjuk">${esc(c.sku)}. ${c.jenis.length ? 'Jenis lain segrup yang sudah cocok: ' + esc(c.jenis.join(', ')) + '.' : 'Usulan dari menu Produk.'}</p>
+    <label>Hasil setelah dicocokkan ke HP (perekat jangan dibuka dulu)</label>
+    <div class="uk-hasil" role="group" aria-label="Hasil">${[['COCOK', 'Cocok'], ['CATATAN', 'Cocok dengan catatan'], ['TIDAK', 'Tidak cocok']].map(([v, t]) =>
+      `<button type="button" data-uk-hasil="${v}" aria-pressed="false">${t}</button>`).join('')}</div>
+    <div class="grup"><label for="ukCatatan" id="ukCatatanLabel">Catatan</label><input type="text" id="ukCatatan" maxlength="200" placeholder="mis. tepi bawah kurang 1 mm"></div>
+    ${isianUjiBersama()}
+    <p class="petunjuk">Hasil ini menunggu disahkan. Nama Anda dicatat supaya bisa ditanya bila perlu.</p>
+    <div id="pesanUji"></div>`,
+    `<button class="tombol" data-tutup="1">${ikonAksi('batal')}<span>Batal</span></button><button class="tombol" id="btnSimpanUji">${ikonAksi('simpan')}<span>Simpan hasil</span></button>` +
+    `<button class="tombol utama" id="btnSimpanUjiJual">${ikonAksi('tambah')}<span>Simpan &amp; masukkan keranjang</span></button>`, { sempit: true });
+}
+
+/** Lapor tipe yang TERCATAT cocok ternyata tidak pas. Data teruji tidak berubah sebelum disahkan. */
+async function bukaLaporTidakCocok(sku) {
+  const p = await DB.get('produk', sku);
+  if (!p) return;
+  const daftar = uraiTipeHp(p.tipe_hp);
+  if (daftar.length < 2) return Admin.toast('Barang ini hanya mencatat satu tipe HP. Minta admin mengubahnya lewat menu Produk.', 'galat');
+  /* Kata yang tersisa harus menyebut barang ini: "reno 8 pro" pada barang yang hanya mencatat Reno 8 tidak memilihkan
+     Reno 8 — laporan yang disahkan akan mengeluarkan tipe yang benar. */
+  const t0 = tipeDalamKueri(new Map(daftar.map((t) => [rapatTipeHp(t.penuh), t.penuh])), $('#inpCari')?.value || '');
+  const dicari = t0 && sisaMenyebut(t0.sisa, t0.kosa, [p.nama, p.sku, p.kategori].join(' ')) ? t0 : null;
+  _ujiKasir = { uuid: uuidBaru(), sku: String(p.sku), laporan: true, hasil: 'TIDAK' }; _fotoUji = null;
+  Admin.panel('Laporkan tidak cocok', `
+    <p class="uk-barang">${esc(p.nama)}</p>
+    <p class="petunjuk">${esc(p.sku)}. Pakai ini bila tipe HP tercatat cocok, tetapi TG ternyata tidak pas.</p>
+    <div class="grup"><label for="ukTipe">Tipe HP yang tidak pas *</label><select id="ukTipe">${dicari ? '' : '<option value="">Pilih tipe HP</option>'}${daftar.map((t) =>
+      `<option${dicari && rapatTipeHp(t.penuh) === dicari.kunci ? ' selected' : ''}>${esc(t.penuh)}</option>`).join('')}</select></div>
+    <div class="grup"><label for="ukCatatan">Apa yang tidak pas *</label><input type="text" id="ukCatatan" maxlength="200" placeholder="mis. lubang kamera meleset 2 mm"></div>
+    ${isianUjiBersama()}
+    <p class="petunjuk" id="ukTetap"></p>
+    <div id="pesanUji"></div>`,
+    `<button class="tombol" data-tutup="1">${ikonAksi('batal')}<span>Batal</span></button><button class="tombol utama" id="btnSimpanUji">${ikonAksi('kirim')}<span>Kirim laporan</span></button>`, { sempit: true });
+  const tulis = () => { $('#ukTetap').textContent = 'Laporan ini menunggu disahkan. Sampai disahkan, ' + ($('#ukTipe').value || 'tipe itu') + ' tetap tercatat cocok.'; };
+  $('#ukTipe').addEventListener('change', tulis);
+  tulis();
+}
+
+async function simpanUjiKecocokan(jual) {
+  const u = _ujiKasir;
+  if (!u) return;
+  const salah = (t) => { pesan('#pesanUji', t, 'galat'); Admin.toast(t, 'galat'); };
+  const catatan = $('#ukCatatan').value.trim(), petugas = $('#ukPetugas').value, tipe = u.laporan ? $('#ukTipe').value : u.tipe;
+  if (!tipe) return salah('Pilih tipe HP yang tidak pas.');
+  if (!u.hasil) return salah('Pilih hasilnya dulu: Cocok, Cocok dengan catatan, atau Tidak cocok.');
+  if (u.hasil !== 'COCOK' && catatan.length < 3) return salah(u.laporan ? 'Tulis apa yang tidak pas.' : 'Catatan wajib diisi untuk hasil ini.');
+  if (!petugas) return salah('Pilih siapa yang mengujinya.');
+  /* Tanpa internet barangnya tetap bisa dijual; hanya hasil ujinya yang belum tersimpan. */
+  const putus = async () => {
+    if (!jual) return salah(PESAN_UJI_OFFLINE);
+    _ujiKasir = null; _fotoUji = null;
+    Admin.tutupModal();
+    const p = await DB.get('produk', u.sku);
+    if (p) await tambahKeKeranjang(p);
+    Admin.toast('Barang masuk keranjang. ' + PESAN_UJI_OFFLINE, 'galat');
+  };
+  if (!API.online) return putus();
+  const tombol = $$('#btnSimpanUji, #btnSimpanUjiJual');
+  tombol.forEach((b) => { b.disabled = true; });
+  try {
+    const d = await API.kirimUjiKecocokan({ uuid: u.uuid, sku: u.sku, tipe, laporan: u.laporan, hasil: u.hasil, catatan, petugas,
+                                            foto: _fotoUji ? { data: _fotoUji, mime: 'image/jpeg' } : undefined });
+    /* Perangkat ini tidak menunggu tarikan master berikutnya: pasangannya langsung terbaca "menunggu disahkan". */
+    const lama = (await DB.kvGet('uji_kecocokan', null)) || [];
+    if (d && d.uuid) await DB.kvSet('uji_kecocokan', lama.filter((x) => x.uuid !== d.uuid).concat([d]));
+    _ujiKasir = null; _fotoUji = null;
+    Admin.tutupModal();
+    if (jual) { const p = await DB.get('produk', u.sku); if (p) await tambahKeKeranjang(p); }
+    Admin.toast(u.laporan ? 'Laporan terkirim. Menunggu disahkan.' : 'Hasil uji terkirim. Menunggu disahkan.');
+    gambarProduk($('#inpCari').value);
+  } catch (e) {
+    tombol.forEach((b) => { b.disabled = false; });
+    if (u.hasil === 'TIDAK' && $('#btnSimpanUjiJual')) $('#btnSimpanUjiJual').disabled = true;
+    if (['JARINGAN', 'OFFLINE', 'TIMEOUT'].includes(e.kode)) return putus();
+    salah(e.message);
+  }
+}
+document.addEventListener('click', (e) => {
+  const lapor = e.target.closest('[data-lapor-cocok]');
+  if (lapor) return bukaLaporTidakCocok(lapor.dataset.laporCocok);
+  const h = e.target.closest('[data-uk-hasil]');
+  if (h && _ujiKasir) {
+    _ujiKasir.hasil = h.dataset.ukHasil;
+    $$('[data-uk-hasil]').forEach((b) => { b.classList.toggle('pas', b === h); b.setAttribute('aria-pressed', String(b === h)); });
+    $('#ukCatatanLabel').textContent = _ujiKasir.hasil === 'COCOK' ? 'Catatan' : 'Catatan *';
+    $('#btnSimpanUjiJual').disabled = _ujiKasir.hasil === 'TIDAK';   // yang tidak pas tidak dijual
+    return;
+  }
+  if (e.target.closest('#btnFotoUji')) return $('#ukFoto')?.click();
+  if (e.target.closest('#btnSimpanUji')) return simpanUjiKecocokan(false);
+  if (e.target.closest('#btnSimpanUjiJual')) return simpanUjiKecocokan(true);
+});
+document.addEventListener('change', async (e) => {
+  if (e.target.id !== 'ukFoto') return;
+  const f = e.target.files && e.target.files[0], u = _ujiKasir;
+  e.target.value = '';
+  if (!f) return;
+  try {
+    const data = await Admin.kecilkanGambar(f, 1280, 0.72);
+    if (_ujiKasir !== u || !$('#ukFotoWadah')) return;   // panelnya sudah ditutup atau berganti barang
+    _fotoUji = data;
+    $('#ukFotoWadah').innerHTML = `<img alt="Foto terpasang" src="data:image/jpeg;base64,${data}">
+      <button type="button" class="tombol" id="btnFotoUji">${ikonAksi('kamera')}<span>Ambil ulang foto</span></button>`;
+  } catch (x) { Admin.toast(x.message, 'galat'); }
+});
 
 async function tambahKeKeranjang(produk, qty = 1, satuan = null) {
   try {
@@ -5335,7 +5539,7 @@ const Tahanan = (() => {
       jam: now.toTimeString().substring(0, 5),
       label: String(label || '').trim().slice(0, 40),
       cabang: APP_STATE.cabang || '', id_user: APP_STATE.user?.id_user || '',
-      level: Keranjang.level,
+      level: Keranjang.level, level_tangan: Keranjang.levelTangan, level_pelanggan: Keranjang.levelDariPelanggan,
       pelanggan: Keranjang.pelanggan ? { kode: Keranjang.pelanggan.kode, nama: Keranjang.pelanggan.nama } : null,
       diskon_nota: Keranjang.diskonNota,
       petugas_nota: Keranjang.petugasNota.slice(),
@@ -5400,8 +5604,11 @@ const Tahanan = (() => {
     const pel = t.pelanggan?.kode
       ? (await DB.get('pelanggan', t.pelanggan.kode)) || (await DB.get('pelanggan', kodePelangganBaku(t.pelanggan.kode)))
       : null;
+    /* PAKET 465.4: level yang dibawa pelanggannya tetap tercatat begitu, supaya melepas pelanggan sesudah nota
+       dilanjutkan pun mengembalikan harga. Level pelanggan yang sudah berubah sejak ditahan: yang tersimpan menang. */
+    if (t.level_pelanggan) Keranjang.setLevel(t.level_tangan || 'eceran');
     Keranjang.setPelanggan(pel || null);
-    Keranjang.setLevel(t.level || 'eceran');
+    if (!t.level_pelanggan || Keranjang.level !== (t.level || 'eceran')) Keranjang.setLevel(t.level || 'eceran');
     const hilang = [], berubah = [];
     for (const b of t.baris || []) {
       const p = await DB.get('produk', b.sku);
@@ -5575,6 +5782,12 @@ function gambarKeranjang() {
   gambarTombolPelanggan();
   const b = Keranjang.baris;
   const t = Keranjang.total();
+  /* PAKET 465.2a: keranjang kosong = nota ini selesai atau dibatalkan. Uuid, izin, dan pengajuan diskonnya dilepas di
+     satu tempat ini — pembeli berikutnya dengan isi yang sama persis tidak boleh mewarisi uuid nota yang sudah ada. */
+  if (!b.length) lepasNotaBayar();
+  /* `?.`: service worker memperbarui berkas satu per satu — app.js ini bisa sempat bertemu pos.js v1.449 (ADR-0514). */
+  { const d = Keranjang.ambilDiskonDisesuaikan?.();
+    if (d) Admin.toast(`Diskon disesuaikan jadi ${rpTeks(d.nilai)} karena ${d.sebab}.`, 'info'); }
   const idLama = _idKeranjangLama;
   /* PAKET 13.11: pelanggan internal = kiriman internal — harga, total, dan tim tidak dipajang. */
   const internal = kasirInternal();
@@ -5604,7 +5817,8 @@ function gambarKeranjang() {
         ${internal ? '' : tombolTimBaris(x)}
       </div>
     </div>`).join('')
-    : '<p style="color:var(--teks-redup);text-align:center;padding:36px 0">Keranjang kosong</p>';
+    : `<div class="kosong-kasir"><svg class="ikon-svg" viewBox="0 0 24 24" aria-hidden="true">${IKON.kasir}</svg>
+        <b>Keranjang kosong</b><span>Scan barcode atau ketuk produk</span></div>`;
   /* 13.10 (13.2 versi Kasir): baris yang baru ditambahkan menyala. Lebih dari tiga sekaligus = keranjang
      diganti (nota ditahan dipanggil), bukan barang yang ditambahkan — tidak menyala. */
   if (idLama) {
@@ -6213,6 +6427,23 @@ function segarkanLipatanOpsional() {
       Number($('#byrGaransi').value || 0) > 0) d.open = true;
 }
 
+function tanyaBukaShift() {
+  Admin.tanya('Shift belum dibuka',
+    '<p class="petunjuk">Transaksi belum bisa disimpan sebelum shift dibuka.</p>',
+    { ya: 'Buka shift' }).then(ya => { if (ya) menujuBukaShift(); });
+}
+
+/** Sidik isi keranjang (PAKET 465.2a): barang, varian, satuan, jumlah, harga, diskon, pelanggan. */
+function sidikKeranjang() {
+  return JSON.stringify([Keranjang.baris.map((b) => [b.sku, b.kode_varian || '', b.satuan, b.qty, b.harga_satuan, b.diskon || 0]),
+    Keranjang.diskonNota, Keranjang.pelanggan ? Keranjang.pelanggan.kode : '']);
+}
+/** Lepas nota yang sedang dibayar: uuid, izin, dan pengajuan diskonnya (yang masih menunggu ditarik dari Owner). */
+function lepasNotaBayar() {
+  APP_STATE.uuidNota = null; APP_STATE.sidikNota = null; APP_STATE.otorisasiDiskon = null;
+  if (APP_STATE.pengajuanDiskon) tarikPengajuanDiskon(false);
+}
+
 function bukaBayar() {
   if (Keranjang.kosong) return;
   aturPilihanStruk().catch(() => {});
@@ -6225,9 +6456,7 @@ function bukaBayar() {
     /* Sengaja TIDAK di-await, dan `bukaBayar` sengaja tidak dijadikan async:
        ia dipanggil dari penangan klik DAN dari pintasan F12, dan tidak ada satu
        baris pun sesudah ini yang bergantung pada jawabannya. */
-    Admin.tanya('Shift belum dibuka',
-      '<p class="petunjuk">Transaksi belum bisa disimpan sebelum shift dibuka.</p>',
-      { ya: 'Buka shift' }).then(ya => { if (ya) menujuBukaShift(); });
+    tanyaBukaShift();
     return;
   }
   /* PAKET 13.11: kiriman internal tidak punya pembayaran — "Kirim" langsung menyimpan. */
@@ -6237,9 +6466,15 @@ function bukaBayar() {
      dijawab kasir — dan kalau tidak diperhatikan, kembaliannya jadi salah.
      Untuk pembayaran pas, tombol "Uang pas" hanya sekali tekan. */
   APP_STATE.metodeBayar = [{ metode: 'tunai', jumlah: 0, referensi: '' }];
-  APP_STATE.uuidNota = crypto.randomUUID ? crypto.randomUUID()
-                     : 'X' + Date.now() + Math.random().toString(36).slice(2);
-  APP_STATE.otorisasiDiskon = null;
+  /* PAKET 465.2a: isi keranjang yang SAMA = nota yang sama — uuid, izin, dan pengajuan diskonnya dipertahankan saat
+     dialog ditutup lalu dibuka lagi (ADR-0288: pengajuan tidak hangus sampai kasir menariknya). Isinya berubah = nota
+     baru; pengajuan milik uuid lama ditarik oleh gambarJagaDiskon. */
+  if (!APP_STATE.uuidNota || APP_STATE.sidikNota !== sidikKeranjang()) {
+    APP_STATE.uuidNota = crypto.randomUUID ? crypto.randomUUID()
+                       : 'X' + Date.now() + Math.random().toString(36).slice(2);
+    APP_STATE.otorisasiDiskon = null;
+  }
+  APP_STATE.sidikNota = sidikKeranjang();
   $('#byrDiskonNota').value = ribuan(Keranjang.diskonNota);
   $('#byrJatuhTempo').value = '';
   $('#byrGaransi').value = '0';
@@ -6338,7 +6573,7 @@ function gambarMetode() {
   if (split && daftar.contains(split)) daftar.after(split);
   daftar.innerHTML = APP_STATE.metodeBayar.map((m, i) => `
     <div class="baris2" style="margin-bottom:8px;align-items:end">
-      <div>
+      <div class="kepala-metode">
         <label>Metode ${i + 1}</label>
         <select data-i="${i}" data-f="metode"${m.metode ? '' : ' aria-invalid="true"'}>
           ${m.metode ? '' : '<option value="" selected disabled>— pilih —</option>'}
@@ -6359,12 +6594,9 @@ function gambarMetode() {
              aslinya. Kelasnya dari NILAI, bukan urutan — menyisipkan pecahan
              baru di tengah tidak akan menggeser warna tetangganya.
              (Tanpa petik-balik: blok ini di dalam template literal.) */''}
-      ${/* DUA BARIS, dipisah wadah — bukan dibiarkan membungkus sendiri.
-             Dibiarkan, "75k" dan "100k" turun menemani "Uang pas" dan "C" di
-             baris kedua, dan nominal bercampur perintah. Kasir yang mencari
-             pecahan jadi harus menyaring dua tombol yang bukan uang di antara
-             deretan uang. Dipisah, kedua kelompok selalu utuh berapa pun lebar
-             layarnya. (Tanpa petik-balik: blok ini di dalam template literal.) */''}
+      ${/* SATU BARIS, DUA WADAH (PAKET 465.3 f): uang di kiri, perintah (Uang pas, C) di kanan. Wadahnya terpisah
+             supaya nominal tidak pernah bercampur dengan perintah.
+             (Tanpa petik-balik: blok ini di dalam template literal.) */''}
       <div class="pecahan-baris nominal">
         ${PECAHAN.map(n => `<button type="button" class="cip uang u-${n}" data-i="${i}" data-f="pecahan"
             data-nilai="${n}" title="Tambah ${rpTeks(n)}"><span>${labelPecahan(n)}</span></button>`).join('')}
@@ -6374,24 +6606,19 @@ function gambarMetode() {
         <button type="button" class="cip kosong" data-i="${i}" data-f="nol" title="Nolkan">C</button>
       </div>
     </div>` : ''}`).join('');
-  /* Bentuk B (pemilik 16 Okt 2026, titipan bagian 411: "rapihkan tombol tombol
-     itu supaya tidak memakan tempat"): bila metode TERAKHIR tunai, tombol split
-     duduk di baris perintah — Uang pas · C · + Metode lain — dan baris selebar
-     penuhnya hilang. Metode terakhir bukan tunai: tidak ada baris pecahan, jadi
-     tombolnya tetap selebar penuh di bawah. Nominal dan perintah tetap dua
-     wadah terpisah, jadi tidak pernah bercampur. */
-  const m = APP_STATE.metodeBayar, akhir = m.length ? m[m.length - 1] : null;
-  const perintah = akhir && akhir.metode === 'tunai' ? [...daftar.querySelectorAll('.pecahan-baris.perintah')].pop() : null;
-  if (split) {
-    if (perintah) { perintah.appendChild(split); perintah.classList.add('ada-split'); }
-    split.classList.toggle('di-baris', !!perintah);
-  }
+  /* PAKET 465.3 g: "+ Metode lain" di baris judul Metode 1, berapa pun jumlah dan jenis metodenya. */
+  const kepala = daftar.querySelector('.kepala-metode');
+  if (split && kepala) kepala.appendChild(split);
 }
 
 function gambarBayar() { gambarMetode(); gambarRingkasBayar(); }
 
 function gambarRingkasBayar() {
   const t = Keranjang.total();
+  /* Diskon nota diketik DI DALAM dialog ini. HANYA selagi dialognya terbuka: cek pengajuan tiap 5 detik memanggil
+     fungsi ini juga sesudah Batal, dan sidik yang ikut diperbarui di sana membuat izin Owner untuk nota 100.000
+     berlaku bagi keranjang yang sudah ditambah jadi 2.000.000. */
+  if ($('#tiraiBayar').classList.contains('tampil')) APP_STATE.sidikNota = sidikKeranjang();
   $('#byrTotal').innerHTML = rp(t.total);
 
   /* Baris PIUTANG dihitung, tidak diketik: nilainya adalah sisa yang belum
@@ -6487,30 +6714,29 @@ function gambarJagaDiskon() {
   const maks = Number(APP_STATE.diskonMaks || 0);
   const bulat = Math.round(persen * 100) / 100;
 
-  // Persetujuan hangus bila diskonnya dinaikkan setelah disetujui — kalau tidak,
-  // izin untuk 10% bisa dipakai untuk 60%. Server memeriksa hal yang sama.
+  /* Persetujuan TIDAK berlaku bila diskonnya dinaikkan setelah disetujui — kalau tidak, izin untuk 10% bisa dipakai
+     untuk 60%. Server memeriksa hal yang sama. Ia tidak DIBUANG (PAKET 465.2a): mengganti "10.000" jadi "12.000"
+     melewati angka lain di tiap ketikan, dan izinnya dulu sudah hilang sebelum angkanya selesai diketik. */
   const ot = APP_STATE.otorisasiDiskon;
-  if (ot && persen > ot.persen + 0.001) APP_STATE.otorisasiDiskon = null;
+  const berlaku = ot && persen <= ot.persen + 0.001;
 
   if (persen <= maks + 0.001) {
-    APP_STATE.otorisasiDiskon = null;         // tidak diperlukan lagi
     w.innerHTML = '';
     return true;
   }
 
-  if (APP_STATE.otorisasiDiskon) {
+  if (berlaku) {
     w.innerHTML = `<div class="pesan sukses">Diskon ${bulat}% disetujui oleh
       <strong>${esc(APP_STATE.otorisasiDiskon.penyetuju)}</strong>.</div>`;
     return true;
   }
 
-  /* Pengajuan ke Owner (bagian 288). Pengajuan untuk nota LAIN, atau yang
-     diskonnya sudah dinaikkan sesudah diajukan, ditarik — Owner tidak boleh
-     menyetujui angka yang bukan lagi angka di layar. */
+  /* Pengajuan ke Owner (bagian 288). Pengajuan untuk nota LAIN ditarik. Yang diskonnya sedang lebih besar daripada
+     yang diajukan hanya tidak dipakai (PAKET 465.2a); pengajuan baru menarik yang lama (ajukanDiskonKeOwner). */
   const aj = APP_STATE.pengajuanDiskon;
-  if (aj && (aj.uuid !== APP_STATE.uuidNota || (aj.status === 'MENUNGGU' && persen > aj.persen + 0.001))) {
+  if (aj && aj.uuid !== APP_STATE.uuidNota) {
     tarikPengajuanDiskon(false);
-  } else if (aj && aj.status === 'MENUNGGU') {
+  } else if (aj && aj.status === 'MENUNGGU' && persen <= aj.persen + 0.001) {
     w.innerHTML = `<div class="pesan info" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
         <span style="flex:1;min-width:180px">Menunggu persetujuan Owner untuk diskon ${bulat}%…
           <span class="meta-kecil">Layar ini diperbarui sendiri.</span></span>
@@ -6561,6 +6787,7 @@ async function ajukanDiskonKeOwner() {
      <p class="petunjuk">Owner menyetujui dari HP-nya. Alasan ini yang ia baca.</p>`,
     { isian: 'Alasan diskon (mis. langganan lama, barang display)', minimal: 3, ya: 'Kirim ke Owner' });
   if (!alasan) return;
+  if (APP_STATE.pengajuanDiskon) tarikPengajuanDiskon(false);   // Owner hanya melihat satu angka per nota
   try {
     const d = await API.ajukanDiskon({ uuid: APP_STATE.uuidNota, persen, nilai: t.diskon_item + t.diskon_nota, alasan });
     APP_STATE.pengajuanDiskon = { id: d.id, uuid: APP_STATE.uuidNota, persen, status: 'MENUNGGU' };
@@ -6711,6 +6938,11 @@ async function kirimInternal() {
 
 async function selesaikanTransaksi() {
   const btn = $('#btnSelesaikan');
+  /* PAKET 465.1b: dialog Bayar yang keranjangnya sudah kosong (dulu lewat F9 › Tahan) menyimpan nota 0 barang dan
+     menyuruh kasir mengembalikan seluruh uangnya. PAKET 465.1f: shift bisa tertutup dari perangkat lain selagi
+     dialog ini terbuka — nota tanpa shift tidak pernah masuk hitungan laci mana pun. */
+  if (Keranjang.kosong) { $('#tiraiBayar').classList.remove('tampil'); return; }
+  if (!APP_STATE.idShift) { tanyaBukaShift(); return; }
   /* Dimatikan DAN diberi pemintal. Dimatikan saja tidak cukup: tombol padat
      berwarna yang tiba-tiba redup terbaca sebagai "tidak bisa ditekan", bukan
      "sedang dikerjakan" — dan penandanya harus sama persis dengan tombol lain,
@@ -6754,7 +6986,8 @@ async function selesaikanTransaksi() {
       uuid: uid, no_nota: noNota, id_shift: APP_STATE.idShift,
       bayar, jatuh_tempo: $('#byrJatuhTempo').value,
       garansi_hari: Number($('#byrGaransi').value) || 0,
-      id_otorisasi: APP_STATE.otorisasiDiskon?.id || ''
+      /* Hanya bila memang dipakai: diskon yang turun lagi ke dalam batas tidak menghabiskan izinnya. */
+      id_otorisasi: Keranjang.persenDiskon() > Number(APP_STATE.diskonMaks || 0) + 0.001 ? APP_STATE.otorisasiDiskon?.id || '' : ''
     });
 
     // 1) Simpan lokal  2) antre kirim  3) cetak. Kasir tidak menunggu server.
@@ -6938,7 +7171,10 @@ function menujuKartu(idLayar, idKartu, selektorFokus) {
   if (selektorFokus) setTimeout(() => $(selektorFokus)?.focus(), 350);
 }
 
-function menujuBukaShift() { menujuKartu('shift', 'kartuShift', '#inpKasAwal'); }
+function menujuBukaShift() {
+  $('#tiraiBayar')?.classList.remove('tampil');   // shift bisa tertutup selagi Bayar terbuka: kartunya ada di belakang dialog
+  menujuKartu('shift', 'kartuShift', '#inpKasAwal');
+}
 
 /* ==================== LAPORAN SHIFT ====================
  *
@@ -7432,6 +7668,30 @@ async function simpanDrafKoreksi(btn) {
   } catch (e) { salah(e.message); btn.disabled = false; }
 }
 
+/* PAKET 465.1e: shift tersimpan membawa PEMILIKNYA. Dulu hanya id: kasir kedua yang masuk offline di tablet yang sama
+   berjualan ke shift kasir pertama. Bentuk lama (teks id saja, sebelum v1.450) masih diterima sekali — ia ditulis
+   ulang begitu periksaShift tersambung. */
+const simpanShift = (id) => DB.kvSet('id_shift', id
+  ? { id, id_user: String(APP_STATE.user?.id_user || ''), cabang: String(APP_STATE.cabang || '') } : null);
+async function bacaShiftTersimpan(idUser, cabang) {
+  const s = await DB.kvGet('id_shift', null);
+  if (!s || typeof s !== 'object') return s || null;
+  return String(s.id_user) === String(idUser || '') && String(s.cabang) === String(cabang || '') ? s.id : null;
+}
+
+/** PAKET 465.1c: nota yang belum masuk pembukuan, sesudah dicoba kirim lebih dulu bila tersambung. */
+async function notaBelumMasuk() {
+  /* Paling lama 20 detik: jaringan yang tersendat tidak boleh menahan orang yang mau tutup shift atau keluar. */
+  if (API.online) {
+    try { await Promise.race([Sync.kirimTuntas(), new Promise((r) => setTimeout(r, 20000))]); }
+    catch (e) { /* hitungannya tetap dibaca di bawah */ }
+  }
+  const nota = (d) => d.filter((o) => o.jenis === 'penjualan').length;
+  return { menunggu: nota(await DB.outboxAntri('PENDING')), ditolak: (await DB.outboxDitolak()).length };
+}
+const teksNotaBelumMasuk = (n) => [n.menunggu ? `${n.menunggu} nota belum terkirim` : '', n.ditolak ? `${n.ditolak} nota ditolak server` : '']
+  .filter(Boolean).join(' dan ');
+
 async function periksaShift() {
   /* Daftar riwayat DULU, tanpa menunggu shift_aktif (bagian 500): ia tidak
      memakai jawabannya, dan di toko penantian itu ±3,6 dtk — simpanan daftar
@@ -7441,9 +7701,10 @@ async function periksaShift() {
     const d = await API.shiftAktif();
     APP_STATE.idShift = d.aktif ? d.id_shift : null;
     APP_STATE.infoShift = d.aktif ? { id: d.id_shift, buka: d.buka, kas_awal: d.kas_awal } : null;
-    await DB.kvSet('id_shift', APP_STATE.idShift);
+    await simpanShift(APP_STATE.idShift);
   } catch (e) {
-    APP_STATE.idShift = await DB.kvGet('id_shift', null);   // offline: pakai shift terakhir
+    /* offline: pakai shift terakhir — hanya milik kasir dan cabang ini (465.1e) */
+    APP_STATE.idShift = await bacaShiftTersimpan(APP_STATE.user?.id_user, APP_STATE.cabang);
   }
   /* Ringkasan shift yang sudah ditutup dibuang begitu ada shift AKTIF lagi.
      Kalau tidak, shift yang ditutup dari perangkat lain akan membuat layar ini
@@ -11818,10 +12079,12 @@ function pasangEvent() {
       'Sedang offline, jadi shift tidak bisa ditutup sekarang. Kalau Anda tetap ' +
       'keluar, shift ini menggantung tanpa hitungan kas — dan kejadiannya akan ' +
       'tercatat atas nama Anda begitu perangkat tersambung lagi.');
-    const tertahan = await DB.outboxJumlah();
-    if (tertahan > 0) alasan.push(
-      `Masih ada ${tertahan} nota belum terkirim. Nota tetap tersimpan di ` +
-      'perangkat ini dan akan dikirim saat Anda masuk lagi.');
+    tbl.classList.add('sibuk');
+    let belum;
+    try { belum = await notaBelumMasuk(); } finally { tbl.classList.remove('sibuk'); }
+    if (belum.menunggu || belum.ditolak) alasan.push(
+      `Masih ada ${teksNotaBelumMasuk(belum)}. Nota tetap tersimpan di perangkat ini` +
+      (belum.menunggu ? '; yang belum terkirim dikirim saat Anda masuk lagi.' : '.'));
 
     if (!(await Admin.tanya('Keluar dari akun ini?',
           alasan.map(x => `<div class="pesan peringatan">${esc(x)}</div>`).join(''),
@@ -11918,6 +12181,7 @@ function pasangEvent() {
         if (_kueriTampil !== q) return;
       }
       const p = APP_STATE.produkTampil[APP_STATE.indeksSorot];
+      if (p && p._uji) return bukaUjiKecocokan(p.sku, p._uji);   // PAKET 464
       if (p) { await tambahKeKeranjang(p); $('#inpCari').value = ''; gambarProduk(''); }
     }
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
@@ -11945,6 +12209,7 @@ function pasangEvent() {
     if (btnLain) { e.stopPropagation(); return lihatStokCabangLain(btnLain.dataset.stokCabang); }
 
     const k = e.target.closest('.kartu-produk'); if (!k) return;
+    if (k.dataset.uji) return bukaUjiKecocokan(k.dataset.sku, k.dataset.uji);   // PAKET 464: diuji dulu
     const p = await DB.get('produk', k.dataset.sku);
     if (p) await tambahKeKeranjang(p);
   });
@@ -11977,7 +12242,7 @@ function pasangEvent() {
     // Keranjang.level sudah dinormalkan; menyetel <select> dengan nilai mentah
     // ('reseller' dari pelanggan lama) menghasilkan selectedIndex -1 — kotaknya
     // tampak KOSONG dan kasir tidak tahu harga mana yang sedang dipakai.
-    if (p) $('#selLevel').value = Keranjang.level;
+    $('#selLevel').value = Keranjang.level;   // juga saat pelanggan dilepas: levelnya kembali (PAKET 465.2)
     gambarKeranjang(); gambarProduk($('#inpCari').value);
   });
 
@@ -12034,6 +12299,13 @@ function pasangEvent() {
   });
 
   /* --- keranjang --- */
+  /* PAKET 465.2h: gambarKeranjang membuang kotak/tombol yang sedang berfokus, jadi fokus jatuh ke halaman dan scan
+     berikutnya hilang. Dikembalikan ke kotak scan HANYA bila memang tidak ada yang berfokus (kasir yang mengklik kotak
+     lain tidak direbut), di perangkat bermouse — di layar sentuh fokus berarti papan ketik terbuka. */
+  const kembaliKeScan = () => setTimeout(() => {
+    const a = document.activeElement;
+    if ((!a || a === document.body) && kasirBebas() && window.matchMedia('(hover: hover) and (pointer: fine)').matches) $('#inpCari').focus();
+  }, 0);
   $('#isiKeranjang').addEventListener('click', async e => {
     const btn = e.target.closest('button'); if (!btn) return;
     const id = e.target.closest('.baris-item').dataset.id;
@@ -12043,12 +12315,14 @@ function pasangEvent() {
     if (btn.dataset.aksi === 'tim')    return bukaTim(id);
     if (btn.dataset.aksi === 'detail') return bukaDetailItem(b);
     gambarKeranjang();
+    kembaliKeScan();
   });
   $('#isiKeranjang').addEventListener('change', e => {
     if (e.target.dataset.aksi !== 'qty') return;
     // Nilai dikirim mentah — Keranjang.ubahQty yang membedakan "kosong" dari "nol".
     Keranjang.ubahQty(e.target.closest('.baris-item').dataset.id, e.target.value);
     gambarKeranjang();
+    kembaliKeScan();
   });
   $('#btnKosongkan').addEventListener('click', async () => {
     /* Keranjang kosong tidak ditanya apa-apa: tidak ada yang bisa hilang, dan
@@ -12174,15 +12448,17 @@ function pasangEvent() {
   $('#btnSimpanItem').addEventListener('click', () => {
     if (!itemAktif) return;
     const satuanBaru = $('#itmSatuan').value;
+    /* PAKET 465.2d: qty dikirim MENTAH — Number('') bernilai 0, dan kotak yang dikosongkan dulu menghapus barangnya
+       diam-diam. Kosong = tidak berubah. */
     if (satuanBaru !== itemAktif.satuan) {
-      // Ganti satuan = hapus lalu tambah ulang agar harga & faktor dihitung dari awal
-      const p = itemAktif._produk;
-      Keranjang.hapus(itemAktif.id);
-      Keranjang.tambah(p, { qty: Number($('#itmQty').value), satuan: satuanBaru,
-                            daftarSatuan: p.satuan_lain || [], daftarTier: p.tier || [] });
+      try { Keranjang.gantiSatuan(itemAktif.id, satuanBaru, $('#itmQty').value, angkaDari($('#itmDiskon').value)); }
+      catch (e) { Admin.toast(e.message, 'galat'); return; }   // jendelanya tetap terbuka, barisnya utuh
     } else {
-      Keranjang.ubahQty(itemAktif.id, Number($('#itmQty').value));
-      if (APP_STATE.flag.ubah_harga_saat_jual) Keranjang.ubahHarga(itemAktif.id, angkaDari($('#itmHarga').value));
+      const hargaBaru = angkaDari($('#itmHarga').value);
+      const hargaLama = itemAktif.harga_satuan;
+      Keranjang.ubahQty(itemAktif.id, $('#itmQty').value);
+      /* Hanya bila harganya memang diganti: ubahHarga menandai baris "manual" dan mematikan harga bertingkatnya. */
+      if (APP_STATE.flag.ubah_harga_saat_jual && hargaBaru > 0 && hargaBaru !== hargaLama) Keranjang.ubahHarga(itemAktif.id, hargaBaru);
       Keranjang.ubahDiskon(itemAktif.id, angkaDari($('#itmDiskon').value));
     }
     $('#tiraiItem').classList.remove('tampil');
@@ -12209,16 +12485,6 @@ function pasangEvent() {
   $('#btnBayarPeg')?.addEventListener('click', (e) => { e.stopPropagation(); $('#btnBayar').click(); });
   /* PAKET 457.8 g: layar sentuh — kalimat kotak cari tanpa "(F2)" (di HP dulu terpotong di "tipe H"). */
   if (layarSentuh()) { $('#inpCari').placeholder = 'Scan atau cari produk'; $('#btnBayar').textContent = 'BAYAR'; }
-  /* 13.10 B2: "N produk" masuk ke kotak cari di tablet & PC (rata kanan); di HP tetap di bawah saringan. */
-  const mqProduk = window.matchMedia('(min-width: 621px)');
-  const taruhJumlahProduk = () => {
-    const l = $('#lncJumlahProduk');
-    if (!l) return;
-    if (mqProduk.matches) $('#layarKasir .kotak-cari')?.appendChild(l);
-    else $('#layarKasir .baris-alat-kasir')?.insertBefore(l, $('#lncTahanan'));
-  };
-  if (mqProduk.addEventListener) mqProduk.addEventListener('change', taruhJumlahProduk);
-  taruhJumlahProduk();
   $('#btnBatalBayar').addEventListener('click', () => $('#tiraiBayar').classList.remove('tampil'));
   $('#btnSelesaiSukses').addEventListener('click', tutupLayarSukses);
   $('#btnCetakUlangSukses').addEventListener('click', async () => {
@@ -12304,7 +12570,7 @@ function pasangEvent() {
     try {
       const d = await API.bukaShift({ kas_awal: angkaDari($('#inpKasAwal').value) });
       APP_STATE.idShift = d.id_shift;
-      await DB.kvSet('id_shift', d.id_shift);
+      await simpanShift(d.id_shift);
       gambarKeadaanShift();          // seketika, tanpa menunggu periksaShift()
       await periksaShift();
       Admin.toast('Shift dibuka: ' + d.id_shift);
@@ -12324,15 +12590,19 @@ function pasangEvent() {
      */
     const b = $('#btnTutupShift');
     b.classList.add('sibuk');
-    let tertahan;
-    try { tertahan = await DB.outboxJumlah(); }
-    finally { b.classList.remove('sibuk'); }
+    /* PAKET 465.1c: antreannya dikirim DULU, lalu yang tersisa disebut — termasuk yang DITOLAK. Nota yang masuk
+       sesudah shift ditutup menjurnal kasnya sendiri, padahal kurangnya laci sudah dijurnal sebagai selisih. */
+    if (b.disabled) return;
+    b.disabled = true;
+    let belum;
+    try { belum = await notaBelumMasuk(); }
+    finally { b.classList.remove('sibuk'); b.disabled = false; }
     // Penandanya dilepas DULU supaya tidak ada tombol yang berputar-putar di
     // belakang pertanyaan yang justru sedang menunggu manusia.
-    if (tertahan > 0) {
+    if (belum.menunggu || belum.ditolak) {
       if (!(await Admin.tanya('Tutup shift sekarang?',
-            `<div class="pesan peringatan">Masih ada ${tertahan} nota belum terkirim.
-               Angka kas sistem bisa belum lengkap.</div>`,
+            `<div class="pesan peringatan">Masih ada ${teksNotaBelumMasuk(belum)}, jadi kas sistem belum lengkap.
+               Kalau notanya masuk sesudah shift ditutup, uangnya bisa tercatat dua kali.</div>`,
             { ya: 'Lanjutkan', jenis: 'bahaya' }))) return;
     }
     /* Nota yang DITAHAN ikut dibuang bersama shift (keputusan pemilik 10 Sep
@@ -12945,7 +13215,7 @@ function pasangEvent() {
       el.className = 'lencana merah';
       judulAsing = n + ' nota dibuat di cabang ' + asingCabang.join(', ') +
                    ' dan belum terkirim. Notanya aman di perangkat ini; login ke ' +
-                   'cabang itu supaya terkirim ke pembukuan yang benar.';
+                   'cabang itu dengan akun kasir supaya terkirim ke pembukuan yang benar.';
     }
     /* Nota yang DITOLAK server tidak lagi dihitung "menunggu", jadi tanpa baris
        ini lencana kembali hijau seolah semuanya beres — padahal ada uang yang
@@ -13003,6 +13273,15 @@ function pasangEvent() {
   });
   document.addEventListener('stok:diperbarui', () => gambarProduk($('#inpCari').value));
   document.addEventListener('stok_cabang:diperbarui', () => gambarProduk($('#inpCari').value));
+  /* PAKET 465.1f: server menyebut shift nota yang baru diterima sudah TUTUP (ditutup dari perangkat lain). Notanya
+     tetap masuk; perangkat ini berhenti berjualan ke shift itu. */
+  document.addEventListener('shift:sudah-tutup', async () => {
+    const id = APP_STATE.idShift;
+    if (!id) return;
+    await periksaShift();
+    if (APP_STATE.idShift === id) return;   // tidak tersambung: diperiksa lagi pada kiriman berikutnya
+    if (!APP_STATE.idShift) Admin.toast('Shift ini sudah ditutup dari perangkat lain. Buka shift baru untuk melanjutkan.', 'galat');
+  });
 
   /* --- pintasan keyboard (kasir PC bisa bekerja tanpa mouse) --- */
   document.addEventListener('keydown', e => {
@@ -13012,7 +13291,8 @@ function pasangEvent() {
        kotak scan di BELAKANG dialog. Tombolnya tetap ditelan (F12 = alat pengembang peramban). */
     if (e.key === 'F2') { e.preventDefault(); if (kasirBebas()) { $('#inpCari').focus(); $('#inpCari').select(); } }
     if (e.key === 'F12') { e.preventDefault(); if (kasirBebas()) bukaBayar(); }
-    if (e.key === 'F9' && $('#layarKasir').classList.contains('aktif')) { e.preventDefault(); $('#btnTahan').click(); }
+    /* 465.1b: F9 mengikuti syarat yang sama — dulu ia menembus dialog Pembayaran dan mengosongkan keranjangnya. */
+    if (e.key === 'F9' && $('#layarKasir').classList.contains('aktif')) { e.preventDefault(); if (kasirBebas()) $('#btnTahan').click(); }
     if (e.key === 'Escape') {
       /* Modal hasil retur (bagian 502): Escape = Selesai, supaya daftarnya ikut
          dimuat ulang — dulu Escape menutup tanpa memuat dan daftar lama menetap. */
@@ -13030,6 +13310,7 @@ function pasangEvent() {
       $$('.tirai').forEach(t => t.classList.remove('tampil'));
     }
     if (e.key === 'Enter' && $('#tiraiBayar').classList.contains('tampil')
+        && !document.querySelector('.tirai.tampil:not(#tiraiBayar)')   // Enter milik dialog di atasnya (465.1b)
         && !$('#btnSelesaikan').disabled && e.target.tagName !== 'SELECT') {
       e.preventDefault(); selesaikanTransaksi();
     }

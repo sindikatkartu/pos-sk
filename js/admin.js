@@ -4251,6 +4251,7 @@ const Admin = (() => {
       d.produk.sort((a, b) => urutNama(a.nama, b.nama) || urutNama(a.sku, b.sku));   // abjad (ADR-0724)
       cacheProduk = d.produk;
       dataProduk = d;
+      ujiLokal = (await DB.kvGet('uji_kecocokan', null)) || [];   // PAKET 464
       gambarProduk();
     } catch (e) { galat('#isiProduk', e); }
   }
@@ -4357,8 +4358,7 @@ const Admin = (() => {
       ? `${dasar.length} ${kata}`
       : `${baris.length} dari ${dasar.length} ${kata}`;
 
-    $('#isiProduk').innerHTML = `
-      <div class="kartu">
+    pasangIsiProduk(`
         <!-- URUTAN BAR ALAT — disusun ulang v1.149.0 atas permintaan pemilik.
              Sebelumnya lima tombol berjajar dengan bobot yang sama persis, dan
              "+ Produk baru" — satu-satunya yang dipakai berkali-kali sehari —
@@ -4422,8 +4422,130 @@ const Admin = (() => {
         ${/* PAKET 22.5 (aturan 1): saringan, tombol, dan tabel dalam SATU kartu. */ ''}
         <div id="wadahTabelProduk">
           ${isiTabelProduk(baris, modal, saring, kolomAktif, hitung)}
-        </div>
-      </div>`;
+        </div>`);
+  }
+
+  /* ==================== PRODUK › UJI KECOCOKAN (PAKET 464) ====================
+     Kandidat dihitung di sini dari katalog (kandidatKecocokan, pos.js); yang disimpan server hanya usulan tangan dan
+     hasil uji. Jumlah di tabnya dari salinan perangkat — server baru dipanggil saat tabnya dibuka. */
+  const STATUS_UJI = { MENUNGGU: ['Menunggu disahkan', 'kuning'], BELUM: ['Belum diuji', ''], COCOK: ['Teruji cocok', 'hijau'], TIDAK: ['Tidak cocok', 'merah'] };
+  const SUMBER_UJI = { HITUNG: 'Perbandingan jenis', TANGAN: 'Usulan', LAPORAN: 'Laporan Kasir' };
+  const HASIL_UJI = { COCOK: 'Cocok', CATATAN: 'Cocok dengan catatan', TIDAK: 'Tidak cocok' };
+  const halUji = buatHalaman('ujicocok', 'daftar uji kecocokan');
+  const saringUji = { q: '', status: '', sumber: '' };
+  let ujiLokal = [], ujiServer = null, galatUji = '', tiketUji = 0, _kandidatUji = null;
+  /** Kartu katalog; tab Uji kecocokan hanya ada bila katalognya memuat barang Multi_Fit. */
+  function pasangIsiProduk(isi) {
+    const lama = $('#kartuKatalog');
+    if (lama) { lama.innerHTML = isi; return; }
+    const w = $('#isiProduk'), ada = typeof kandidatKecocokan === 'function' && cacheProduk.some((p) => p.aktif !== false && POLA_MULTI_FIT.test(p.nama));
+    w.innerHTML = `<div class="kartu" data-tab-isi="katalog" id="kartuKatalog">${isi}</div>` +
+      (ada ? '<div class="kartu kartu-kerja" data-tab-isi="uji" id="kartuUjiCocok"></div>' : '');
+    if (!ada) return;
+    pasangTabKartu(w, 'produk', { katalog: 'Katalog', uji: 'Uji kecocokan' });
+    w.querySelector('[data-tab-layar="produk:uji"]').addEventListener('click', () => { if (!document.body.classList.contains('tunggu')) muatUjiCocok(); });
+    tulisJumlahUji();
+    if (!$('#kartuUjiCocok').hidden) muatUjiCocok();
+  }
+  /** Satu baris per pasangan: catatan server yang terbaru, selebihnya kandidat yang belum diuji. */
+  function barisUjiCocok() {
+    const uji = ujiServer || ujiLokal;
+    if (!_kandidatUji || _kandidatUji.p !== cacheProduk || _kandidatUji.u !== uji) _kandidatUji = { p: cacheProduk, u: uji, k: kandidatKecocokan(cacheProduk, uji) };
+    const k = _kandidatUji.k, oleh = new Map(cacheProduk.map((p) => [String(p.sku), p])), ada = new Set(), out = [];
+    uji.forEach((u) => {
+      const p = u.sku + '|' + rapatTipeHp(u.tipe);
+      if (u.status === 'BELUM' || u.status === 'DITOLAK' || ada.has(p)) return;
+      ada.add(p);
+      out.push(Object.assign({}, u, { nama: u.nama || (oleh.get(String(u.sku)) || {}).nama || u.sku, jenis: k.dukungan(u.sku, u.tipe),
+        keadaan: u.status === 'MENUNGGU' ? 'MENUNGGU' : u.hasil === 'TIDAK' ? 'TIDAK' : 'COCOK' }));
+    });
+    k.daftar.forEach((c) => { if (!ada.has(c.sku + '|' + c.kunci)) out.push(Object.assign({}, c, { keadaan: 'BELUM', baru: c.sumber === 'TANGAN' && !k.teruji.has(c.kunci) })); });
+    const urut = Object.keys(STATUS_UJI);
+    return out.sort((a, b) => urut.indexOf(a.keadaan) - urut.indexOf(b.keadaan) || String(b.waktu || '').localeCompare(String(a.waktu || '')) ||
+      b.jenis.length - a.jenis.length || urutNama(a.tipe, b.tipe) || urutNama(a.nama, b.nama));
+  }
+  function tulisJumlahUji() {
+    const tb = $('#isiProduk [data-tab-layar="produk:uji"]');
+    if (!tb) return;
+    const n = barisUjiCocok().filter((r) => r.keadaan === 'BELUM' || r.keadaan === 'MENUNGGU').length;
+    tb.innerHTML = 'Uji kecocokan' + (n ? ' <span data-jumlah-tab>(' + ribuan(n) + ')</span>' : '');
+  }
+  async function muatUjiCocok() {
+    const w = $('#kartuUjiCocok'), tiket = ++tiketUji;
+    if (!w) return;
+    const opsi = (peta, v, semua) => `<option value="">${semua}</option>` + Object.keys(peta).map((x) =>
+      `<option value="${x}"${x === v ? ' selected' : ''}>${esc([].concat(peta[x])[0])}</option>`).join('');
+    if (!$('#ukTabel')) {
+      w.innerHTML = `<div class="bar-alat bar-uji">
+          <input type="text" class="input-cari" id="ukCari" placeholder="Cari tipe HP atau produk…" value="${esc(saringUji.q)}" autocomplete="off">
+          <select id="ukStatus" class="kendali-tetap" aria-label="Status">${opsi(STATUS_UJI, saringUji.status, 'Semua status')}</select>
+          <select id="ukSumber" class="kendali-tetap" aria-label="Sumber">${opsi(SUMBER_UJI, saringUji.sumber, 'Semua sumber')}</select>
+          ${bolehIzin('produk', 'ubah') ? '<button type="button" class="tombol utama" id="btnTambahKandidat">Tambah kandidat</button>' : ''}
+        </div><div id="ukTabel"></div>`;
+    }
+    gambarUjiCocok();
+    try { const d = await API.daftarUjiKecocokan(); if (tiket !== tiketUji) return; ujiServer = d || []; galatUji = ''; }
+    catch (e) { if (tiket !== tiketUji) return; galatUji = e.message; }
+    gambarUjiCocok();
+    tulisJumlahUji();
+  }
+  function gambarUjiCocok() {
+    const w = $('#ukTabel');
+    if (!w) return;
+    const kolom = [
+      { judul: 'Tipe HP', kunci: 'tipe', render: (r) => `<b>${esc(r.tipe)}</b>${r.baru || r.tipe_baru ? '<div class="meta-kecil">tipe baru</div>' : ''}` },
+      { judul: 'Produk', kunci: 'nama', render: (r) => `${esc(r.nama)}<div class="meta-kecil">${esc(r.sku)}</div>` },
+      { judul: 'Alasan kandidat', nilai: (r) => r.jenis.length, render: (r) => (r.sumber === 'LAPORAN' ? 'Laporan dari Kasir' : (r.sumber === 'TANGAN' ? 'Usulan' + (r.jenis.length ? ' · ' : '') : '') +
+          (r.jenis.length ? 'Cocok di ' + r.jenis.length + ' jenis lain' : r.sumber === 'TANGAN' ? '' : '—')) + (r.jenis.length && r.sumber !== 'LAPORAN' ? `<div class="meta-kecil">${esc(r.jenis.join(', '))}</div>` : '') },
+      { judul: 'Status', kunci: 'keadaan', render: (r) => { const s = STATUS_UJI[r.keadaan];
+          const ket = r.keadaan === 'BELUM' ? '' : r.sumber === 'LAPORAN' && r.keadaan === 'MENUNGGU' ? 'Dilaporkan tidak cocok' : r.keadaan === 'TIDAK' ? r.catatan || HASIL_UJI.TIDAK : HASIL_UJI[r.hasil] || '';
+          return lencanaDash(s[0], s[1]) + (ket ? `<div class="meta-kecil">${esc(ket)}</div>` : ''); } },
+      { judul: 'Diuji oleh', kunci: 'penguji', render: (r) => r.penguji ? `${esc(r.penguji)}${r.cabang ? ' · ' + esc(r.cabang) : ''}<div class="meta-kecil">${esc(r.waktu ? waktuMenit(r.waktu) : '')}</div>` : '—' }
+    ];
+    const semua = barisUjiCocok(), tampil = semua.filter((r) => (!saringUji.status || r.keadaan === saringUji.status) && (!saringUji.sumber || r.sumber === saringUji.sumber) &&
+      cocokKata([r.tipe, r.nama, r.sku].join(' '), saringUji.q));
+    const urut = halUji.urutkan(tampil, kolom);
+    w.innerHTML = (galatUji ? `<div class="pesan galat">Hasil uji terbaru gagal dimuat — ${esc(galatUji)}</div>` : '') +
+      tabel(kolom, halUji.potong(urut), { urut: halUji.urut, kosong: semua.length ? 'Tidak ada yang cocok dengan saringan ini.' : 'Belum ada kandidat kecocokan.' }) +
+      `<div class="kaki-tabel"><span class="jumlah-baris">${tampil.length === semua.length ? ribuan(semua.length) : ribuan(tampil.length) + ' dari ' + ribuan(semua.length)} pasangan</span>${halUji.pager(urut.length)}</div>`;
+  }
+  function formTambahKandidat() {
+    lepasUuidDokumen('kandidatUji');
+    daftarPilihProduk = cacheProduk.filter((p) => p.aktif !== false && POLA_MULTI_FIT.test(p.nama));
+    const tipe = [...kandidatKecocokan(cacheProduk, []).tipe.values()].sort(urutNama);
+    bukaPanel('Tambah kandidat', `
+      <p class="petunjuk">Kandidat muncul di Kasir bertanda "belum teruji" sampai hasil ujinya disahkan. Hanya HP yang dijual resmi di Indonesia.</p>
+      <div class="grup"><label>Barang *</label><div class="baris-anak" data-anak="kandidat">${barisPilihProduk(1)}</div></div>
+      <div class="grup"><label for="ukTipeBaru">Tipe HP *</label>
+        <input type="text" id="ukTipeBaru" list="ukDaftarTipe" maxlength="60" autocomplete="off" placeholder="mis. Oppo Reno 8 Pro">
+        <datalist id="ukDaftarTipe">${tipe.map((t) => `<option value="${esc(t)}">`).join('')}</datalist></div>
+      <p class="petunjuk" id="ukTipeKet">Pilih dari daftar tipe di katalog. Tipe yang belum ada boleh diketik lengkap dengan mereknya.</p>
+      <div id="pesanKandidat"></div>`,
+      `<button class="tombol" data-tutup="1">${ikonAlat('batal')}<span>Batal</span></button>
+       <button class="tombol utama" id="btnSimpanKandidat">${ikonAlat('setujui')}<span>Simpan kandidat</span></button>`, SEMPIT);
+    const kenal = new Map(tipe.map((t) => [rapatTipeHp(t), t]));
+    $('#ukTipeBaru').addEventListener('input', (e) => {
+      const r = rapatTipeHp(e.target.value);
+      $('#ukTipeKet').textContent = r.length < 4 || kenal.has(r) ? 'Pilih dari daftar tipe di katalog. Tipe yang belum ada boleh diketik lengkap dengan mereknya.'
+        : 'Tipe baru: belum ada di katalog. Pastikan ejaannya sesuai nama pasaran Indonesia.';
+    });
+  }
+  async function simpanKandidat() {
+    const galatnya = (t) => { $('#pesanKandidat').innerHTML = `<div class="pesan galat">${esc(t)}</div>`; toast(t, 'galat'); };
+    const sku = $('#modalUmum [data-anak="kandidat"] input[data-f="sku"]')?.value || '', ketik = $('#ukTipeBaru').value.replace(/\s+/g, ' ').trim();
+    if (!sku) return galatnya('Pilih barangnya dulu.');
+    if (!MEREK_HP.test(ketik)) return galatnya('Tulis satu tipe HP lengkap dengan mereknya, misalnya Oppo Reno 8 Pro.');
+    /* Ejaan katalog yang dipakai bila tipenya sudah ada: "poco x3" tersimpan sebagai "Poco X 3". */
+    const tipe = kandidatKecocokan(cacheProduk, []).tipe.get(rapatTipeHp(ketik)) || ketik;
+    const btn = $('#btnSimpanKandidat');
+    btn.disabled = true;
+    try {
+      await API.tambahKandidatUji({ uuid: uuidDokumen('kandidatUji'), sku, tipe });
+      lepasUuidDokumen('kandidatUji');
+      tutupModal();
+      toast('Kandidat ditambahkan.');
+      muatUjiCocok();
+    } catch (e) { btn.disabled = false; galatnya(e.message); }
   }
 
   /**
@@ -15194,6 +15316,23 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     const nilai = b.nilai === null || b.nilai === undefined ? 'senilai modal FIFO-nya' : rpTeks(b.nilai);
     return `Disetujui → stok ${b.cabang || ''} berkurang ${x.qty || ''} ${x.satuan || 'pcs'} dan dicatat sebagai kerugian barang rusak ${nilai}. Ditolak → tidak ada yang berubah.`;
   }
+  /** Akibat Setujui atas satu hasil uji kecocokan (PAKET 464). */
+  function akibatUji(b) {
+    const u = b.uji || {}, tipe = u.tipe || 'Tipe ini';
+    return u.laporan ? `${tipe} dikeluarkan dari daftar cocok barang ini dan tidak diusulkan lagi.`
+      : u.hasil === 'TIDAK' ? `${tipe} tercatat tidak cocok dan tidak diusulkan lagi. Data kecocokan tidak berubah.`
+      : `${tipe} ditambahkan ke daftar cocok barang ini di semua cabang.`;
+  }
+  async function bukaFotoUji(uuid) {
+    const w = $('#ukFotoPs');
+    if (!w) return;
+    w.className = 'rusak-foto';
+    w.innerHTML = '<span class="meta-kecil" aria-busy="true">Memuat foto…</span>';
+    try {
+      const f = await API.fotoUjiKecocokan({ uuid });
+      if (w.isConnected) w.innerHTML = `<img alt="Foto terpasang" src="data:${esc(f.mime || 'image/jpeg')};base64,${f.data}">`;
+    } catch (e) { if (w.isConnected) w.innerHTML = `<p class="pesan galat">Foto tidak terbaca — ${esc(e.message)}</p>`; }
+  }
   /** Foto pengajuan dimuat sesudah wadahnya terbuka; wadah yang sudah ditutup/diganti tidak ditulisi. */
   async function isiFotoRusak(uuid) {
     const m = $('#modalUmum'), tiket = m._tiketBuka;
@@ -15311,7 +15450,8 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
      pemeriksaannya per barang. Berdetak tiap 20 detik selama layarnya terbuka. */
   const JENIS_PS = { diskon: ['Diskon', 'kuning'], void: ['Void', 'merah'], perangkat: ['Perangkat', 'biru'],
                      coa: ['Akun baru', ''], pembelian: ['Pembelian', 'hijau'], koreksi: ['Koreksi', ''],
-                     rusak: ['Barang rusak', 'merah'] };   // PAKET 430.2
+                     rusak: ['Barang rusak', 'merah'],   // PAKET 430.2
+                     cocok: ['Uji kecocokan', 'biru'] };   // PAKET 464
   let _butirPs = [], _timerPs = null;
   /* ==================== RIWAYAT PERSETUJUAN (PAKET 455) ====================
      Keputusan yang sudah diambil, untuk jenis yang boleh diputus akun ini (apiRiwayatPersetujuan). Dimuat saat
@@ -15416,7 +15556,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       <div class="bar-alat"><h3>Menunggu keputusan Anda${_butirPs.length ? ` <span class="lencana kuning">${_butirPs.length} menunggu</span>` : ''}</h3></div>
       ${barisKet([], 'persetujuan')}
       <p class="petunjuk petunjuk-tentang">Semua yang menunggu keputusan Anda di satu tempat — diskon, void, perangkat, akun baru,
-        koreksi kas &amp; pulsa, izin &amp; koreksi absen, dan pembelian. Yang terbaru di atas. Daftar ini menyegarkan diri selama layarnya terbuka.</p>
+        koreksi kas &amp; pulsa, izin &amp; koreksi absen, uji kecocokan, dan pembelian. Yang terbaru di atas. Daftar ini menyegarkan diri selama layarnya terbuka.</p>
       ${tabel([
         { judul: 'Jenis', render: (b) => `<span class="lencana ${(JENIS_PS[b.jenis] || [])[1] || ''}">${esc((JENIS_PS[b.jenis] || [b.jenis])[0])}</span>${teksPengesah(b.jenis)}` },
         { judul: 'Permintaan', render: (b) => `${esc(b.judul)}${b.rincian ? `<div class="meta-kecil">${esc(b.rincian)}</div>` : ''}${b.alasan ? `<div class="meta-kecil">“${esc(b.alasan)}”</div>` : ''}${
@@ -15483,6 +15623,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
         : jenis === 'diskon' ? '<p class="petunjuk">Kasir bisa langsung menyelesaikan notanya. Berlaku untuk nota itu saja, sekali pakai.</p>'
         /* PAKET 430.2: akibatnya disebut dengan angkanya — stok cabang dan nilai modal yang keluar. */
         : jenis === 'rusak' ? `<p class="petunjuk">${esc(akibatRusak(b))}</p>`
+        : jenis === 'cocok' ? `<p class="petunjuk">${esc(akibatUji(b))}</p>`
         /* bagian 443: yang disahkan dijalankan lewat pintu koreksi yang sama, atas data hari ini. */
         : jenis === 'koreksi' ? '<p class="petunjuk">Begitu disahkan langsung tertulis — koreksi kas dan pulsa beserta jurnal selisihnya. Semua pemeriksaannya diulang atas data saat ini.</p>' +
             (b.ikut ? '<div class="pesan peringatan">Shift ini sudah punya shift sesudahnya. Saldo akhir shift ini <strong>dan saldo awal shift sesudahnya</strong> dikoreksi bersama.</div>' : '') : '';
@@ -15491,9 +15632,10 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       if (!(await tanya('Blokir perangkat ini?', ket + '<p class="petunjuk">Perangkat ini tidak bisa masuk sampai dibuka lagi di menu Perangkat Terdaftar.</p>',
             { ya: 'Blokir', jenis: 'bahaya' }))) return;
     } else {
-      const min = jenis === 'void' || jenis === 'koreksi' || jenis === 'rusak' ? 5 : 3;
+      const min = jenis === 'void' || jenis === 'koreksi' || jenis === 'rusak' || jenis === 'cocok' ? 5 : 3;
       /* bagian 537, 540: koreksi yang penolakannya terbaca pengaju menyebut layarnya (terbaca_di). */
-      const terbaca = jenis !== 'koreksi' ? 'Alasannya terbaca oleh yang meminta.'
+      const terbaca = jenis === 'cocok' ? (b.uji && b.uji.laporan ? 'Data kecocokan tidak berubah.' : 'Pasangan ini kembali Belum diuji.') + ' Alasannya tercatat di Riwayat, sampaikan juga ke pengujinya.'
+        : jenis !== 'koreksi' ? 'Alasannya terbaca oleh yang meminta.'
         /* bagian 540: kas modal, shift kasir & absen ikut terbaca di layarnya masing-masing. */
         : b.terbaca ? 'Alasannya terbaca oleh yang meminta di ' + (b.terbaca_di || 'Laporan pulsa') + '.'
         : 'Alasannya tercatat di riwayat, tetapi belum terbaca oleh yang meminta di layarnya — sampaikan juga secara langsung.';
@@ -15510,6 +15652,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       else if (jenis === 'koreksi') hasilKoreksi = await API.putusKoreksi({ id, setuju, alasan });
       /* PAKET 430.2: panel rincian yang memuat tombolnya ditutup sesudah diputus. */
       else if (jenis === 'rusak') { await API.putusRusak({ uuid: id, setuju, alasan_tolak: alasan }); tutupModal(); if (setuju) await Sync.tarikStok(); }
+      else if (jenis === 'cocok') await API.putusUjiKecocokan({ uuid: id, setuju, alasan_tolak: alasan });   // PAKET 464
       const dialihkan = !!(hasilKoreksi && hasilKoreksi.hasil && (hasilKoreksi.hasil.dialihkan || []).length);
       toast(setuju ? (jenis === 'koreksi' ? (dialihkan ? 'Disahkan — saldo akhir shift itu dan saldo awal shift sesudahnya sudah dikoreksi.' : 'Disahkan — koreksinya sudah tertulis.') : 'Disetujui.') : (jenis === 'perangkat' ? 'Perangkat diblokir.' : 'Ditolak.'));
     } catch (x) { toast(x.message, 'galat'); }
@@ -20981,6 +21124,11 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
   function bukaRincianPersetujuan(kunci) {
     const b = _butirPs.find((x) => x.kunci === kunci);
     if (b && b.jenis === 'rusak') return panelPutusRusak(b);   // PAKET 430.2
+    if (b && b.jenis === 'cocok') {   // PAKET 464
+      const u = b.uji || {};
+      return bukaPanel(b.judul, daftarRinci([['Jenis', 'Uji kecocokan'], ['Hasil uji', esc(b.rincian)], ['Cabang', teksRinci(b.cabang)], ['Diuji oleh', teksRinci(u.penguji || b.peminta)],
+        ['Waktu', esc(waktuTampil(b.waktu))], ['Foto', u.ada_foto ? `<button type="button" class="tombol" data-foto-uji="${esc(b.id)}">Lihat foto</button>` : 'Tidak dilampirkan']]) + '<div id="ukFotoPs"></div>', undefined, SEMPIT);
+    }
     if (b) bukaPanel(b.judul, daftarRinci([['Jenis', esc((JENIS_PS[b.jenis] || [b.jenis])[0])], ['Rincian', b.rincian ? esc(b.rincian) : ''], ['Alasan', b.alasan ? esc(b.alasan) : ''],
       ['Cabang', teksRinci(b.cabang)], ['Diminta oleh', teksRinci(b.peminta)], ['Waktu', esc(waktuTampil(b.waktu))], b.nilai !== null && b.nilai !== undefined && ['Nilai', rp(b.nilai)],
       b.basi && ['Perhatian', lencanaDash(b.basi_sebab || 'angka sudah berubah — tolak', 'merah')], b.ikut && ['Perhatian', lencanaDash('shift sesudahnya ikut berubah', 'kuning')]]), undefined, SEMPIT);   // PAKET 436.6
@@ -21831,7 +21979,8 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     Object.assign(GAMBAR_HALAMAN, {
       produk: { halaman: halProduk, wadah: '#wadahTabelProduk', gambar: gambarBarisProduk },
       stok:   { halaman: halStok,   wadah: '#tabelStok',        gambar: gambarBarisStok },
-      nomorbahan: { halaman: halNomor, wadah: '#nbTabel', gambar: gambarNomorTab }   /* PAKET 12.1 */
+      nomorbahan: { halaman: halNomor, wadah: '#nbTabel', gambar: gambarNomorTab },   /* PAKET 12.1 */
+      ujicocok: { halaman: halUji, wadah: '#ukTabel', gambar: gambarUjiCocok }   /* PAKET 464 */
     });
     Object.assign(GAMBAR_NONAKTIF, {
       produk:    () => { halProduk.reset(); gambarProduk(); },
@@ -23608,6 +23757,9 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       if (t.id === 'btnAjukanRusak') return formAjukanRusak();
       if (t.id === 'btnFotoRusak') return $('#rsFoto')?.click();
       if (t.id === 'btnKirimRusak') return kirimRusak();
+      if (t.id === 'btnTambahKandidat') return formTambahKandidat();   // PAKET 464
+      if (t.id === 'btnSimpanKandidat') return simpanKandidat();
+      if (d.fotoUji) return bukaFotoUji(d.fotoUji);
       if (d.alasanRusak) {
         $('#rsAlasan').value = d.alasanRusak;
         $$('[data-alasan-rusak]').forEach((x) => x.classList.toggle('pas', x === t));
@@ -23977,6 +24129,11 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
         tundaCari(() => { if (!$('#cariProduk')) return; halProduk.reset(); gambarBarisProduk(); }, e);
         return;
       }
+      if (e.target.id === 'ukCari') {   // PAKET 464
+        saringUji.q = e.target.value;
+        tundaCari(() => { halUji.reset(); gambarUjiCocok(); }, e);
+        return;
+      }
       /* Kategori dimuat seketika, tanpa jeda: ini pilihan yang ditekan sekali,
          bukan ketikan beruntun. Pendengarnya WAJIB ada — tanpa ini dropdownnya
          cuma hiasan, dan saringannya baru berlaku kebetulan kalau pengguna
@@ -24080,6 +24237,11 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
         return gambarBarisStok();
       }
       if (e.target.id === 'rsFoto') return pilihFotoRusak(e.target);   // PAKET 430.2
+      if (e.target.id === 'ukStatus' || e.target.id === 'ukSumber') {   // PAKET 464
+        saringUji[e.target.id === 'ukStatus' ? 'status' : 'sumber'] = e.target.value;
+        halUji.reset();
+        return gambarUjiCocok();
+      }
       if (e.target.id === 'cariStok' || e.target.id === 'stokKategori') {
         const gambar = () => {
           if (!$('#cariStok')) return;
@@ -24269,5 +24431,5 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
   const bukaPembelian = (uuid, cabang) => { if (cabang) cabangBeli[uuid] = cabang; return rincianPembelian(uuid); };
   /* menuTindakan & butirEkspor: Paket 5 butir 5.6 — ⋮ unduh di HP dibangun app.js dari kartu yang tampil. */
   /* tabPulsaBoleh & tabKasBoleh: pencarian menu (app.js, ADR-0652) menyaring tab dengan saringan yang SAMA dengan bilahnya. */
-  return { segarkanDashOtomatis, bangunDenyutDash: bangunDenyut, tabPulsaBoleh, tabKasBoleh, bagianSistemBoleh, adaUbahanSistem, tanyaBuangUbahanSistem, muat, pasang, toast, modal: bukaModal, panel: bukaPanel, dokumen: bukaDokumen, bukaMemuat, bukaPembelian, bukaKartuStok: lihatKartuStok, bukaOpname: bukaLayarHitung, bukaRincianBaris, bukaDokumenLuar, sukses, kartuPengajuanSaya: kartuPengajuanKoreksiSaya, tutupModal, tutupDijaga, isianPanelBerubah, jagaIsianPanel, tanya, tabel, gambarLapDiskon, menuTindakan, butirEkspor, tombolEkspor, menuEkspor };
+  return { segarkanDashOtomatis, bangunDenyutDash: bangunDenyut, tabPulsaBoleh, tabKasBoleh, bagianSistemBoleh, adaUbahanSistem, tanyaBuangUbahanSistem, muat, pasang, toast, modal: bukaModal, panel: bukaPanel, dokumen: bukaDokumen, bukaMemuat, bukaPembelian, bukaKartuStok: lihatKartuStok, bukaOpname: bukaLayarHitung, bukaRincianBaris, bukaDokumenLuar, sukses, kartuPengajuanSaya: kartuPengajuanKoreksiSaya, tutupModal, tutupDijaga, isianPanelBerubah, jagaIsianPanel, tanya, tabel, gambarLapDiskon, menuTindakan, butirEkspor, tombolEkspor, menuEkspor, kecilkanGambar };
 })();

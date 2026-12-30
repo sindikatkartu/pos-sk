@@ -275,22 +275,18 @@
         <div class="kotak-cari">
           <span class="ikon"><svg class="ikon-svg" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg></span>
           <input type="text" id="inpCari" placeholder="Scan barcode / ketik nama, SKU, tipe HP…  (F2)" autocomplete="off">
+          <span class="lencana" id="lncJumlahProduk"></span>
         </div>
         <div class="baris-alat-kasir">
           <!-- Saringan kategori. Nilainya kosong = semua, jadi kasir selalu punya
                jalan kembali tanpa memuat ulang. Diisi dari IndexedDB, bukan server,
                supaya tetap hidup saat internet mati. -->
-          <select id="kasirKategori" style="width:auto;max-width:180px"
+          <select id="kasirKategori"
                   title="Saring menurut kategori"><option value="">Semua kategori</option></select>
-          <select id="selLevel" style="width:auto">
+          <select id="selLevel">
             <option value="eceran">Harga Eceran</option>
             <option value="grosir">Harga Grosir</option>
           </select>
-          <!-- Garis pemisah: di kiri kendali yang mengatur CARA MELIHAT dan
-               MENGHARGAI, di kanan kendali yang menentukan MILIK SIAPA nota ini.
-               Sebelumnya keempatnya berderet dengan rupa yang sama persis, dan
-               kolom yang paling menentukan poin terbaca seperti saringan. -->
-          <span class="pemisah-alat" aria-hidden="true"></span>
           <!-- Pelanggan dipilih lewat TOMBOL yang membuka jendela cari (bagian 286):
                231 nama di dropdown tidak bisa dicari, apalagi lewat nomor HP.
                Dropdown aslinya TETAP ada, tersembunyi, dan tetap sumber nilai —
@@ -300,7 +296,7 @@
                   title="Cari pelanggan: nama, kode, atau nomor HP"><span class="nm">Pelanggan umum</span><svg class="ikon-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg></button>
           <!-- Siapa yang melayani. Berlaku untuk seluruh baris nota, KECUALI baris
                yang punya timnya sendiri (lihat tombol "Tim" di keranjang). -->
-          <select id="selPetugas" style="width:auto;max-width:220px"
+          <select id="selPetugas"
                   title="Pramuniaga yang melayani nota ini"></select>
           <!-- Jalan keluar saat daftar petugas kosong. Kolom pramuniaga tetap
                disembunyikan dalam keadaan itu (keputusan lama: toko yang belum
@@ -315,7 +311,6 @@
           <span class="lencana kuning bisa-klik sembunyi" id="lncPetugasKosong"
                 role="button" tabindex="0"
                 title="Tarik ulang data master supaya daftar petugas ikut turun">Pramuniaga kosong · segarkan</span>
-          <span class="lencana" id="lncJumlahProduk"></span>
           <!-- Nota yang DITAHAN di perangkat ini (v1.163.0) — jalan kembali ke
                keranjang yang disimpan sebentar karena pembelinya belum selesai.
                Diletakkan di bar alat, bukan di panel keranjang: di HP panel itu
@@ -331,7 +326,7 @@
           <span id="pegHitung">0 item</span>
           <!-- PAKET 13.11: pelanggan internal terpilih = kiriman internal ke unit ecer (tanpa harga). -->
           <span class="lencana lnc-internal sembunyi" id="lncInternalPeg">Kiriman internal</span>
-          <span id="pegTotal">Rp 0</span>
+          <span id="pegTotal">0</span>
           <!-- PAKET 13.10 C: kata kerja di bilah bawah HP/tablet. Menekan bilah tetap membuka keranjang;
                "Bayar ›" menjalankan #btnBayar (jalur yang sama, dengan semua pemeriksaannya). -->
           <button type="button" class="bayar-peg sembunyi" id="btnBayarPeg">Bayar ›</button>
@@ -358,15 +353,13 @@
             </div>
           </div>
         </div>
-        <div class="keranjang-isi" id="isiKeranjang">
-          <p style="color:var(--teks-redup);text-align:center;padding:36px 0">Keranjang kosong</p>
-        </div>
+        <div class="keranjang-isi" id="isiKeranjang"></div>
         <div class="keranjang-bawah">
           <p class="petunjuk sembunyi" id="infoInternal" style="margin:0">Barang berpindah ke unit ecer. Bukan penjualan: tidak ada pembayaran dan tidak masuk omzet.</p>
-          <div class="total-baris"><span>Subtotal</span><span id="tSubtotal">Rp 0</span></div>
-          <div class="total-baris"><span>Diskon</span><span id="tDiskon">Rp 0</span></div>
-          <div class="total-baris" id="brsPpn" style="display:none"><span>PPN</span><span id="tPpn">Rp 0</span></div>
-          <div class="total-baris besar"><span>Total</span><span id="tTotal">Rp 0</span></div>
+          <div class="total-baris"><span>Subtotal</span><span id="tSubtotal">0</span></div>
+          <div class="total-baris"><span>Diskon</span><span id="tDiskon">0</span></div>
+          <div class="total-baris" id="brsPpn" style="display:none"><span>PPN</span><span id="tPpn">0</span></div>
+          <div class="total-baris besar"><span>Total</span><span id="tTotal">0</span></div>
           <!-- Pagar shift, dibawa ke tempat keputusannya diambil. Dulu ada juga
                lencana di pojok kanan atas (dicabut 10 Sep 2026); yang dibaca kasir
                saat pembeli menyodorkan uang adalah panel ini — kini satu-satunya
@@ -858,6 +851,8 @@
             <li>Dropdown kategori hanya alat bantu melihat; pencarian tidak dibatasi olehnya.</li>
             <li><strong>Angka stok bisa ditekan.</strong> Menekan <strong>stok 7</strong> pada sebuah baris membuka daftar stok barang itu di seluruh cabang — dan tombol <strong>Cek terkini</strong> di dalamnya menghitung ulang langsung dari mutasi tiap cabang. Menekan angkanya <em>tidak</em> menambah barang ke keranjang; yang menambah adalah menekan bagian lain dari barisnya.</li>
             <li>Angka stok berwarna <strong>kuning</strong> berarti sudah menyentuh stok minimum barang itu, <strong>merah</strong> berarti habis. Saat habis, baris hijau <strong>ada di …</strong> menyebut cabang mana yang masih punya, tanpa perlu ditekan.</li>
+            <li>Tempered glass bertanda <strong>belum teruji</strong> muncul bila tidak ada yang tercatat cocok untuk HP itu, atau semua yang cocok stoknya habis. Coba dulu ke HP pelanggan tanpa membuka perekatnya, ketuk barangnya, lalu catat hasilnya. Hasil itu menunggu disahkan.</li>
+            <li>Tempered glass tercatat cocok tetapi ternyata tidak pas? Tekan angka stoknya, lalu <strong>Tidak cocok</strong>.</li>
             <li>Tombol <strong>⋯</strong> pada baris keranjang membuka detail item: qty, satuan, harga satuan, dan diskon baris.</li>
             <li><strong>Bulatan hijau terang berangka</strong> di pojok kartu produk = jumlah barang itu yang sudah di keranjang (satuan dasar: 1 lusin + 2 pcs tertulis 14). Berguna saat keranjang diturunkan di HP — tidak perlu membukanya untuk tahu apa yang sudah masuk.</li>
             <li><strong>Bahan produksi</strong> (kategori Bahan Produksi, mis. voucher zero) hanya tampil di Kasir <strong>cabang produksi (SKG01)</strong> dan bisa dijual di sana dengan harga grosir. Di cabang lain barang itu memang tidak muncul.</li>
@@ -873,7 +868,7 @@
             <li><strong>Level harga</strong> — Eceran atau Grosir.</li>
             <li><strong>Varian</strong> — warna/model bisa menambah atau mengurangi harga.</li>
           </ol>
-          <p class="petunjuk"><strong>Yang paling sering mengejutkan:</strong> tier qty hanya berlaku pada <strong>satuan dasar</strong>. Beli 12 pcs dapat harga tier; beli 1 lusin memakai harga satuan lusin, bukan tier. Keduanya memang bisa berbeda. Memilih pelanggan di dropdown pelanggan <strong>otomatis mengganti level harganya</strong> sesuai data pelanggan itu.</p>
+          <p class="petunjuk"><strong>Yang paling sering mengejutkan:</strong> tier qty hanya berlaku pada <strong>satuan dasar</strong>. Beli 12 pcs dapat harga tier; beli 1 lusin memakai harga satuan lusin, bukan tier. Keduanya memang bisa berbeda. Memilih pelanggan di dropdown pelanggan <strong>otomatis mengganti level harganya</strong> sesuai data pelanggan itu, dan mengembalikannya ke <strong>Pelanggan umum</strong> mengembalikan harganya juga.</p>
         </div>
 
         <div class="kartu">
@@ -906,7 +901,8 @@
           <h3>A7. Pembayaran &amp; bayar campur</h3>
           <ul style="margin:0 0 0 18px;padding:0">
             <li>Kolom <strong>Nominal</strong> mulai dari nol, bukan dari total. Untuk tunai ada chip pecahan dan tombol <strong>Uang pas</strong>.</li>
-            <li><strong>+ Metode lain</strong> menambah baris bila pembeli bayar sebagian tunai, sebagian transfer/QRIS/kartu. Saat metode terakhir tunai, tombolnya ada di sebelah <strong>Uang pas</strong> dan <strong>C</strong>.</li>
+            <li><strong>+ Metode lain</strong> menambah baris bila pembeli bayar sebagian tunai, sebagian transfer/QRIS/kartu. Tombolnya selalu di sebelah tulisan <strong>Metode 1</strong>.</li>
+            <li>Tombol <strong>Selesaikan</strong> yang belum bisa ditekan selalu menyebut sebabnya tepat di atasnya.</li>
             <li>Metode <strong>PIUTANG</strong> memunculkan kolom Jatuh tempo — nota jadi utang pelanggan, ditagih lewat menu Piutang.</li>
             <li>Label sisa berganti sendiri antara <strong>Kembali</strong> dan <strong>Kurang</strong>. Tombol Selesaikan mati bila kurang bayar tanpa metode piutang.</li>
           </ul>
@@ -1046,6 +1042,7 @@
             <li><strong>Pemilih cabang</strong> di sebelah Kategori (hanya untuk akun yang boleh melihat lintas cabang): bawaannya <strong>Semua cabang</strong>. Kolom <strong>Stok</strong> dan angka <strong>Terjual</strong> sama-sama mengikuti pilihan itu — pilih satu cabang untuk melihat stok dan penjualan cabang itu saja. Bila ringkasan stok seluruh cabang belum termuat, kolom Stok menampilkan <strong>—</strong>, bukan angka nol.</li>
             <li><strong>Produk nonaktif tidak lagi ada di dropdown penyaring.</strong> Tempatnya sekarang blok <strong>Nonaktif</strong> yang bisa dibuka-tutup di bawah daftar — selalu ada, tanpa perlu mengganti penyaring.</li>
             <li><strong>Klik judul kolom</strong> (SKU, Nama, Eceran, Stok, Poin, …) untuk mengurutkan; klik lagi untuk membalik arahnya. Di daftar Produk dan Stok urutannya berlaku atas <strong>seluruh katalog</strong>, bukan hanya 100 baris yang sedang tampil — "Poin terbesar" benar-benar yang terbesar di katalog — dan tetap berlaku saat pindah halaman, mengetik di kolom cari, atau mengganti penyaring.</li>
+            <li>Tab <strong>Uji kecocokan</strong> memuat tempered glass Multi_Fit yang mungkin cocok dengan tipe HP lain, beserta hasil uji petugas. Tipe HP baru masuk ke data produk sesudah disahkan Owner atau Head Admin di menu Persetujuan.</li>
             <li>Kolom pencarian <strong>menyaring di perangkat</strong>, bukan menembak server tiap huruf. Karena itu hasilnya muncul seketika dan kursor tidak pernah lepas di tengah orang mengetik.</li>
             <li><strong>Layar Stok</strong>: dropdown lingkup memilih <strong>cabang ini</strong>, <strong>tiap cabang lain</strong> satu per satu (angkanya dihitung server untuk cabang itu), atau <strong>Semua cabang</strong> berjajar dari ringkasan yang tersimpan di perangkat. Tombol Ekspor mengikuti cabang yang sedang ditampilkan. Pilihan cabang lain hanya untuk akun berakses lintas cabang.</li>
             <li><strong>Tabel Stok</strong> menulis <strong>tipe HP</strong> dan "cocok untuk" di bawah nama produk — tiga yang pertama, sisanya "+N lagi". Angka ringkasan di atas tabel <strong>tersimpan di perangkat</strong>; sebelum menjanjikan barang ke pelanggan, tekan <strong>Hitung ulang</strong>.</li>
@@ -1427,7 +1424,7 @@
     <!-- Isi yang menggulir. Kakinya di luar kotak ini supaya Kembalian tidak
          pernah ikut tenggelam — lihat KONTEKS.md §140. -->
     <div class="byr-isi">
-    <div class="total-baris besar" style="border:none;margin:0 0 14px"><span>TOTAL</span><span id="byrTotal">Rp 0</span></div>
+    <div class="total-baris besar" style="border:none;margin:0 0 14px"><span>TOTAL</span><span id="byrTotal">0</span></div>
     <!-- Dilipat karena jarang dipakai. Dibuka SENDIRI oleh gambarRingkasBayar()
          begitu diskonnya tidak nol atau garansinya dipilih, supaya yang sudah
          terisi tidak pernah tersembunyi. -->
@@ -1456,11 +1453,11 @@
       <label>Jatuh tempo piutang</label>
       <input type="date" id="byrJatuhTempo">
     </div>
-    <div id="pesanBayar"></div>
     </div>
     <div class="byr-kaki">
-      <div class="total-baris"><span>Dibayar</span><span id="byrDibayar">Rp 0</span></div>
-      <div class="total-baris besar byr-sisa"><span id="byrLabelSisa">Kembali</span><span id="byrSisa">Rp 0</span></div>
+      <div id="pesanBayar"></div>
+      <div class="total-baris"><span>Dibayar</span><span id="byrDibayar">0</span></div>
+      <div class="total-baris besar byr-sisa"><span id="byrLabelSisa">Kembali</span><span id="byrSisa">0</span></div>
       <!-- Struk dikirim ke mana (bagian 344): toko grosir saja, diingat per tablet.
            Sebaris dengan labelnya supaya bagian bawah modal hanya bertambah satu baris. -->
       <div class="byr-struk sembunyi" id="grupStrukKirim">
@@ -1496,7 +1493,7 @@
     <div id="skPesan"></div>
     <button class="tombol penuh sembunyi" id="btnKirimWaSukses" style="margin-bottom:8px"><svg class="ikon-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719"/></svg><span>Kirim struk ke WhatsApp</span></button>
     <div class="aksi-modal">
-      <button class="tombol" id="btnCetakUlangSukses">Cetak Struk Kembali</button>
+      <button class="tombol" id="btnCetakUlangSukses">Cetak ulang struk</button>
       <button class="tombol utama" id="btnSelesaiSukses">Selesai</button>
     </div>
   </div>

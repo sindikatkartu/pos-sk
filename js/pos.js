@@ -138,6 +138,32 @@ const Keranjang = (() => {
    */
   let pemasangNota = '';
 
+  /* PAKET 465.4: dari mana level harga yang berlaku. `levelTangan` = pilihan terakhir kasir di kotak Harga (bawaan
+     eceran); `levelDariPelanggan` = level sekarang dibawa pelanggan, jadi melepas pelanggannya mengembalikan level
+     ke `levelTangan`. Dulu "Pelanggan umum" sesudah pelanggan grosir tetap memakai harga grosir. */
+  let levelTangan = 'eceran', levelDariPelanggan = false;
+
+  /* PAKET 465.1a: diskon baris yang baru saja dipotong ulang, dibaca sekali oleh layar (ambilDiskonDisesuaikan). */
+  let disesuaikan = null;
+
+  /** Batas diskon satu baris menurut peran, dibulatkan KE BAWAH — Math.round bisa lewat batas server
+   *  (07_Sales.gs: diskon / bruto > batas). 1e-6: 50.000 × 5% tidak boleh jadi 2.499 karena pecahan biner. */
+  const batasDiskon = (b) => {
+    const bruto = Math.round(b.qty * b.harga_satuan);
+    return Math.max(0, Math.min(bruto, Math.floor(bruto * (Number(APP_STATE.diskonMaks) || 0) / 100 + 1e-6)));
+  };
+  /** Potong diskon baris ke batasnya. `sebab` ditulis di pesan kasir; tanpa sebab = diam. */
+  const potongDiskon = (b, sebab) => {
+    const maks = batasDiskon(b);
+    if (!(b.diskon > maks)) return b;
+    b.diskon = maks;
+    if (sebab) disesuaikan = { nilai: ((disesuaikan && disesuaikan.nilai) || 0) + maks, sebab };
+    return b;
+  };
+  /** Baris terakhir hilang = nota pembeli ini selesai dibatalkan: diskon nota dan pemasangnya tidak boleh
+   *  menempel ke pembeli berikutnya (PAKET 465.2c). Pelanggan dan pramuniaga tetap. */
+  const bilaKosong = () => { if (!baris.length) { diskonNota = 0; pemasangNota = ''; } };
+
   const total = () => {
     const bruto = baris.reduce((a, b) => a + b.qty * b.harga_satuan, 0);
     const diskonItem = baris.reduce((a, b) => a + (b.diskon || 0), 0);
@@ -171,19 +197,31 @@ const Keranjang = (() => {
     get diskonNota(){ return diskonNota; },
     get kosong()    { return baris.length === 0; },
     get petugasNota(){ return petugasNota; },
+    get levelTangan() { return levelTangan; },
+    get levelDariPelanggan() { return levelDariPelanggan; },
     total,
 
+    /** Diskon baris yang dipotong ulang sejak terakhir ditanya: { nilai, sebab } atau null. */
+    ambilDiskonDisesuaikan() { const d = disesuaikan; disesuaikan = null; return d; },
+
+    /** Level pilihan KASIR (kotak Harga). Yang dibawa pelanggan lewat setPelanggan. */
     setLevel(l) {
+      this._pasangLevel(l);
+      levelTangan = level; levelDariPelanggan = false;
+    },
+
+    _pasangLevel(l) {
       // Dinormalkan di pintu masuk, supaya nilai yang sudah dihapus tidak pernah
       // sampai ke <select> di layar — di sana ia menghasilkan kotak KOSONG.
       level = Harga.normalLevel(l);
       // Harga seluruh baris dihitung ulang mengikuti level baru
-      baris = baris.map(b => this._hitungUlang(b));
+      baris = baris.map(b => this._hitungUlang(b, 'harga berubah'));
     },
 
     setPelanggan(p) {
       pelanggan = p;
-      if (p && p.level_harga) this.setLevel(p.level_harga);
+      if (p && p.level_harga) { this._pasangLevel(p.level_harga); levelDariPelanggan = true; }
+      else if (levelDariPelanggan) { this._pasangLevel(levelTangan); levelDariPelanggan = false; }
     },
 
     setDiskonNota(n) { diskonNota = Math.max(0, Math.round(Number(n) || 0)); },
@@ -216,7 +254,20 @@ const Keranjang = (() => {
          Nama kedua di klaim nota berarti PEMASANG menurut `_peranUrut`, dan
          pemasang tingkat nota menempel ke SELURUH baris sisa — casing yang
          tidak pernah dipasang pun ikut terbagi. */
+      const lama = String((petugasNota[0] || {}).kode || '');
       petugasNota = (daftar || []).filter(x => x && x.kode).slice(0, 1);
+      /* PAKET 465.2b: tim baris memegang nama penjualnya sendiri. Pramuniaga yang diganti SESUDAH pemasang dipilih
+         dulu meninggalkan poin baris itu di penjual lama (menyimpang dari ADR-0107: satu nota, satu penjual).
+         Pemasangnya tetap; penjual kosong atau sama dengan pemasangnya = tim baris dilepas. */
+      const kini = String((petugasNota[0] || {}).kode || '');
+      if (kini === lama) return;
+      baris.forEach(b => {
+        const tim = b.tim || [];
+        if (!tim.length) return;
+        const pemasang = String((tim[tim.length > 1 ? 1 : 0] || {}).kode || '');
+        if (!kini || kini === pemasang) delete b.tim;
+        else b.tim = [{ kode: kini }, { kode: pemasang }];
+      });
     },
 
     get pemasangNota() { return pemasangNota; },
@@ -252,13 +303,14 @@ const Keranjang = (() => {
     },
 
 
-    _hitungUlang(b) {
+    /** @param sebab  kata di pesan kasir bila diskon barisnya ikut dipotong (PAKET 465.1a). */
+    _hitungUlang(b, sebab = 'jumlah barang berubah') {
       const h = Harga.hitung(b._produk, {
         level, qty: b.qty, satuan: b.satuan, varian: b._varian,
         daftarSatuan: b._satuan, daftarTier: b._tier
       });
-      return { ...b, harga_satuan: b.hargaManual ? b.harga_satuan : h.harga_satuan,
-               faktor: h.faktor, sumber_harga: h.sumber };
+      return potongDiskon({ ...b, harga_satuan: b.hargaManual ? b.harga_satuan : h.harga_satuan,
+                            faktor: h.faktor, sumber_harga: h.sumber }, sebab);
     },
 
     /** Tambah produk. Bila SKU+varian+satuan sudah ada, qty-nya ditambah. */
@@ -266,15 +318,15 @@ const Keranjang = (() => {
       const st = satuan || produk.satuan || 'pcs';
       const kodeVarian = varian ? varian.kode : '';
       const idx = baris.findIndex(b => b.sku === produk.sku && b.kode_varian === kodeVarian && b.satuan === st);
+      /* Diperiksa SEBELUM digabung: ganti satuan ke satuan yang sudah ada barisnya dulu menggabung qty 0, -3, atau NaN —
+         barang hilang diam-diam atau barisnya jadi negatif. */
+      if (!(Number(qty) > 0)) throw new Error('Qty harus lebih dari 0.');
 
       if (idx >= 0 && !baris[idx].hargaManual) {
         baris[idx].qty += qty;
         baris[idx] = this._hitungUlang(baris[idx]);   // qty naik bisa memicu tier harga
         return baris[idx];
       }
-      // Baris ber-qty 0 pernah lolos ke nota lewat jalur "ganti satuan"
-      // (hapus lalu tambah ulang) saat kolom qty sedang kosong.
-      if (!(Number(qty) > 0)) throw new Error('Qty harus lebih dari 0.');
       const h = Harga.hitung(produk, { level, qty, satuan: st, varian,
                                         daftarSatuan, daftarTier });
       const b = {
@@ -313,9 +365,27 @@ const Keranjang = (() => {
       if (qty === null || qty === undefined || String(qty).trim() === '') return;
       const n = Number(qty);
       if (!Number.isFinite(n)) return;
-      if (n <= 0) { baris.splice(i, 1); return; }
+      if (n <= 0) { baris.splice(i, 1); bilaKosong(); return; }
       baris[i].qty = n;
       baris[i] = this._hitungUlang(baris[i]);
+    },
+
+    /**
+     * Ganti satuan sebuah baris (jendela titik tiga). Baris baru dibuat DULU, yang lama baru dilepas: qty yang salah
+     * melempar sebelum ada yang hilang, dan keranjang satu baris tidak sempat kosong (diskon nota ikut terhapus).
+     * Varian, diskon, dan tim baris ikut; harga dihitung ulang dari satuan barunya.
+     */
+    gantiSatuan(id, satuan, qty, diskon) {
+      const lama = baris.find(x => x.id === id);
+      if (!lama || satuan === lama.satuan) return lama;
+      const kosong = qty === null || qty === undefined || String(qty).trim() === '';
+      const baru = this.tambah(lama._produk, { qty: kosong ? lama.qty : Number(qty), satuan, varian: lama._varian,
+                                               daftarSatuan: lama._satuan, daftarTier: lama._tier });
+      baris = baris.filter(b => b !== lama && b.id !== id);
+      baru.diskon = (baru.diskon || 0) + (diskon === undefined ? lama.diskon || 0 : Math.max(0, Math.round(Number(diskon) || 0)));
+      potongDiskon(baru, 'satuan berubah');
+      if ((lama.tim || []).length && !(baru.tim || []).length) baru.tim = lama.tim;
+      return baru;
     },
 
     /** Ubah harga manual — hanya boleh bila peran punya flag ubah_harga_saat_jual. */
@@ -325,6 +395,7 @@ const Keranjang = (() => {
       b.harga_satuan = Math.round(Number(harga) || 0);
       b.hargaManual = true;
       b.sumber_harga = 'manual';
+      potongDiskon(b, 'harga berubah');
     },
 
     /** Diskon per baris. Dibatasi flag diskon_maks_persen dari peran. */
@@ -333,15 +404,17 @@ const Keranjang = (() => {
       if (!b) return;
       const bruto = b.qty * b.harga_satuan;
       let d = persen ? bruto * (Number(nilai) || 0) / 100 : (Number(nilai) || 0);
-      const maks = bruto * (APP_STATE.diskonMaks || 0) / 100;
-      if (d > maks) { d = maks; b.diskonDipotong = true; } else { b.diskonDipotong = false; }
-      b.diskon = Math.round(Math.max(0, Math.min(d, bruto)));
+      const maks = batasDiskon(b);
+      d = Math.round(Math.max(0, d));
+      b.diskonDipotong = d > maks;
+      b.diskon = Math.min(d, maks);
     },
 
-    hapus(id) { baris = baris.filter(b => b.id !== id); },
+    hapus(id) { baris = baris.filter(b => b.id !== id); bilaKosong(); },
 
     kosongkan() {
       baris = []; diskonNota = 0; catatan = ''; pelanggan = null; level = 'eceran';
+      levelTangan = 'eceran'; levelDariPelanggan = false; disesuaikan = null;
       // Petugas nota ikut dikosongkan. Membiarkannya menempel ke nota berikutnya
       // terasa praktis, tapi berarti pramuniaga sebelumnya diam-diam mengklaim
       // penjualan yang tidak ia layani.
@@ -363,6 +436,9 @@ const Keranjang = (() => {
         tanggal: tgl,
         jam: now.toTimeString().substring(0, 8),
         id_shift,
+        /* PAKET 465.1d: kasir PEMBUAT nota. Nota yang tertahan bisa terkirim oleh akun lain; server memakainya hanya
+           bila cocok dengan pemilik shift nota ini. */
+        id_user: String((APP_STATE.user && APP_STATE.user.id_user) || ''),
         kode_pelanggan: pelanggan ? pelanggan.kode : '',
         level_harga: level,
         item: baris.map(b => ({
@@ -3425,6 +3501,168 @@ function lencanaTabHtml(menu, tab) {
   return `<span class="sisi-lencana lencana-tab" data-lencana-tab="${kunci}" title="${n} menunggu tindakan"${n ? '' : ' hidden'}>${n > 99 ? '99+' : (n || '')}</span>`;
 }
 
+/* ==================== KECOCOKAN TG MULTI_FIT (PAKET 464) ====================
+   Data TERUJI = kolom tipe_hp ("Samsung A02s / A03s / Oppo A17"; merek yang ditulis sekali berlaku untuk tipe
+   sesudahnya). KANDIDAT = tipe yang belum tercatat di satu SKU, tetapi sudah teruji di jenis TG lain yang daftarnya
+   mirip. Kandidat DIHITUNG di sini, tidak disimpan; dipakai Kasir dan Produk › Uji kecocokan. Ia TIDAK masuk
+   pencarian biasa (_cari), ekspor, atau label. uraiTipeHp & rapatTipeHp kembar dengan 34_UjiKecocokan.gs —
+   dijaga uji.js dengan menjalankan keduanya atas daftar yang sama. */
+const MEREK_HP = /^(iphone|samsung|oppo|vivo|realme|redmi|xiaomi|poco|infinix|tecno|itel|huawei|honor|asus|nokia|advan|oneplus|lenovo|motorola|evercoss|iqoo|mi)\b/i;
+const POLA_MULTI_FIT = /multi.?fit/i;
+function uraiTipeHp(teks) {
+  let merek = '';
+  const ada = new Set(), out = [];
+  String(teks || '').split('/').forEach((t) => {
+    t = t.replace(/\s+/g, ' ').trim();
+    if (!t) return;
+    const x = t.match(MEREK_HP);
+    if (x) merek = x[1];
+    const penuh = x || !merek ? t : merek + ' ' + t, kunci = penuh.toLowerCase();
+    if (ada.has(kunci)) return;
+    ada.add(kunci);
+    out.push({ penuh, kunci });
+  });
+  return out;
+}
+/** "Poco X 3" dan "poco x3" satu tipe; "7+" dan "7 Plus" juga. */
+const rapatTipeHp = (t) => String(t || '').toLowerCase().replace(/\+/g, 'plus').replace(/[^a-z0-9]+/g, '');
+/** "TG Privacy Multi_Fit" → "Privacy". */
+const jenisTg = (nama) => String(nama || '').replace(POLA_MULTI_FIT, '').replace(/^\s*tg\s+/i, '').replace(/\s+/g, ' ').trim();
+
+/**
+ * Kandidat kecocokan dari satu katalog.
+ *
+ * Syarat (diukur atas 384 SKU, PAKET 464): daftar dua SKU berjenis BEDA beririsan paling sedikit 2 tipe dan setengah
+ * daftar yang terpendek, dan tipenya didukung paling sedikit 2 jenis. Dibuang: tipe yang di SKU itu sudah ada dengan
+ * beda akhiran 4G/5G, dan tipe yang sudah dilayani SKU lain sejenis.
+ *
+ * @param {Array} produk katalog; yang nonaktif dilewati
+ * @param {Array} uji    catatan uji dari server ({ sku, tipe, status, hasil, sumber })
+ * @return {{ daftar: Array, tipe: Map, teruji: Map, dukungan: function }} daftar = { sku, nama, tipe, kunci, jenis[],
+ *   sumber: HITUNG|TANGAN, menunggu: hasil uji yang belum disahkan | '' }; teruji = rapat tipe → SKU yang tercatat cocok.
+ */
+function kandidatKecocokan(produk, uji) {
+  const aktif = (produk || []).filter((p) => p && p.aktif !== false);
+  const teruji = new Map(), tipe = new Map();
+  aktif.forEach((p) => {
+    if (!POLA_MULTI_FIT.test(p.nama) && !/^tg/i.test(p.sku)) return;
+    uraiTipeHp(p.tipe_hp).forEach((t) => {
+      const r = rapatTipeHp(t.penuh);
+      if (!teruji.has(r)) teruji.set(r, []);
+      teruji.get(r).push(String(p.sku));
+      if (!tipe.has(r)) tipe.set(r, t.penuh);
+    });
+  });
+  const D = aktif.filter((p) => POLA_MULTI_FIT.test(p.nama)).map((p) => {
+    const s = uraiTipeHp(p.tipe_hp);
+    return { sku: String(p.sku), nama: p.nama, jenis: jenisTg(p.nama), s, k: new Set(s.map((x) => x.kunci)) };
+  });
+  const oleh = new Map(D.map((d) => [d.sku, d]));
+  const dasar = (k) => k.replace(/ (4g|5g)$/, '');
+  const mirip = (a, b) => {
+    if (a.nama === b.nama) return false;
+    let n = 0;
+    b.k.forEach((x) => { if (a.k.has(x)) n++; });
+    return n >= 2 && n / Math.min(a.k.size, b.k.size) >= 0.5;
+  };
+  const namaTipe = new Set();
+  D.forEach((d) => d.k.forEach((k) => namaTipe.add(d.nama + '|' + k)));
+
+  /* Catatan server per pasangan. Tidak cocok yang disahkan tidak diusulkan lagi. */
+  const catatan = new Map();
+  (uji || []).forEach((u) => {
+    const p = String(u.sku) + '|' + rapatTipeHp(u.tipe), c = catatan.get(p) || {};
+    if (u.status === 'DISAHKAN' && u.hasil === 'TIDAK') c.tidak = true;
+    if (u.status === 'MENUNGGU' && u.sumber !== 'LAPORAN') c.menunggu = u.hasil || 'COCOK';
+    if (u.status === 'BELUM') c.usul = u.tipe;
+    catatan.set(p, c);
+  });
+
+  const daftar = [], masuk = new Set();
+  const taruh = (a, penuh, jenis, sumber) => {
+    const p = a.sku + '|' + rapatTipeHp(penuh), c = catatan.get(p) || {};
+    if (c.tidak || masuk.has(p)) return;
+    masuk.add(p);
+    daftar.push({ sku: a.sku, nama: a.nama, tipe: penuh, kunci: rapatTipeHp(penuh), jenis: [...jenis].sort(urutNama),
+                  sumber: c.usul ? 'TANGAN' : sumber, menunggu: c.menunggu || '' });
+    if (!tipe.has(rapatTipeHp(penuh))) tipe.set(rapatTipeHp(penuh), penuh);
+  };
+  D.forEach((a) => {
+    const dasarA = new Set([...a.k].map(dasar)), K = new Map();
+    D.forEach((b) => {
+      if (a === b || !mirip(a, b)) return;
+      b.s.forEach((x) => {
+        if (a.k.has(x.kunci)) return;
+        if (!K.has(x.kunci)) K.set(x.kunci, { penuh: x.penuh, nama: new Set(), jenis: new Set() });
+        K.get(x.kunci).nama.add(b.nama); K.get(x.kunci).jenis.add(b.jenis);
+      });
+    });
+    K.forEach((v, k) => {
+      if (v.nama.size < 2 || dasarA.has(dasar(k)) || namaTipe.has(a.nama + '|' + k)) return;
+      taruh(a, v.penuh, v.jenis, 'HITUNG');
+    });
+  });
+  /** Jenis lain yang mirip dan sudah mencatat tipe ini — untuk keterangan pasangan mana pun. */
+  const dukungan = (sku, t) => {
+    const a = oleh.get(String(sku)), r = rapatTipeHp(t), out = new Set();
+    if (a) D.forEach((b) => { if (a !== b && mirip(a, b) && b.s.some((x) => rapatTipeHp(x.penuh) === r)) out.add(b.jenis); });
+    return [...out].sort(urutNama);
+  };
+  catatan.forEach((c, p) => {
+    if (!c.usul) return;
+    const sku = p.slice(0, p.lastIndexOf('|')), a = oleh.get(sku);
+    if (!a || a.s.some((x) => rapatTipeHp(x.penuh) === rapatTipeHp(c.usul))) return;   // barangnya tidak ada, atau sudah tercatat
+    taruh(a, c.usul, dukungan(sku, c.usul), 'TANGAN');
+  });
+  return { daftar, tipe, teruji, dukungan };
+}
+
+/**
+ * Tipe HP yang disebut sebuah ketikan, atau null: { kunci, penuh, sisa: kata di luar tipenya }.
+ * "tg og reno 8 pro" = Oppo Reno 8 Pro dengan sisa tg, og. Yang terpanjang menang ("reno 8 pro" bukan "reno 8").
+ * Tanpa merek dan cocok dengan dua tipe = null: menebak HP pelanggan lebih buruk daripada diam.
+ */
+function tipeDalamKueri(tipe, kueri) {
+  const kata = String(kueri || '').toLowerCase().replace(/\+/g, ' plus ').split(/[^a-z0-9]+/).filter(Boolean);
+  if (!kata.length || !tipe || !tipe.size) return null;
+  const alias = new Map(), merekTipe = new Map(), kosa = new Set();
+  tipe.forEach((penuh, r) => {
+    const m = (penuh.match(MEREK_HP) || [])[1] || '';
+    merekTipe.set(r, m.toLowerCase());
+    const pendek = rapatTipeHp(m ? penuh.slice(m.length) : '');
+    [r, pendek].forEach((a) => {
+      /* Angka saja tanpa merek ("14", "8+") bukan nama HP. */
+      if (a.length < 2 || (a !== r && /^\d+(plus)?$/.test(a))) return;
+      if (!alias.has(a)) alias.set(a, new Set());
+      alias.get(a).add(r);
+    });
+    penuh.toLowerCase().replace(/\+/g, ' plus ').split(/[^a-z0-9]+/).forEach((k) => { if (k) kosa.add(k); });
+  });
+  let baik = null;
+  for (let i = 0; i < kata.length; i++) {
+    let s = '';
+    for (let j = i; j < kata.length; j++) {
+      s += kata[j];
+      const kena = alias.get(s);
+      if (kena && (!baik || s.length > baik.s.length)) baik = { s, kena, i, j };
+    }
+  }
+  if (!baik) return null;
+  const luar = kata.filter((k, n) => n < baik.i || n > baik.j);
+  let calon = [...baik.kena];
+  if (calon.length > 1) calon = calon.filter((r) => luar.includes(merekTipe.get(r)));
+  if (calon.length !== 1) return null;
+  const m = merekTipe.get(calon[0]);
+  const sisa = luar.filter((k) => k !== m && !(k === 'xiaomi' && (m === 'redmi' || m === 'poco')));
+  /* Sisa yang merupakan kata tipe HP ("5g", "pro", "max") berarti HP-nya bukan yang ini. */
+  return { kunci: calon[0], penuh: tipe.get(calon[0]), sisa, kosa };
+}
+/** Sisa ketikan menyebut barang ini? Kata tipe HP harus utuh ("pro" bukan "Promo"); kata lain cukup awalnya. */
+function sisaMenyebut(sisa, kosa, teks) {
+  const kata = String(teks || '').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  return sisa.every((s) => kata.some((k) => k === s || (!kosa.has(s) && k.indexOf(s) === 0)));
+}
+
 // Ekspor untuk pengujian di Node
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = { Harga, tanggalLokal, tanggalTambahHari, tglTampil, tglCetak, keTanggalCetak, waktuTampil, jamTampil, umurKata,
@@ -3432,6 +3670,7 @@ if (typeof module !== 'undefined' && module.exports) {
                      urutNama, urutkanOleh, angkaUrut, desimalTampil, rangkaBaris,
                      tokenProduk, cocokProduk, cariProduk, teksProduk, temukanProduk, cocokKata, kataKueri,
                      timEfektifBaris, petugasUntukPeran, lencanaStok,
+                     uraiTipeHp, rapatTipeHp, kandidatKecocokan, tipeDalamKueri, sisaMenyebut,
                      labelTimBaris, IKON, IKON_SUMBER, ikonAksi, HAPUS_CARI_SASARAN, jenisShiftAkun, jamShiftCocok, sapaanJam,
                      angkaTelepon, cocokPelanggan, daftarTokoGrosir, jenisToko, kodePelangganBaku,
                      JENIS_VOID, JENIS_RETUR, uraiAlasan, rakitAlasan,

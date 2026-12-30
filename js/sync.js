@@ -31,8 +31,12 @@ const Sync = (() => {
      bawah MEMBAKAR jatah percobaan untuk kode IZIN, dan tiga kali cukup untuk
      menandai notanya DITOLAK selamanya. Nota yang sehat, cuma sedang menunggu
      orang yang tepat login, tidak boleh mati karena itu. */
-  const bolehKirimCabang = (kode) =>
-    kode === APP_STATE.cabang || !!(APP_STATE.flag || {}).akses_lintas_cabang;
+  const bolehKirimCabang = (kode) => bolehMenjual() &&
+    (kode === APP_STATE.cabang || !!(APP_STATE.flag || {}).akses_lintas_cabang);
+  /* PAKET 465.1g: akun mode lihat (Owner) atau tanpa izin penjualan · buat selalu ditolak IZIN oleh server, dan tiga
+     penolakan membuat nota sehat milik kasir jadi DITOLAK. Notanya menunggu akun yang boleh berjualan. */
+  const bolehMenjual = () => !((APP_STATE.flag || {}).mode_lihat) &&
+    (typeof bolehIzin !== 'function' || bolehIzin('penjualan', 'buat'));
 
   function kabarkan() { document.dispatchEvent(new CustomEvent('sync:status', { detail: { ...status } })); }
 
@@ -72,8 +76,20 @@ const Sync = (() => {
     kirim();
   }
 
+  /** Kiriman yang sedang berjalan ditunggu, lalu antrean yang tersisa dikirim (PAKET 465.1c: sebelum tutup shift). */
+  let _jalanKirim = null;
+  async function kirimTuntas() {
+    if (_jalanKirim) await _jalanKirim;
+    return kirim();
+  }
+
   /** Kirim isi outbox secara berkelompok. */
-  async function kirim() {
+  function kirim() {
+    if (_jalanKirim) return Promise.resolve();
+    _jalanKirim = kirimAntrean().finally(() => { _jalanKirim = null; });
+    return _jalanKirim;
+  }
+  async function kirimAntrean() {
     if (status.mengirim || !API.online || !API.getToken()) return;
     const antri = await DB.outboxAntri('PENDING');
     status.tertahan = antri.length;
@@ -108,7 +124,8 @@ const Sync = (() => {
           /* DIBATASI (bagian 381) bukan kegagalan catatannya: server sedang
              membatasi frekuensi, jadi tidak dihitung — tanpa ini lima putaran
              sinkron dalam jendela 10 menit membuang catatan yang sah. */
-          if (e.kode !== 'DIBATASI') o.percobaan = (o.percobaan || 0) + 1;
+          /* Gangguan jaringan juga bukan (PAKET 465.2f): lima putaran tanpa internet membuang catatan yang sah. */
+          if (!['DIBATASI', 'JARINGAN', 'OFFLINE', 'TIMEOUT'].includes(e.kode)) o.percobaan = (o.percobaan || 0) + 1;
           if (o.percobaan >= 5) o.status = 'DITOLAK';
         }
         await DB.put('outbox', o);
@@ -147,6 +164,10 @@ const Sync = (() => {
             dokumen: penjualan.map(o => o.dokumen)
           }, { latar: true });
           sedangDikirim = [];   // paketnya selamat; yang gagal sesudah ini bukan salahnya
+          /* Cap waktu SERVER kiriman terakhir: ringkasan stok yang lebih tua belum memuat nota ini (465.2g). */
+          if (hasil.waktu) await DB.kvSet('nota_terkirim_waktu', hasil.waktu);
+          if ((hasil.shift_tutup || []).map(String).includes(String(APP_STATE.idShift || '')))
+            document.dispatchEvent(new Event('shift:sudah-tutup'));
 
           // Diterima maupun duplikat sama-sama berarti "sudah aman di server"
           const beres = new Set([...(hasil.diterima || []), ...(hasil.duplikat || [])]);
@@ -287,6 +308,10 @@ const Sync = (() => {
         await DB.gantiSemua('petugas', d.petugas);
       }
 
+      /* Catatan uji kecocokan (PAKET 464). Tidak dikirim = gagal dibaca atau server lama: salinan lama dipertahankan,
+         karena daftar kosong membuat yang sudah dinyatakan tidak cocok diusulkan lagi. */
+      if (Array.isArray(d.uji_kecocokan)) await DB.kvSet('uji_kecocokan', d.uji_kecocokan);
+
       await DB.kvSet('versi_master', d.versi);
       await DB.kvSet('setting', d.setting);
       await DB.kvSet('cabang_list', d.cabang);
@@ -315,6 +340,7 @@ const Sync = (() => {
         key: s.sku + '|' + (s.kode_varian || ''), sku: s.sku, qty: s.qty
       })));
       await DB.kvSet('stok_diperbarui', new Date().toISOString());
+      await DB.kvSet('stok_waktu_server', d.waktu || '');
       document.dispatchEvent(new Event('stok:diperbarui'));
     } catch (e) {
       console.warn('Gagal menarik stok:', e.message);
@@ -330,16 +356,42 @@ const Sync = (() => {
   async function tarikStokSemuaCabang(latar = false) {
     if (!API.online) return;
     try {
+      const cabang = APP_STATE.cabang, antreKosong = !(await DB.outboxJumlah());
       const d = await API.stokSemuaCabang({}, { latar });
       await DB.gantiSemua('stok_cabang', d.stok.map(s => ({
         key: s.cabang + '|' + s.sku + '|' + (s.kode_varian || ''),
         cabang: s.cabang, sku: s.sku, kode_varian: s.kode_varian || '', qty: s.qty
       })));
       await DB.kvSet('stok_cabang_diperbarui', d.diperbarui || new Date().toISOString());
+      if (antreKosong && cabang === APP_STATE.cabang) await segarkanStokSendiri(d, cabang);
       document.dispatchEvent(new Event('stok_cabang:diperbarui'));
     } catch (e) {
       console.warn('Gagal menarik stok antar cabang:', e.message);
     }
+  }
+
+  /**
+   * PAKET 465.2g: stok cabang SENDIRI ikut segar dari ringkasan yang baru ditarik — tanpa panggilan tambahan. Dulu
+   * penjualan atau barang masuk dari perangkat lain baru terlihat sesudah masuk ulang.
+   *
+   * Ringkasan itu dihitung server tiap 30 MENIT, jadi ia bisa lebih tua daripada yang sudah dipegang perangkat ini:
+   * memakainya begitu saja menghidupkan lagi stok barang yang baru terjual. Dipakai HANYA bila capnya (jam server, sama
+   * dengan pembandingnya) lebih baru daripada nota terakhir yang terkirim DAN daripada tarikan stok terakhir, antrean
+   * kosong sebelum dan sesudahnya, dan barisnya ada — daftar kosong berarti ringkasannya sedang ditulis ulang atau
+   * gagal dihitung, bukan stok nol semua.
+   */
+  async function segarkanStokSendiri(d, cabang) {
+    const cap = String((d.diperbarui_cabang || {})[cabang] || '');
+    const rows = d.stok.filter(s => s.cabang === cabang);
+    if (!cap || !rows.length) return;
+    const lama = [await DB.kvGet('nota_terkirim_waktu', ''), await DB.kvGet('stok_waktu_server', '')].map(x => String(x || ''));
+    if (lama.some(x => x >= cap)) return;
+    /* Tarikan stok lama (sebelum v1.450) tidak bercap server: umurnya tidak diketahui, jadi tidak dibandingkan. */
+    if (!lama[1]) return;
+    if (await DB.outboxJumlah()) return;
+    await DB.gantiSemua('stok', rows.map(s => ({ key: s.sku + '|' + (s.kode_varian || ''), sku: s.sku, qty: s.qty })));
+    await DB.kvSet('stok_waktu_server', cap);
+    await DB.kvSet('stok_diperbarui', new Date().toISOString());
   }
 
   /** Stok satu SKU di seluruh cabang, dibaca dari cache lokal (instan). */
@@ -375,7 +427,7 @@ const Sync = (() => {
     return (Date.now() - new Date(t).getTime()) / 3600000;
   }
 
-  return { mulai, berhenti, kirim, antrikanPenjualan, antrikanCetakUlang, tarikMaster, tarikStok,
+  return { mulai, berhenti, kirim, kirimTuntas, antrikanPenjualan, antrikanCetakUlang, tarikMaster, tarikStok,
            tarikStokSemuaCabang, stokCabangLain, umurDataJam,
            get status() { return { ...status }; } };
 })();

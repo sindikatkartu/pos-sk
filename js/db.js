@@ -286,7 +286,9 @@ const DB = (() => {
      * dari server tanpa satu pun tanda di layar. Diam adalah kegagalan terburuk
      * di sistem kasir: yang salah masih bisa diperbaiki, yang tak terlihat tidak.
      */
-    async outboxDitolak() { return this.outboxAntri('DITOLAK'); },
+    /* Hanya NOTA (PAKET 465.2f): catatan cetak ulang yang berhenti dicoba tidak memuat uang, dan dulu tampil di
+       lencana sebagai "1 nota ditolak". */
+    async outboxDitolak() { return (await this.outboxAntri('DITOLAK')).filter(o => (o.jenis || 'penjualan') === 'penjualan'); },
 
     /** Bersihkan dokumen yang sudah tersinkron lebih dari N hari. */
     async outboxBersihkan(hari = 7) {
