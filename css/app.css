@@ -348,6 +348,9 @@ html[data-tema="gelap"] { color-scheme: dark; }
 /* PAKET 462.1: zoom dikunci di SEMUA layar. pan-x pan-y = geser satu jari boleh ke dua arah, cubitan dan ketuk dua
    kali tidak. Pasangannya di app.js (kunciZoom) untuk peramban yang mengabaikan touch-action. */
 html { touch-action: pan-x pan-y; }
+/* PAKET 463.8: sesi sudah habis saat tablet bangun dari tidur — SEMUA yang bukan layar masuk ditutup seketika
+   (dialog dan panel hidup di luar #app), sebelum halamannya dimuat ulang ke layar masuk. */
+html.sesi-tutup body > :not(#layarLogin) { visibility: hidden !important; }
 html, body {
   margin: 0; height: 100%; overflow: hidden;
   background: var(--bg); color: var(--teks);

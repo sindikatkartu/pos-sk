@@ -1,5 +1,14 @@
 [
   {
+    "versi": "1.449.0",
+    "tanggal": "2026-12-30",
+    "isi": [
+      "Mencari barang kini sama di Kasir, Produk, dan Stok: ketik beberapa kata dengan urutan bebas, misalnya \"tg poco x3\", dan tipe HP ikut dicari. Yang paling cocok tampil paling atas.",
+      "Kotak cari lain ikut dibetulkan: Riwayat transaksi bisa dicari dengan nama pelanggan, \"cell maju\" menemukan Toko Maju Cell, dan di Retur Jual, Retur Beli, serta Void cukup tekan Enter untuk mencari.",
+      "Aplikasi yang dibuka sesudah jam 4 pagi langsung menampilkan layar masuk dengan pesan \"Masuk berlaku sampai jam 4 pagi. Silakan masuk lagi.\" — data kemarin tidak lagi sempat terlihat."
+    ]
+  },
+  {
     "versi": "1.448.0",
     "tanggal": "2026-12-29",
     "isi": [

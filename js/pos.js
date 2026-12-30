@@ -1468,27 +1468,160 @@ const _pecahCari = new WeakMap();
  * 382 baris per ketikan membuat modalnya tersendat di HP.
  */
 function cariProduk(daftar, kueri, batas) {
-  const q = String(kueri == null ? '' : kueri).trim().toLowerCase();
-  /* Yang paling cocok di atas, baru abjad (lihat skorCari). Teks tiap produk dirakit SEKALI per ketikan —
-     dipakai menyaring dan menilai — dan nilainya dihitung sekali per produk, bukan per perbandingan. */
-  const kata = q.split(/\s+/).filter(Boolean), skor = new Map();
-  const hasil = !kata.length ? (daftar || []).slice() : (daftar || []).filter(p => {
-    const t = tokenProduk(p);
-    for (let i = 0; i < kata.length; i++) if (t.indexOf(kata[i]) === -1) return false;
-    skor.set(p, skorCari(p.nama, t, kata, p));
+  const kata = kataKueri(kueri);
+  /* Kotak kosong: abjad, seperti sebelumnya. Berisi: satu pencari untuk semua layar (temukanProduk). */
+  const hasil = kata.length ? temukanProduk(daftar, kueri)
+    : (daftar || []).slice().sort((a, b) => urutNama(a.nama, b.nama) || urutNama(a.tipe_hp, b.tipe_hp) || urutNama(a.sku, b.sku));
+  return hasil.slice(0, batas || 30);
+}
+
+/* ---------- PAKET 463: SATU pencari untuk semua layar ----------
+   Sampai v1.448.0 tiap layar punya aturannya sendiri: Kasir dan tabel Produk mencocokkan ketikan sebagai satu
+   potongan utuh ("tg poco x3" nol hasil), pemilih produk per kata, Stok hanya SKU dan nama. Pemilik 29 Des 2026:
+   "di menu produk misal poco x3 itu TG tidak keluar sedangkan di kasir keluar". Satu aturan, satu tempat. */
+
+/** Kata-kata sebuah ketikan: huruf kecil, spasi ganda dianggap satu. */
+function kataKueri(kueri) {
+  return String(kueri == null ? '' : kueri).toLowerCase().trim().split(/\s+/).filter(Boolean);
+}
+
+/**
+ * Cocok bila teksnya memuat seluruh ketikan sebagai satu potongan, ATAU semua katanya ada (urutan bebas).
+ * Untuk kotak cari yang BUKAN barang: pelanggan, akun, nota, Bantuan. "cell maju" menemukan Toko Maju Cell.
+ */
+function cocokKata(teks, kueri) {
+  const kata = kataKueri(kueri);
+  if (!kata.length) return true;
+  const t = String(teks == null ? '' : teks).toLowerCase();
+  if (t.indexOf(kata.join(' ')) !== -1) return true;
+  for (let i = 0; i < kata.length; i++) if (t.indexOf(kata[i]) === -1) return false;
+  return true;
+}
+
+/** Teks yang dicari pada satu produk, TANPA barcode (barcode hanya dicocokkan utuh). */
+function teksCariProduk(p) {
+  const o = p || {};
+  if (o._cari) return o._cari;
+  return [o.nama, o.sku, o.merek, o.kategori, o.tipe_hp, o.kata_kunci, o.deskripsi,
+          (o.kompatibel || []).map(k => `${(k && k.merek) || ''} ${(k && k.tipe) || ''}`).join(' ')]
+    .filter(Boolean).join(' ').toLowerCase();
+}
+
+/** Benar bila `k` muncul di AWAL sebuah kata pada `t` (didahului bukan huruf/angka). */
+function awalKata(t, k) {
+  let i = t.indexOf(k);
+  while (i !== -1) {
+    if (i === 0) return true;
+    const c = t.charCodeAt(i - 1);
+    if (!((c >= 97 && c <= 122) || (c >= 48 && c <= 57))) return true;
+    i = t.indexOf(k, i + 1);
+  }
+  return false;
+}
+
+/** Kata pendek (1 sampai 2 huruf) dan kata yang seluruhnya angka hanya boleh cocok di awal kata. */
+const kataKetat = (k) => k.length < 3 || /^\d+$/.test(k);
+
+const _kataTeksCari = new WeakMap();
+/** Kata-kata teks sebuah produk, diingat selama teksnya tidak berubah (pencarian berjalan di tiap ketikan). */
+function kataTeksCari(kunci, teks) {
+  let c = kunci && typeof kunci === 'object' ? _kataTeksCari.get(kunci) : null;
+  if (!c || c.teks !== teks) {
+    c = { teks, kata: teks.split(/[^a-z0-9]+/).filter(Boolean), rapat: null };
+    if (kunci && typeof kunci === 'object') _kataTeksCari.set(kunci, c);
+  }
+  return c;
+}
+
+/**
+ * Tambahan nilai untuk kata yang TIDAK bersebelahan: 1 per pasangan kata ketikan yang berurutan tetapi di
+ * teksnya terpisah. "tg redmi 9" menaruh Redmi 9 di atas Redmi NOTE 9.
+ */
+function jarakKataCari(daftarKata, kata) {
+  let jumlah = 0;
+  for (let i = 0; i + 1 < kata.length; i++) {
+    const a = kata[i], b = kata[i + 1];
+    let sebelah = false;
+    for (let j = 0; j + 1 < daftarKata.length && !sebelah; j++) {
+      if (daftarKata[j].indexOf(a) !== -1 && daftarKata[j + 1].indexOf(b) === 0) sebelah = true;
+    }
+    if (!sebelah) jumlah += 1;
+  }
+  return jumlah;
+}
+
+/**
+ * Produk yang cocok dengan ketikan, SUDAH URUT menurut kecocokan dan belum dipotong.
+ *
+ * Aturannya (PAKET 463 butir 1 dan 9g), berurutan dan berhenti di langkah pertama yang berhasil:
+ *  1. teksnya memuat seluruh ketikan sebagai satu potongan (aturan lama, barcode ikut di sini saja), ATAU
+ *     setiap katanya ada: kata 3 huruf ke atas di mana saja; kata pendek dan angka hanya di awal kata
+ *     ("redmi 9" tidak cocok dengan angka 9 di tengah SKU);
+ *  2. nol hasil dan katanya lebih dari satu: setiap kata boleh di mana saja;
+ *  3. nol hasil: ketikan dipecah di tanda baca ("type-c" sama dengan "type c"), langkah 1 dan 2 diulang;
+ *  4. nol hasil dan hurufnya 4 ke atas: dicocokkan tanpa spasi dan tanda baca ("iphone11", "poco x 3").
+ * Langkah 2 sampai 4 hanya jalan saat nol, jadi tidak ada hasil langkah 1 yang hilang.
+ *
+ * @param {Array} daftar
+ * @param {string} kueri
+ * @param {function(object): string} [ambilTeks] teks yang dicari pada satu baris (bawaan: teksCariProduk)
+ */
+function temukanProduk(daftar, kueri, ambilTeks) {
+  const sumber = daftar || [];
+  let kata = kataKueri(kueri);
+  if (!kata.length) return sumber.slice();
+  const q = kata.join(' ');
+  const ambil = ambilTeks || teksCariProduk;
+  const peta = new Map();
+  const teks = (p) => { let t = peta.get(p); if (t === undefined) { t = String(ambil(p) || '').toLowerCase(); peta.set(p, t); } return t; };
+  const perKata = (t, kt, longgar) => {
+    for (let i = 0; i < kt.length; i++) {
+      if (!longgar && kataKetat(kt[i]) ? !awalKata(t, kt[i]) : t.indexOf(kt[i]) === -1) return false;
+    }
     return true;
+  };
+  const saring = (kt, longgar) => sumber.filter(p => perKata(teks(p), kt, longgar));
+
+  let cocok = sumber.filter(p => {
+    const t = teks(p);
+    if (t.indexOf(q) !== -1) return true;
+    if (p && p.barcode && String(p.barcode).toLowerCase().indexOf(q) !== -1) return true;
+    return perKata(t, kata, false);
   });
-  hasil.sort((a, b) => {
+  if (!cocok.length && kata.length > 1) cocok = saring(kata, true);
+  if (!cocok.length) {
+    const pecah = q.split(/[^a-z0-9]+/).filter(Boolean);
+    if (pecah.length && pecah.join(' ') !== q) {
+      let lagi = saring(pecah, false);
+      if (!lagi.length && pecah.length > 1) lagi = saring(pecah, true);
+      if (lagi.length) { cocok = lagi; kata = pecah; }
+    }
+  }
+  if (!cocok.length) {
+    const rapat = q.replace(/[^a-z0-9]+/g, '');
+    if (rapat.length >= 4) {
+      cocok = sumber.filter(p => {
+        const c = kataTeksCari(p, teks(p));
+        if (c.rapat === null) c.rapat = c.kata.join('');
+        return c.rapat.indexOf(rapat) !== -1;
+      });
+    }
+  }
+
+  const skor = new Map();
+  cocok.forEach(p => {
+    const t = teks(p);
+    skor.set(p, skorCari(p.nama, t, kata, p) + jarakKataCari(kataTeksCari(p, t).kata, kata));
+  });
+  return cocok.sort((a, b) => {
     // SKU yang diketik utuh — biasanya disalin dari faktur supplier — didahulukan.
     const sa = String(a.sku || '').toLowerCase() === q ? 0 : 1;
     const sb = String(b.sku || '').toLowerCase() === q ? 0 : 1;
     if (sa !== sb) return sa - sb;
-    const beda = (skor.get(a) || 0) - (skor.get(b) || 0);
+    const beda = skor.get(a) - skor.get(b);
     if (beda) return beda;
-    return urutNama(a.nama, b.nama) || urutNama(a.tipe_hp, b.tipe_hp)
-        || urutNama(a.sku, b.sku);
+    return urutNama(a.nama, b.nama) || urutNama(a.tipe_hp, b.tipe_hp) || urutNama(a.sku, b.sku);
   });
-  return hasil.slice(0, batas || 30);
 }
 
 /**
@@ -3136,8 +3269,8 @@ function angkaTelepon(t) {
 function cocokPelanggan(p, kata) {
   const q = String(kata == null ? '' : kata).trim().toLowerCase();
   if (!q) return true;
-  if (String((p && p.nama) || '').toLowerCase().includes(q)) return true;
-  if (String((p && p.kode) || '').toLowerCase().includes(q)) return true;
+  /* PAKET 463.9f: nama dan kode per kata, urutan bebas — "cell maju" menemukan Toko Maju Cell. */
+  if (cocokKata(String((p && p.nama) || '') + ' ' + String((p && p.kode) || ''), q)) return true;
   const qd = angkaTelepon(q);
   if (qd.length < 3) return false;
   const t = angkaTelepon(p && p.telepon);
@@ -3155,6 +3288,23 @@ function kodePelangganBaku(k) {
   const s = String(k == null ? '' : k).trim();
   const m = /^C(\d{3})$/.exec(s);
   return m ? 'G2609' + m[1] : s;
+}
+
+/**
+ * Nama pelanggan dari kodenya (PAKET 463.9b), dari daftar yang sudah ada di perangkat (APP_STATE.pelanggan,
+ * app.js) — tanpa panggilan server. Kode lama C### dibakukan dulu. Tidak dikenal atau kosong = ''.
+ */
+let _petaNamaPelanggan = null;
+function namaPelangganKode(kode) {
+  const k = String(kode == null ? '' : kode).trim();
+  if (!k) return '';
+  const daftar = (typeof APP_STATE !== 'undefined' && APP_STATE.pelanggan) || [];
+  if (!_petaNamaPelanggan || _petaNamaPelanggan.dari !== daftar) {
+    const peta = new Map();
+    daftar.forEach(p => { if (p && p.kode != null) peta.set(kodePelangganBaku(p.kode), String(p.nama || '')); });
+    _petaNamaPelanggan = { dari: daftar, peta };
+  }
+  return _petaNamaPelanggan.peta.get(kodePelangganBaku(k)) || '';
 }
 
 /**
@@ -3280,7 +3430,7 @@ if (typeof module !== 'undefined' && module.exports) {
   module.exports = { Harga, tanggalLokal, tanggalTambahHari, tglTampil, tglCetak, keTanggalCetak, waktuTampil, jamTampil, umurKata,
                      angkaDari, ribuan, susunPeranNota, resolvePenjualPemasang,
                      urutNama, urutkanOleh, angkaUrut, desimalTampil, rangkaBaris,
-                     tokenProduk, cocokProduk, cariProduk, teksProduk,
+                     tokenProduk, cocokProduk, cariProduk, teksProduk, temukanProduk, cocokKata, kataKueri,
                      timEfektifBaris, petugasUntukPeran, lencanaStok,
                      labelTimBaris, IKON, IKON_SUMBER, ikonAksi, HAPUS_CARI_SASARAN, jenisShiftAkun, jamShiftCocok, sapaanJam,
                      angkaTelepon, cocokPelanggan, daftarTokoGrosir, jenisToko, kodePelangganBaku,

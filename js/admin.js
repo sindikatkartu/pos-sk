@@ -2038,7 +2038,7 @@ const Admin = (() => {
         if (!w || !inp.isConnected) return;   // panelnya sudah ditutup selagi menunggu jeda
         const q = inp.value.toLowerCase().trim();
         const teks = (r) => kolom.map(k => k.render ? k.render(r) : String(r[k.kunci] ?? '')).join(' ').replace(/<[^>]+>/g, ' ').toLowerCase();
-        w.innerHTML = tabelPolos(kolom, q ? baris.filter(r => teks(r).indexOf(q) !== -1) : baris, opsiTabel);
+        w.innerHTML = tabelPolos(kolom, q ? baris.filter(r => cocokKata(teks(r), q)) : baris, opsiTabel);   /* PAKET 463.9f */
       }, e));
       fokusAwal(inp);   // PAKET 436.1 B3
     }
@@ -4225,7 +4225,8 @@ const Admin = (() => {
            Disusun SEBELUM disimpan, jadi pembukaan berikutnya tidak membayarnya
            lagi sama sekali. */
         d.produk.forEach(r => {
-          r._cari = [r.sku, r.nama, r.kategori, r.merek, r.tipe_hp, r.barcode,
+          /* Barcode TIDAK ikut (PAKET 463.1): ia hanya dicocokkan utuh, langsung dari kolomnya (temukanProduk). */
+          r._cari = [r.sku, r.nama, r.kategori, r.merek, r.tipe_hp,
                      r.deskripsi, r.kata_kunci,
                      (r.kompatibel || []).map(k => k.merek + ' ' + k.tipe).join(' ')]
             .join(' ').toLowerCase();
@@ -4270,11 +4271,14 @@ const Admin = (() => {
 
   /** Saring katalog di perangkat: kata kunci + kategori. */
   function saringKatalog() {
-    const q = kueriProduk.toLowerCase().trim();
-    return katalogDasar().filter(r =>
-      (!kategoriProduk || String(r.kategori || '').trim() === kategoriProduk) &&
-      (!q || r._cari.includes(q)));
+    const dasar = katalogDasar().filter(r => !kategoriProduk || String(r.kategori || '').trim() === kategoriProduk);
+    /* PAKET 463.3: satu pencari dengan Kasir (temukanProduk) — hasilnya sudah urut menurut kecocokan. */
+    return mencariProduk() ? temukanProduk(dasar, kueriProduk) : dasar;
   }
+  /** Kotak cari Produk sedang berisi. */
+  const mencariProduk = () => kataKueri(kueriProduk).length > 0;
+  /** Urutan kecocokan berlaku: sedang mencari, dan judul kolom belum pernah diklik (PAKET 463.3). */
+  const urutCocokProduk = () => mencariProduk() && halProduk.urutBawaan;
 
   /**
    * Tarik jumlah terjual 30 hari terakhir — SEKALI per pembukaan layar.
@@ -4458,7 +4462,7 @@ const Admin = (() => {
 
        Pilihan SADAR tetap menang - begitu orang mengklik judul kolom,
        `urutBawaan` padam dan yang dipilihnya berlaku di saringan mana pun. */
-    const urut = (saring && saring.urut && halProduk.urutBawaan)
+    const urut = ((saring && saring.urut && halProduk.urutBawaan) || urutCocokProduk())
       ? baris
       : halProduk.urutkan(baris, kolom);
     return (modeNonaktif.has('produk') ? spandukNonaktif('produk') : '') +
@@ -4747,7 +4751,7 @@ const Admin = (() => {
     /* `#isiProduk`, bukan `#wadahTabelProduk`: pada penggambaran PERTAMA
        wadahnya belum ada (masih teks HTML) — dan halaman pertama pun harus
        sudah terkunci, kalau tidak klik pertama tetap menggeser. */
-    return tabel(kolom, baris, { urut: halProduk.urut, lebar: lebarKolomDaftar(kolom, cacheProduk, $('#isiProduk')),
+    return tabel(kolom, baris, { urut: urutCocokProduk() ? null : halProduk.urut, lebar: lebarKolomDaftar(kolom, cacheProduk, $('#isiProduk')),
           kosong: (kueriProduk || kategoriProduk || saringProduk)
             ? 'Tidak ada produk cocok'
             : (modeNonaktif.has('produk')
@@ -5091,17 +5095,8 @@ const Admin = (() => {
     if (!kotak || !wadah) return;
     const q = kotak.value.trim().toLowerCase();
     if (q.length < 2) return wadah.classList.add('sembunyi');
-    /* Penyaring AND lintas kata, sama seperti pemilih produk di form Pembelian:
-       "og a11" harus menyisakan yang memuat KEDUANYA. */
-    const kata = q.split(/\s+/).filter(Boolean);
-    const cocok = (await katalogStiker()).filter(p => {
-      const t = String(p._cari || (p.nama + ' ' + p.sku)).toLowerCase();
-      return kata.every(w => t.indexOf(w) >= 0);
-    });
-    /* Yang paling cocok dulu, BARU dipotong 12: dipotong dulu, "Case E" bisa tidak pernah muncul
-       karena dua belas "Case A…" sudah memenuhi daftarnya (skorCari, pos.js). */
-    const nilai = new Map(cocok.map(p => [p, skorCari(p.nama, p._cari || p.sku, kata, p)]));
-    const hasil = cocok.sort((a, b) => nilai.get(a) - nilai.get(b)).slice(0, 12);
+    /* PAKET 463.1: pencari bersama (temukanProduk, pos.js) — yang paling cocok dulu, BARU dipotong 12. */
+    const hasil = temukanProduk(await katalogStiker(), q).slice(0, 12);
     wadah.innerHTML = hasil.length
       ? hasil.map(p => `<div class="baris-prd" data-stiker-tambah="${esc(p.sku)}">
           <div class="prd-judul">${esc(p.nama)}</div>
@@ -6795,6 +6790,20 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     return m.length ? `<div class="meta-kecil">${esc(m.join(' · '))}</div>` : '';
   };
 
+  /** Teks yang dicari pada satu baris Stok (baris tidak membawa _cari; kode varian ikut). */
+  const teksCariStok = (r) => [r.nama, r.sku, r.kode_varian, r.merek, r.kategori, r.tipe_hp, r.kata_kunci,
+    (r.kompatibel || []).map(k => `${(k && k.merek) || ''} ${(k && k.tipe) || ''}`).join(' ')].filter(Boolean).join(' ').toLowerCase();
+
+  /* ---------- PAKET 463.9: kotak cari bertombol (Retur Jual, Retur Beli, Ajukan void, Void) ---------- */
+  /** Kotak → tombol Cari-nya. Dibaca penangan keydown bersama dan penyisir uji. */
+  const ENTER_CARI = { returCari: 'btnCariNota', rbCari: 'btnCariBeli', ajukanCari: 'btnCariNotaAjukan', voidCari: 'btnCariNotaVoid' };
+  /** Jawaban cari nota/faktur: larik (server lama) atau { rows, lagi } (9e) — keduanya diterima. */
+  const uraiHasilCari = (j) => Array.isArray(j) ? { rows: j, lagi: false } : { rows: (j && j.rows) || [], lagi: !!(j && j.lagi) };
+  /** Nama pelanggan/supplier kecil di bawah nomor dokumen (9d): boleh dicari dengan nama, jadi namanya terlihat. */
+  const namaKecilCari = (nama) => nama ? `<div class="meta-kecil">${esc(nama)}</div>` : '';
+  const selNotaCari = (r) => esc(r.no_nota) + namaKecilCari(r.nama_pelanggan || namaPelangganKode(r.kode_pelanggan));
+  const catatanLagiCari = (lagi) => lagi ? '<p class="petunjuk" data-cari-lagi>Hanya 20 terbaru yang ditampilkan. Ketik nomor yang lebih lengkap.</p>' : '';
+
   function barisStokLintas(stokMentah, produk, cabang) {
     const peta = {};
     (stokMentah || []).forEach(r => {
@@ -6805,6 +6814,9 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       const baris = { sku: String(p.sku), nama: String(p.nama || p.sku),
                       kategori: String(p.kategori || ''), total: 0,
                       tipe_hp: p.tipe_hp || '', kompatibel: p.kompatibel || [] };
+      /* PAKET 463.4: ikut dicari di Stok — hanya bila terisi, sama dengan yang dikirim apiStokTerkini. */
+      if (p.merek) baris.merek = String(p.merek);
+      if (p.kata_kunci) baris.kata_kunci = String(p.kata_kunci);
       cabang.forEach(c => {
         const q = Number(peta[baris.sku + '|' + c] || 0);
         baris['c_' + c] = q;
@@ -6896,7 +6908,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
         <div class="kartu">
           <div class="bar-alat bar-alat-menu">
             <div class="saringan">
-              <input type="text" class="input-cari" id="cariStok" placeholder="Cari SKU / nama…" style="max-width:320px">
+              <input type="text" class="input-cari" id="cariStok" placeholder="Cari SKU, nama, tipe HP…" style="max-width:320px">
               <select id="stokKategori" style="max-width:200px">${opsiKategori(kategoriAda, katStok)}</select>
               <select id="stokLingkup" style="max-width:170px">${opsiLingkupStok('semua')}</select>
             </div>
@@ -6961,6 +6973,10 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     const q = ($('#cariStok')?.value || '').toLowerCase().trim();
     const kat = $('#stokKategori')?.value || '';
     const semua = wadah._rows || [];
+    /* PAKET 463.4: pencari yang sama dengan Kasir dan Produk — tipe HP, daftar cocok, merek, kategori, dan
+       kata kunci ikut dicari ("poco x3" menemukan TG multi). URUTAN tabel tidak berubah: yang cocok hanya
+       dipakai sebagai saringan. */
+    const cocokCari = q ? new Set(temukanProduk(semua, q, teksCariStok)) : null;
     /* Status disaring dari HASIL `statusStok()`, bukan dari aturannya ditulis
        ulang di sini. Aturan yang disalin dua tempat cepat atau lambat berbeda —
        dan yang tampil di kolom akan menyebut satu hal sementara saringannya
@@ -6976,7 +6992,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       (!kat || r.kategori === kat) &&
       (stokLintas || !statusStokPilih || (statusStok(r) || {}).id === statusStokPilih) &&
       (!kotakP || kotakP(r)) &&
-      (!q || (r.sku + ' ' + r.nama).toLowerCase().includes(q)));
+      (!cocokCari || cocokCari.has(r)));
     const hitung = rows.length === semua.length
       ? `${semua.length} baris`
       : `${rows.length} dari ${semua.length} baris`;
@@ -7115,7 +7131,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
         <div class="kartu">
           <div class="bar-alat bar-alat-menu">
             <div class="saringan">
-              <input type="text" class="input-cari" id="cariStok" placeholder="Cari SKU / nama…" style="max-width:320px">
+              <input type="text" class="input-cari" id="cariStok" placeholder="Cari SKU, nama, tipe HP…" style="max-width:320px">
               ${tombolFilterHp('panelFilterStok') /* Paket 5 butir 5.4: kategori + status di panel Filter (HP). */}
               <div class="panel-filter-hp" id="panelFilterStok">
               <select id="stokKategori" data-bawaan="" style="max-width:200px">${opsiKategori(stok.kategori_ada || [], katStok)}</select>
@@ -7211,7 +7227,8 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       return '<p class="petunjuk" aria-busy="true">Menghitung perkiraan expired…</p>';
     }
     const x = _expiredStok, q = ($('#cariStok')?.value || '').toLowerCase().trim();
-    const rows = (x.baris || []).filter((r) => !q || (r.sku + ' ' + r.nama).toLowerCase().includes(q));
+    /* PAKET 463.5: per kata atas teks yang sudah dimiliki barisnya (SKU dan nama). */
+    const rows = (x.baris || []).filter((r) => cocokKata(r.sku + ' ' + r.nama, q));
     return `<p class="petunjuk">Barang bertanda "Punya tanggal expired" yang expired dalam ${esc(x.ambang)}\u00a0hari atau sudah lewat.
         Sisa per tanggal diperkirakan dari pembelian terakhir (FIFO) untuk seluruh toko, bukan per cabang.</p>
       ${tabel([
@@ -7220,7 +7237,8 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
         { judul: 'Expired', render: (r) => `${esc(tglTampil(r.tgl_expired))}<div class="meta-kecil ket-tetap${r.sudah ? ' teks-bahaya' : ''}">${esc(r.sudah ? 'sudah expired' : r.sisa_hari + ' hari lagi')}</div>` },
         { judul: 'Perkiraan sisa', angka: true, render: (r) => esc('±' + r.sisa) },
         { judul: 'Stok', angka: true, kunci: 'stok' }
-      ].concat(kolomNilaiExpired(rows)), rows, { kosong: (x.jumlah_produk ? 'Tidak ada barang yang mendekati expired' : 'Belum ada produk bertanda "Punya tanggal expired"'),
+      ].concat(kolomNilaiExpired(rows)), rows, { kosong: ((x.baris || []).length ? 'Tidak ada produk yang cocok dengan saringan.'   /* PAKET 463.9c: barisnya ada, tersaring habis */
+          : x.jumlah_produk ? 'Tidak ada barang yang mendekati expired' : 'Belum ada produk bertanda "Punya tanggal expired"'),
         dataAttr: (r) => atributKartuStok(r.sku, cabangStokKini()) })}
       ${galatExpired(x)}<div class="kaki-tabel"><span class="jumlah-baris">${rows.length} baris</span></div>`;
   }
@@ -7269,7 +7287,8 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
   ];
   const tabelStok = (rows, kolom) => tabel(kolom, rows,
     { urut: halStok.urut, lebar: lebarKolomDaftar(kolom, $('#isiStok')?._rows, $('#isiStok')),
-      kosong: 'Belum ada mutasi stok',
+      /* PAKET 463.4: barisnya ada tetapi tersaring habis bukan "belum ada mutasi" — itu terbaca stoknya kosong. */
+      kosong: ($('#isiStok')?._rows || []).length ? 'Tidak ada produk yang cocok dengan saringan.' : 'Belum ada mutasi stok',
       dataAttr: r => `data-kartu-stok="${esc(r.sku)}" class="baris-klik"` });
 
   /* Mutasi stok → dokumen asalnya: atributMutasi() di pos.js (dipakai bersama sejak PAKET 441). */
@@ -8506,8 +8525,8 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     const t = String(q || '').toLowerCase().trim();
     if (t.length < 2) { w.innerHTML = ''; return; }
     const ada = new Set(poEd.baris.map((b) => b.sku));
-    const hasil = [...poEd.kat.values()].filter((p) => !ada.has(String(p.sku)) &&
-      (String(p.nama) + ' ' + String(p.sku) + ' ' + String(p.tipe_hp || '')).toLowerCase().includes(t)).slice(0, 12);
+    /* PAKET 463.5: pencari bersama, urut kecocokan SEBELUM dipotong 12. */
+    const hasil = temukanProduk([...poEd.kat.values()].filter((p) => !ada.has(String(p.sku))), t).slice(0, 12);
     w.innerHTML = hasil.length
       ? `<div class="daftar-pilih">${hasil.map((p) => `<button class="tombol kecil" data-po-tambah="${esc(p.sku)}">${esc(p.nama)} <span class="redup">${esc(p.sku)}</span></button>`).join(' ')}</div>`
       : `<p class="petunjuk">Tidak ada di katalog${poEd.katGagal ? ' (katalog gagal dimuat)' : ''}. Barang yang belum terdaftar ditambah lewat <strong>Produk baru</strong>.</p>`;
@@ -15889,7 +15908,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     if (!blok) return;
     let ada = 0;
     blok.querySelectorAll('.kisi-centang label.cek').forEach((l) => {
-      const cocok = !q || l.textContent.toLowerCase().includes(q);
+      const cocok = cocokKata(l.textContent, q);   /* PAKET 463.9f */
       l.hidden = !cocok; if (cocok) ada++;
     });
     blok.querySelector('.op-kosong').hidden = ada > 0;
@@ -17400,7 +17419,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     });
     const q = saringCoa.q.toLowerCase().trim();
     const baris = d.akun.filter(a => (!saringCoa.tipe || a.tipe === saringCoa.tipe) &&
-      (!q || a.kode.toLowerCase().includes(q) || a.nama.toLowerCase().includes(q)));
+      cocokKata(a.kode + ' ' + a.nama, q));   /* PAKET 463.9f: per kata */
     const saldoSel = (a) => {
       const v = a.transaksi ? a.saldo : saldoInduk[a.kode];
       if (v === null || v === undefined) return a.transaksi ? '<span class="redup">—</span>' : '';
@@ -17821,7 +17840,8 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
         x.awal.includes(q) || x.akhir.includes(q));
     }
     const k = q.toLowerCase();
-    return r.filter((x) => [x.nama, x.no_beli, x.supplier, x.no_produksi, x.jadi, x.alasan].some((v) => String(v || '').toLowerCase().includes(k)));
+    /* PAKET 463.9f: teks per kata (angka di atas tidak berubah). */
+    return r.filter((x) => cocokKata([x.nama, x.no_beli, x.supplier, x.no_produksi, x.jadi, x.alasan].filter(Boolean).join(' '), k));
   }
   function dokumenNomor(x) {
     if (x.keadaan === 'KELUAR') return esc(x.alasan) + (x.keterangan ? ' — ' + esc(x.keterangan) : '');
@@ -23351,17 +23371,17 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       if (t.id === 'btnCariBeli') {
         $('#hasilCariBeli').innerHTML = '<div class="pesan info">Mencari…</div>';
         try {
-          const rows = await API.cariPembelian({ cari: nilai('rbCari'), cabang: cabangDari('returbeli') });
+          const { rows, lagi } = uraiHasilCari(await API.cariPembelian({ cari: nilai('rbCari'), cabang: cabangDari('returbeli'), dengan_lagi: true }));
           if (!rows.length) {
             $('#hasilCariBeli').innerHTML = '<div class="pesan galat">Faktur tidak ditemukan.</div>';
             return;
           }
           $('#hasilCariBeli').innerHTML = `<div style="max-height:200px;overflow:auto">${tabel([
-            { judul: 'No dokumen', kunci: 'no_dokumen' },
+            { judul: 'No dokumen', render: r => esc(r.no_dokumen) + namaKecilCari(r.nama_supplier) },
             { judul: 'Tanggal', tgl: true, kunci: 'tanggal' },
             { judul: 'Total', angka: true, render: r => rp(r.total) },
             { judul: '', render: r => `<button class="tombol kecil utama" data-pilih-beli="${esc(r.uuid)}">Pilih</button>` }
-          ], rows)}</div>`;
+          ], rows)}</div>${catatanLagiCari(lagi)}`;
           $('#hasilCariBeli')._rows = rows;
         } catch (x) { $('#hasilCariBeli').innerHTML = `<div class="pesan galat">${esc(x.message)}</div>`; }
         return;
@@ -23559,17 +23579,17 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
         if (!q) return;
         $('#hasilCariNota').innerHTML = '<div class="pesan info">Mencari…</div>';
         try {
-          const rows = await API.cariNota({ cari: q, cabang: cabangDari('retur') });
+          const { rows, lagi } = uraiHasilCari(await API.cariNota({ cari: q, cabang: cabangDari('retur'), dengan_lagi: true }));
           if (!rows.length) {
             $('#hasilCariNota').innerHTML = '<div class="pesan galat">Nota tidak ditemukan di cabang ini.</div>';
             return;
           }
           $('#hasilCariNota').innerHTML = `<div style="max-height:200px;overflow:auto">${tabel([
-            { judul: 'No nota', kunci: 'no_nota' },
+            { judul: 'No nota', render: selNotaCari },
             { judul: 'Tanggal', render: r => `${esc(tglTampil(r.tanggal))} ${esc(r.jam)}` },
             { judul: 'Total', angka: true, render: r => rp(r.total) },
             { judul: '', render: r => `<button class="tombol kecil utama" data-pilih-nota="${esc(r.uuid)}">Pilih</button>` }
-          ], rows)}</div>`;
+          ], rows)}</div>${catatanLagiCari(lagi)}`;
           $('#hasilCariNota')._rows = rows;
         } catch (x) {
           $('#hasilCariNota').innerHTML = `<div class="pesan galat">${esc(x.message)}</div>`;
@@ -23601,17 +23621,17 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
         if (!q) return;
         $('#hasilCariNotaAjukan').innerHTML = '<div class="pesan info">Mencari…</div>';
         try {
-          const rows = await API.cariNota({ cari: q, cabang: cabangDari('pembatalan'), hidup: true });   // 13.11: kiriman internal ikut
+          const { rows, lagi } = uraiHasilCari(await API.cariNota({ cari: q, cabang: cabangDari('pembatalan'), hidup: true, dengan_lagi: true }));   // 13.11: kiriman internal ikut
           if (!rows.length) {
             $('#hasilCariNotaAjukan').innerHTML = '<div class="pesan galat">Nota tidak ditemukan di cabang ini.</div>';
             return;
           }
           $('#hasilCariNotaAjukan').innerHTML = `<div style="max-height:200px;overflow:auto">${tabel([
-            { judul: 'No nota', kunci: 'no_nota' },
+            { judul: 'No nota', render: selNotaCari },
             { judul: 'Tanggal', render: r => `${esc(tglTampil(r.tanggal))} ${esc(r.jam)}` },
             { judul: 'Total', angka: true, render: r => r.internal ? '<span class="lencana">Kiriman internal</span>' : rp(r.total) },
             { judul: '', render: r => `<button class="tombol kecil" data-ajukan-void-nota="${esc(r.uuid)}">Ajukan</button>` }
-          ], rows)}</div>`;
+          ], rows)}</div>${catatanLagiCari(lagi)}`;
           $('#hasilCariNotaAjukan')._rows = rows;
         } catch (x) {
           $('#hasilCariNotaAjukan').innerHTML = `<div class="pesan galat">${esc(x.message)}</div>`;
@@ -23684,17 +23704,17 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
         $('#hasilCariNotaVoid').innerHTML = '<div class="pesan info">Mencari…</div>';
         try {
           const cab = cabangVoid();
-          const rows = await API.cariNota({ cari: q, cabang: cab, hidup: true });   // 13.11: kiriman internal ikut
+          const { rows, lagi } = uraiHasilCari(await API.cariNota({ cari: q, cabang: cab, hidup: true, dengan_lagi: true }));   // 13.11: kiriman internal ikut
           if (!rows.length) {
             $('#hasilCariNotaVoid').innerHTML = `<div class="pesan galat">Nota tidak ditemukan di cabang ${esc(cab)}.</div>`;
             return;
           }
           $('#hasilCariNotaVoid').innerHTML = `<div style="max-height:200px;overflow:auto">${tabel([
-            { judul: 'No nota', kunci: 'no_nota' },
+            { judul: 'No nota', render: selNotaCari },
             { judul: 'Tanggal', render: r => `${esc(tglTampil(r.tanggal))} ${esc(r.jam)}` },
             { judul: 'Total', angka: true, render: r => r.internal ? '<span class="lencana">Kiriman internal</span>' : rp(r.total) },
             { judul: '', render: r => `<button class="tombol kecil bahaya" data-void-nota="${esc(r.uuid)}">Void</button>` }
-          ], rows)}</div>`;
+          ], rows)}</div>${catatanLagiCari(lagi)}`;
           $('#hasilCariNotaVoid')._rows = rows;
           $('#hasilCariNotaVoid')._cabang = cab;
         } catch (x) {
@@ -23897,6 +23917,14 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
         pindaiPembelian(kode);
         return;
       }
+      /* PAKET 463.9a: Enter di kotak cari bertombol = menekan tombol Cari-nya. Dulu Enter tidak berbuat apa-apa
+         (diukur: 0 panggilan). Selama tombolnya mati atau layar sedang memuat, Enter tidak mengirim lagi. */
+      if (e.key === 'Enter' && ENTER_CARI[e.target.id]) {
+        e.preventDefault();
+        const b = document.getElementById(ENTER_CARI[e.target.id]);
+        if (b && !b.disabled && !document.body.classList.contains('tunggu')) b.click();
+        return;
+      }
       /* Mesin scan mengetik kodenya lalu menekan Enter (bagian 237). */
       if (e.target.id === 'opPindai') {
         if (e.key !== 'Enter') return;
@@ -24072,9 +24100,9 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
         const kotak = e.target;
         tundaCari(() => {   // PAKET 452.3
           if (!kotak.isConnected) return;
-          const q = kotak.value.toLowerCase();
+          const q = kotak.value;
           $$('[data-baris-hitung]').forEach(tr => {
-            const cocok = tr.dataset.sku.toLowerCase().includes(q) || tr.dataset.nama.includes(q);
+            const cocok = cocokKata(tr.dataset.sku + ' ' + tr.dataset.nama, q);   /* PAKET 463.5: per kata */
             tr.style.display = cocok ? '' : 'none';
           });
         }, e);

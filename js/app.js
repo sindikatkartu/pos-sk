@@ -2697,7 +2697,10 @@ function daftarCariMenu() {
   });
   return out.concat(tabs);   /* hasil menu di atas hasil tab */
 }
-const kataCari = (q) => String(q || '').toLowerCase().split(/\s+/).filter(Boolean);
+/* Pemecah katanya satu, di pos.js (kataKueri, PAKET 463). Nama kataCari TETAP dideklarasikan di berkas ini dan
+   TIDAK di pos.js: service worker memperbarui berkas satu per satu, dan pos.js baru yang bertemu app.js v1.448.0
+   (yang punya const kataCari) akan menggagalkan seluruh app.js dengan "already been declared". */
+const kataCari = (q) => kataKueri(q);
 /** Teks dengan bagian yang cocok disorot (<mark>); aman — tiap potong di-escape. */
 function sorotCari(teks, kata) {
   const s = String(teks), k = s.toLowerCase(), tanda = new Array(s.length).fill(false);
@@ -4199,6 +4202,9 @@ async function login(pakaiPassword = false) {
     });
     API.setToken(d.token);
     await DB.kvSet('token', d.token);
+    /* PAKET 463.8: kapan sesi ini habis menurut jam PERANGKAT INI (sekarang + selisih dari server). Server lama
+       tidak mengirim sisa_md: sesinya disimpan tanpa `habis` dan memakai jalur lama (dialog "Sesi berakhir"). */
+    if (Number(d.sisa_md) > 0) d.habis = Date.now() + Number(d.sisa_md);
     await DB.kvSet('sesi', d);
     /* Sidik PIN untuk login offline berikutnya (bagian 379). Gagal menyimpan
        sidik tidak boleh menggagalkan login — akibatnya cuma login offline
@@ -4232,7 +4238,11 @@ async function login(pakaiPassword = false) {
           pesan('#pesanLogin', 'Offline — masuk memakai sesi tersimpan. Sinkronisasi akan berjalan saat internet kembali.', 'info');
           API.setToken(sesiLama.token);
           await KunciLayar.segarkan();
-          await mulaiSesi(sesiLama);
+          /* PAKET 463.8: masuk tanpa server TIDAK memasang batas jam. Wi-Fi yang tersambung tanpa internet
+             membuat navigator.onLine tetap true, dan sesi tersimpan yang sudah lewat jam 04.00 akan
+             mengeluarkan kasir lagi di setiap layar yang menyala. Saat internet kembali server yang
+             menolak (dialog "Sesi berakhir"); login daring berikutnya memasang batas yang baru. */
+          await mulaiSesi(Object.assign({}, sesiLama, { habis: 0 }));
         } else if (cocok === false) {
           const n = Number(gagal.n || 0) + 1;
           await DB.kvSet('gagal_offline', { n: n >= SIDIK_MAKS_GAGAL ? 0 : n,
@@ -4290,9 +4300,46 @@ async function terapkanHakSesi(hak) {
   }
 }
 
+/* ---------- PAKET 463.8: sesi yang SUDAH habis langsung ke layar masuk ----------
+   Batas jam 04.00 dulu hanya diketahui server: aplikasi dibuka dari token tersimpan, angka Dashboard terakhir
+   tampil, lalu permintaan pertama ditolak dan dialog "Sesi berakhir" menutupnya. Selama jeda itu angkanya
+   terbaca siapa pun yang memegang tablet, tanpa PIN (pemilik 29 Des 2026). Aturan jam 04.00 tidak berubah. */
+const PESAN_SESI_HABIS = 'Masuk berlaku sampai jam 4 pagi. Silakan masuk lagi.';
+const KUNCI_PESAN_MASUK = 'possk_pesan_masuk';
+/** Sesi tersimpan sudah lewat batasnya. Tanpa internet TIDAK dianggap habis: aplikasi tetap terbuka (ADR-0379). */
+function sesiSudahHabis(habis) {
+  const h = Number(habis);
+  return h > 0 && Date.now() >= h && navigator.onLine !== false;
+}
+/** Catat shift yang masih terbuka, buang token, lepas layar kunci. Nota yang belum terkirim tidak disentuh. */
+async function tutupSesiHabis(sesi) {
+  try { KunciLayar.lepasPaksa(); } catch (e) { /* layar kunci belum terpasang */ }
+  try {
+    /* Saat dibuka APP_STATE.idShift belum terisi: id-nya dari simpanan, pengguna dan cabangnya dari sesi. */
+    const idShift = APP_STATE.idShift || await DB.kvGet('id_shift', null);
+    if (idShift) {
+      await antrikanKeluarPaksa({ sebab: 'SESI_BERAKHIR', id_shift: idShift,
+        id_user: (sesi && sesi.user && sesi.user.id_user) || '', cabang: (sesi && sesi.cabang) || '' });
+    }
+  } catch (e) { console.warn('Catatan shift menggantung gagal disimpan:', e.message); }
+  try { await DB.kvSet('token', null); } catch (e) { /* sesinya sudah mati di server */ }
+}
+let _menutupSesiHabis = false;
+/** Bangun dari tidur: bila sesinya sudah habis, layar aplikasi ditutup DI SINI JUGA, sebelum menunggu apa pun. */
+function periksaSesiBangun() {
+  if (_menutupSesiHabis || !APP_STATE.user || !sesiSudahHabis(APP_STATE.sesiHabis)) return;
+  _menutupSesiHabis = true;
+  $('#app').classList.add('sembunyi');
+  document.documentElement.classList.add('sesi-tutup');   // dialog dan panel di luar #app ikut tertutup (app.css)
+  try { sessionStorage.setItem(KUNCI_PESAN_MASUK, PESAN_SESI_HABIS); } catch (e) { /* mode privat */ }
+  const sesi = { user: APP_STATE.user, cabang: APP_STATE.cabang };
+  tutupSesiHabis(sesi).then(() => location.reload(), () => location.reload());
+}
+
 async function mulaiSesi(d) {
   APP_STATE.user = d.user;
   APP_STATE.cabang = d.cabang;
+  APP_STATE.sesiHabis = Number(d.habis) || 0;   // PAKET 463.8
   APP_STATE.daftarCabang = d.daftar_cabang || [d.cabang];
   APP_STATE.izin = d.izin || {};
   APP_STATE.flag = d.flag || {};
@@ -4625,16 +4672,18 @@ function isiKategoriKasir(produk) {
  */
 function cocokDidahulukan(p, q) {
   const semua = [];
-  if (p.tipe_hp) semua.push(String(p.tipe_hp));
+  /* PAKET 463.2: kolom tipe HP sering berisi beberapa tipe sekaligus ("Redmi 9 / Poco X3 / …"). Dipecah di
+     " / " supaya tipe yang SEDANG DICARI bisa ditaruh di depan — sebagai satu teks utuh, yang dicari bisa
+     ada di urutan kesebelas dan terpotong. */
+  if (p.tipe_hp) String(p.tipe_hp).split(' / ').forEach(t => { if (t.trim()) semua.push(t.trim()); });
   (p.kompatibel || []).forEach(k => { if (k && k.tipe) semua.push(String(k.tipe)); });
   if (!semua.length) return { ringkas: '', penuh: '' };
 
-  const urut = q
-    ? semua.slice().sort((a, b) => {
-        const ca = a.toLowerCase().includes(q) ? 0 : 1;
-        const cb = b.toLowerCase().includes(q) ? 0 : 1;
-        return ca - cb;
-      })
+  /* Yang paling banyak memuat kata ketikan di depan; yang sama banyaknya tetap pada urutan asalnya. */
+  const kata = kataCari(q);
+  const jumlah = (t) => { const s = t.toLowerCase(); let n = s.includes(kata.join(' ')) ? 1 : 0; kata.forEach(k => { if (s.includes(k)) n++; }); return n; };
+  const urut = kata.length
+    ? semua.map((t, i) => ({ t, i, n: jumlah(t) })).sort((a, b) => b.n - a.n || a.i - b.i).map(x => x.t)
     : semua;
 
   const TAMPIL = 4;
@@ -4673,6 +4722,12 @@ function tandaiKendaliKasir() {
  * jalur yang mengubah pelanggan — termasuk yang datang dari kode (nota tahan,
  * reset keranjang), yang tidak memicu 'change'.
  */
+/** Sel pelanggan: nama dengan kode kecil di bawahnya; kode tak dikenal ditulis kodenya; kosong = "umum". */
+function selPelangganKode(kode) {
+  const nama = namaPelangganKode(kode);
+  return nama ? esc(nama) + `<div class="meta-kecil">${esc(kode)}</div>` : esc(kode || 'umum');
+}
+
 function gambarTombolPelanggan() {
   const b = $('#btnPilihPelanggan'), s = $('#selPelanggan');
   if (!b || !s) return;
@@ -4864,7 +4919,9 @@ async function gambarProduk(kueri) {
       APP_STATE.baruAutoTambah = true;
       tambahKeKeranjang(persis[0]); $('#inpCari').value = ''; return gambarProduk('');
     }
-    cocok = semua.filter(p => p._cari.includes(q) || String(p.barcode).includes(q)); hasil = cocok.slice(0, 60);
+    /* PAKET 463.2: satu pencari (temukanProduk, pos.js) — per kata, dan URUT menurut kecocokan SEBELUM dipotong
+       60. Dipotong dulu, yang paling cocok bisa tidak pernah tampil. */
+    cocok = temukanProduk(semua, q); hasil = cocok.slice(0, 60);
   }
   /* PAKET 457.8 c — penghitung mengikuti yang tampil: tanpa saringan = produk yang dijual di sini; dengan kata cari
      atau kategori = yang cocok; yang cocok lebih dari 60 (batas daftar) = "60 dari 214". Dulu diisi sekali dari
@@ -8008,7 +8065,7 @@ function kelompokProdukLaporan(d) {
   Object.keys(semua).forEach((k) => Peringkat.nomori(semua[k].slice().sort((a, b) => b.qty - a.qty || b.omzet - a.omzet), true));
   const cocok = (d.produk || []).filter((x) =>
     (!s.kategori || (x.kategori || NAMA_TANPA_KATEGORI) === s.kategori) &&
-    (!q || (String(x.nama) + ' ' + String(x.sku)).toLowerCase().includes(q)));
+    cocokKata(String(x.nama) + ' ' + String(x.sku), q));   /* PAKET 463.5: per kata */
   const peta = {};
   cocok.forEach((x) => { const k = x.kategori || NAMA_TANPA_KATEGORI; (peta[k] = peta[k] || []).push(x); });
   const banding = (a, b) => b.qty - a.qty || b.omzet - a.omzet;
@@ -8396,7 +8453,7 @@ const KOLOM_LAP = {
     { judul: 'Cabang', render: x => esc(x.cabang) },
     { judul: 'Kasir', render: x => esc(x.nama_kasir) },
     { judul: 'Shift', render: x => esc(x.id_shift || '—') },
-    { judul: 'Pelanggan', render: x => esc(x.kode_pelanggan || 'umum') },
+    { judul: 'Pelanggan', render: x => selPelangganKode(x.kode_pelanggan) },
     { judul: 'Item', angka: true, render: x => x.baris_item + ' / ' + x.qty_item },
     { judul: 'Diskon', angka: true, render: x => rp(x.diskon) },
     { judul: 'Total', angka: true, render: x => rp(x.total) },
@@ -8672,10 +8729,15 @@ function gambarLapNotaTabel(d) {
   const ks = $('#lapNotaKasir')?.value || '';
   const baris = (d.nota || []).filter(n =>
     (!sh || n.id_shift === sh) && (!ks || n.id_user === ks) &&
-    (!q || (n.no_nota + ' ' + n.nama_kasir + ' ' + n.kode_pelanggan).toLowerCase().includes(q)));
+    /* PAKET 463.9b dan 9f: NAMA pelanggan ikut dicari (placeholder-nya memang menjanjikan "pelanggan"), per kata. */
+    cocokKata(n.no_nota + ' ' + n.nama_kasir + ' ' + n.kode_pelanggan + ' ' + namaPelangganKode(n.kode_pelanggan), q));
 
+  /* PAKET 463.9c: notanya ada tetapi tersaring habis bukan "tidak ada nota pada rentang ini". */
+  const kosong = (d.nota || []).length
+    ? 'Tidak ada nota yang cocok dengan saringan.' + (d.terpotong ? ' Yang dicari hanya ' + d.batas + ' nota terbaru.' : '')
+    : 'Tidak ada nota pada rentang ini.';
   $('#lapNotaTabel').innerHTML = lapTabel('Riwayat transaksi', KOLOM_LAP.nota(d), baris,
-                                          'Tidak ada nota pada rentang ini.', b => atributBukaNota(b.cabang, b.uuid));
+                                          kosong, b => atributBukaNota(b.cabang, b.uuid));
 
   const h = $('#lapNotaHitung');
   if (h) {
@@ -11136,15 +11198,24 @@ function bersihkanSorotBantuan() {
   });
 }
 
+/** `kueri`: satu potongan, atau daftar kata (PAKET 463.9f: tiap kata ditandai). Yang terpanjang didahulukan. */
 function sorotBantuan(kartu, kueri) {
-  const q = kueri.toLowerCase();
+  const daftar = (Array.isArray(kueri) ? kueri : [kueri]).map(k => String(k).toLowerCase()).filter(Boolean)
+    .sort((a, b) => b.length - a.length);
+  if (!daftar.length) return;
+  /* Kemunculan paling awal dari kata mana pun, mulai posisi `i`; di posisi yang sama, yang terpanjang. */
+  const berikut = (t, i) => {
+    let k = -1, n = 0;
+    daftar.forEach(q => { const p = t.indexOf(q, i); if (p >= 0 && (k < 0 || p < k)) { k = p; n = q.length; } });
+    return { k, n };
+  };
   const jalan = document.createTreeWalker(kartu, NodeFilter.SHOW_TEXT, {
     acceptNode: (n) => {
       if (!n.nodeValue || n.nodeValue.trim() === '') return NodeFilter.FILTER_REJECT;
       /* Judul kartu ikut ditandai; yang dilewati cuma yang bukan teks bacaan. */
       const t = n.parentNode && n.parentNode.nodeName;
       if (t === 'SCRIPT' || t === 'STYLE' || t === 'MARK') return NodeFilter.FILTER_REJECT;
-      return n.nodeValue.toLowerCase().indexOf(q) >= 0
+      return berikut(n.nodeValue.toLowerCase(), 0).k >= 0
         ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT;
     }
   });
@@ -11158,14 +11229,14 @@ function sorotBantuan(kartu, kueri) {
     const bagian = document.createDocumentFragment();
     let i = 0;
     for (;;) {
-      const k = teks.toLowerCase().indexOf(q, i);
+      const { k, n: panjang } = berikut(teks.toLowerCase(), i);
       if (k < 0) break;
       if (k > i) bagian.appendChild(document.createTextNode(teks.slice(i, k)));
       const m = document.createElement('mark');
       m.className = 'sorot';
-      m.textContent = teks.slice(k, k + q.length);
+      m.textContent = teks.slice(k, k + panjang);
       bagian.appendChild(m);
-      i = k + q.length;
+      i = k + panjang;
     }
     if (i < teks.length) bagian.appendChild(document.createTextNode(teks.slice(i)));
     n.parentNode.replaceChild(bagian, n);
@@ -11309,12 +11380,16 @@ function cariBantuan(kueri) {
     return kartu.length;
   }
 
-  const ql = q.toLowerCase();
-  let cocok = 0;
+  /* PAKET 463.9f: seluruh ketikan utuh ATAU semua katanya ada ("retur barang", "cetak struk" dulu nol).
+     Bagian yang memuat ketikannya utuh disorot utuh; yang cocok per kata disorot tiap katanya. */
+  const ql = kataCari(q).join(' '), kata = kataCari(q);
+  let cocok = 0, utuh = 0;
   kartu.forEach(k => {
-    const ada = k.textContent.toLowerCase().indexOf(ql) >= 0;
+    const teks = k.textContent.toLowerCase();
+    const penuh = teks.indexOf(ql) >= 0;
+    const ada = penuh || cocokKata(teks, q);
     k.classList.toggle('sembunyi', !ada);
-    if (ada) { cocok++; sorotBantuan(k, q); }
+    if (ada) { cocok++; if (penuh) utuh++; sorotBantuan(k, penuh ? ql : kata); }
   });
   saringDaftarBantuan(q);
 
@@ -11323,7 +11398,7 @@ function cariBantuan(kueri) {
        apakah itu banyak atau sedikit, dan yang mencari perlu tahu berapa yang
        sedang disembunyikan darinya. */
     info.textContent = cocok
-      ? cocok + ' dari ' + kartu.length + ' bagian memuat "' + q + '"'
+      ? cocok + ' dari ' + kartu.length + (utuh === cocok ? ' bagian memuat "' : ' bagian memuat semua kata "') + q + '"'
       : 'Tidak ada bagian yang memuat "' + q + '" — coba kata yang lebih pendek';
   }
   return cocok;
@@ -12900,6 +12975,9 @@ function pasangEvent() {
   document.addEventListener('koneksi:berubah', () => document.dispatchEvent(
     new CustomEvent('sync:status', { detail: Sync.status })));
   document.addEventListener('sesi:berakhir', async () => {
+    /* PAKET 463.8: jalur ini yang menutup sesinya — periksaSesiBangun tidak ikut mencatat shift yang sama
+       bila layar mati lalu menyala selagi dialog di bawah masih terbuka. */
+    _menutupSesiHabis = true;
     KunciLayar.lepasPaksa();   // bagian 415 — dialog di bawah ini harus bisa ditekan
     /* Tokennya HARUS dihapus sebelum reload. Tanpa itu `mulai()` memulihkan token
        yang sudah mati, aplikasi terbuka kembali dengan sesi hantu — dan sejak
@@ -13224,10 +13302,21 @@ function rangkaLama() {
   // Coba lanjutkan sesi yang tersimpan (termasuk saat offline)
   const token = await DB.kvGet('token', null);
   const sesi = await DB.kvGet('sesi', null);
-  if (token && sesi) {
+  /* PAKET 463.8: pesan yang dititipkan penutup sesi sebelum memuat ulang (lihat periksaSesiBangun). */
+  let pesanMasuk = '';
+  try { pesanMasuk = sessionStorage.getItem(KUNCI_PESAN_MASUK) || ''; sessionStorage.removeItem(KUNCI_PESAN_MASUK); } catch (e) { /* mode privat */ }
+  if (token && sesi && sesiSudahHabis(sesi.habis)) {
+    /* Sudah lewat jam 04.00: mulaiSesi TIDAK dipanggil — aplikasi tidak pernah tampil, tidak ada permintaan data. */
+    await tutupSesiHabis(sesi);
+    pesanMasuk = PESAN_SESI_HABIS;
+    $('#inpUsername').focus();
+  } else if (token && sesi) {
     API.setToken(token);
     await mulaiSesi(sesi);
   } else {
     $('#inpUsername').focus();
   }
+  if (pesanMasuk && !$('#layarLogin').classList.contains('sembunyi')) pesan('#pesanLogin', pesanMasuk, 'info');
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') periksaSesiBangun(); });
+  window.addEventListener('pageshow', periksaSesiBangun);
 })();
