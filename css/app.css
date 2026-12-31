@@ -858,6 +858,7 @@ button { cursor: pointer; border: none; border-radius: var(--radius); }
 .popover-item.keluar:hover .ikon-svg { color: var(--bahaya); }
 .popover-pisah { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--garis-halus); }
 .popover-akun .petunjuk { padding: 0 10px 6px; margin: 0; }
+.popover-item .petunjuk { padding: 0 10px; }   /* di dalam butir (.xlsx, .pdf): sejajar dengan nama formatnya */
 
 /* Kartu pengguna kini TOMBOL. Tampilannya dijaga sama; yang bertambah cuma
    sasaran klik dan tanda panahnya. */
@@ -1105,12 +1106,11 @@ td.sel-menu { width: 1%; white-space: nowrap; text-align: right; padding-left: 4
    DIHAPUS lagi di bawah — wadahnya tetap ada sebagai pengisi ruang, dan tanpa
    itu yang tersisa kotak kosong. */
 .bar-atas .isi-tengah.teks-berjalan {
-  flex: 1 1 0; min-width: 0; overflow: hidden; display: flex; align-items: center; gap: 8px;
+  flex: 1 1 0; min-width: 0; overflow: hidden; display: flex; align-items: center;
   margin: 0 24px; font-size: var(--fs-13); font-weight: 400; color: var(--teks);
   height: 32px; padding: 0 12px; background: var(--panel-2);
   border: 1px solid var(--garis-halus); border-radius: 8px;
 }
-.teks-berjalan > .ikon-svg { width: 16px; height: 16px; flex: none; }
 .teks-berjalan .rel {
   flex: 1 1 0; min-width: 0; overflow: hidden; white-space: nowrap;
   -webkit-mask-image: linear-gradient(90deg, transparent, black 24px, black calc(100% - 24px), transparent);
@@ -1122,8 +1122,8 @@ td.sel-menu { width: 1%; white-space: nowrap; text-align: right; padding-left: 4
 }
 @keyframes teksLari { to { transform: translateX(-100%); } }
 /* Warna PER PESAN (bagian 514): dipasang langsung pada <span class="tw-…">
-   tiap pesan, jadi aturan dasar wadah (color: var(--teks)) hanya mewarnai ikon
-   dan pemisah •. Di v1.378.0 warnanya dipasang di WADAH dan kalah
+   tiap pesan, jadi aturan dasar wadah (color: var(--teks)) hanya mewarnai
+   pemisah •. Di v1.378.0 warnanya dipasang di WADAH dan kalah
    specificity oleh aturan dasar itu (bagian 512); di span sendiri soal itu
    tidak ada lagi — yang menjaganya uji-lencana-atas, yang mengukur warna
    tampil tiap pesan. */
@@ -1555,6 +1555,8 @@ main { flex: 1; overflow: hidden; position: relative; }
 .nota-pelanggan[open] > summary { border-bottom: 1px solid var(--garis-halus); margin-bottom: 6px; }
 .nota-pelanggan table { margin-bottom: 8px; }
 .kartu-produk .ada-di-lain { font-size: var(--fs-12); color: var(--sukses); margin-top: 2px; font-weight: 600; }
+/* PAKET 466: catatan hasil uji kecocokan. Teks UTUH, tidak dipotong — bagian yang hilang bisa justru peringatannya. */
+.kartu-produk .catatan-uji { font-size: var(--fs-12); color: var(--teks); margin-top: 2px; overflow-wrap: anywhere; }
 /* Angka "sudah di keranjang" (bagian 393): bulatan di POJOK kartu, bukan di
    dalam barisnya — tinggi kartu dan letak harga/stok tetap; yang bergeser
    hanya nama & keterangan, 14 px ke kanan (lihat di bawah).
@@ -2600,8 +2602,9 @@ tr.pisah td { border-top: 1px solid var(--garis); }
 /* Tombol pulang didorong ke kanan — jauh dari kalimatnya, jadi ia terbaca
    sebagai tindakan, bukan sebagai lanjutan kalimat. */
 .spanduk-nonaktif > .tombol { margin-left: auto; }
-/* Isinya diredupkan sedikit — terbaca jelas, tapi jelas bukan daftar utama. */
-.spanduk-nonaktif + .gulir-x table tbody td { opacity: .72; }
+/* Isinya diredupkan sedikit — terbaca jelas, tapi jelas bukan daftar utama. KECUALI sel yang memuat ⋮ (PAKET 467):
+   opacity membuat selnya stacking context, jadi menu di dalamnya ikut tembus pandang dan tertutup baris berikutnya. */
+.spanduk-nonaktif + .gulir-x table tbody td:not(:has(.menu-lain)) { opacity: .72; }
 
 /* ==================== DASHBOARD PADAT ====================
    Diperkenalkan 28 Agu 2026. Kepadatannya datang dari JARAK dan UKURAN HURUF
@@ -4178,7 +4181,8 @@ label.cek.kartu-cek {
    sebagai warna supaya bisa ditransisikan; peramban tanpa @property langsung berganti — aman. */
 @property --tb { syntax: '<color>'; inherits: false; initial-value: transparent; }
 .tab-jendela > .tab-modal { position: relative; }
-.tab-jendela > .tab-modal button { transition: --tb .22s ease, color .22s ease; }
+/* Ditulis panjang: singkatan transition berisi --tb dibuang clean-css dari app.min.css, jadi pudarnya tidak pernah terbit. */
+.tab-jendela > .tab-modal button { transition-property: --tb, color; transition-duration: .22s; transition-timing-function: ease; }
 /* Garis MELUNCUR dari tab lama ke tab baru (Gerak, pos.js): batang 1 px yang digeser & direntang lewat TRANSFORM —
    dijalankan compositor, tetap halus walau isi tab sedang digambar (transisi left/width melompat, terukur di mock).
    Hanya ada selama meluncur; garis diam tetap ::after tab aktif di atas, jadi letaknya benar sesudah ubah ukuran,
@@ -4617,7 +4621,7 @@ body:has(#layarKasir.aktif):not(:has(.tirai.tampil)) .pita-tumpuk {
 .pita-hasil.info { background-image: none; box-shadow: 0 14px 32px -10px rgb(0 0 0 / .45), 0 3px 8px rgb(0 0 0 / .18); }
 .pita-hasil .ikon { width: 36px; height: 36px; padding: 6px; box-sizing: border-box; border-radius: 50%; background: rgb(255 255 255 / .2); }
 .pita-hasil.info .ikon { background: color-mix(in srgb, var(--utama) 18%, transparent); }
-.pita-hasil .tombol { border-radius: 999px; background: rgb(255 255 255 / .18); color: #fff; border: 1px solid rgb(255 255 255 / .4); box-shadow: none; font-weight: 700; }
+.pita-hasil .tombol { border-radius: 999px; background: rgb(255 255 255 / .18); color: #fff; border: 1px solid rgba(255,255,255,.4); box-shadow: none; font-weight: 700; }   /* rgba(): warna berspasi di singkatan border dibuang clean-css */
 .pita-hasil .tombol:hover { background: rgb(255 255 255 / .28); }
 .pita-hasil.info .tombol { background: transparent; color: var(--teks); border-color: var(--garis); }
 .pita-hasil.baru [data-pita-ok] { animation: pita-cincin 1s ease-out .35s 3; }
@@ -5442,8 +5446,10 @@ tr.baris-pindai > td { animation: sorot-pindai 1.2s ease-out; }
    berjajar. Bentuknya mengikuti dropdown Primer: kotak putih berbingkai,
    bayangan overlay, item selebar menu. */
 .ekspor { position: relative; display: inline-flex; }
-.ekspor .tanda-panah { transition: transform .12s; opacity: .7; }
-.ekspor.buka .tanda-panah { transform: rotate(180deg); }
+/* Panahnya dikenali dari LETAKNYA (ikon terakhir), bukan kelas: tombol Ekspor Laporan Tahunan (app.js) tidak memakai
+   kelas yang sama dan panahnya diam sendiri (PAKET 468). */
+.ekspor > [data-ekspor-buka] > svg:last-child { opacity: .7; }
+.ekspor.buka > [data-ekspor-buka] > svg:last-child { transform: rotate(180deg); }
 .ekspor.buka > [data-ekspor-buka] { background: var(--panel-3); }
 
 .ekspor-menu {
@@ -5519,7 +5525,15 @@ tr.baris-pindai > td { animation: sorot-pindai 1.2s ease-out; }
 }
 
 /* Tombol yang sedang menunggu jawaban server. */
-button.sibuk { position: relative; color: transparent !important; pointer-events: none; }
+button.sibuk { position: relative; pointer-events: none; }
+/* TAB dikecualikan (PAKET 469): namanya tetap terbaca, tanda memuatnya garis bawah yang berjalan — di bawah.
+   Isi yang berwarna sendiri (ikon, lencana, angka minus) tidak ikut transparan bersama tombolnya: opacity 0, bukan
+   visibility hidden — yang itu ikut menghapus nama tombolnya bagi pembaca layar. */
+/* LONCENG juga dikecualikan (PAKET 468.8): menekannya langsung menarik daftarnya, jadi goyangannya habis di balik
+   lingkaran. Tanda memuatnya sudah ada di pop-up (rangka baris). */
+button.sibuk:not(.tab-modal button, #btnLonceng) { color: transparent !important; }
+button.sibuk:not(.tab-modal button, #btnLonceng) > * { opacity: 0; }
+#btnLonceng.sibuk::after { content: none; }
 button.sibuk::after {
   content: ''; position: absolute; inset: 0; margin: auto;
   width: 15px; height: 15px; border-radius: 50%;
@@ -5529,6 +5543,9 @@ button.sibuk::after {
 /* Pemintalnya putih HANYA di tombol yang latarnya memang padat berwarna. */
 button.utama.sibuk::after { color: var(--di-atas-utama); }
 button.sukses.sibuk::after { color: #fff; }
+/* BAYAR berlatar lime, atau abu selama dimatikan (kiriman internal): pemintal putih tidak terlihat di keduanya. */
+#btnBayar.sibuk::after { color: var(--di-atas-utama); }
+#btnBayar.sibuk:disabled::after { color: var(--teks-2); }
 /* SELAGI KASIR AKTIF `.bahaya` bukan tombol padat: latarnya netral dengan tulisan
    merah, dan baru menjadi merah padat saat :hover — yang tidak pernah terjadi
    selagi berputar, sebab .sibuk mematikan pointer-events. (Di luar Kasir ia merah
@@ -5541,6 +5558,19 @@ button.bahaya.sibuk::after { color: var(--bahaya); }
 /* Di luar Kasir tombol bahaya kini merah padat (bagian 507): pemintalnya ikut putih. */
 body:not(:has(#layarKasir.aktif)) button.tombol.bahaya.sibuk::after { color: #fff; }
 @keyframes putar { to { transform: rotate(360deg); } }
+/* PAKET 469: ::after tab sudah dipakai garis tab aktif (429.4); lingkaran putar di sana jadi 15 × 3. Selama memuat garisnya
+   tetap di tempat yang sama dan potongan berwarnanya bolak-balik. opacity TIDAK disetel: selama garis meluncur antar tab
+   (.garis-jalan) ::after bernilai 0, jadi tidak pernah ada dua garis. */
+.tab-modal button.sibuk:not(#_)::after {
+  inset: auto 28px 3px 28px; width: auto; height: 3px; margin: 0; border: 0; border-radius: 2px;
+  background: linear-gradient(90deg, transparent, var(--aksen-aktif) 30%, var(--aksen-aktif) 70%, transparent) 0 0 / 45% 100% no-repeat,
+    color-mix(in srgb, var(--aksen-aktif) 22%, transparent);
+  animation: tabMuat 1s ease-in-out infinite alternate;
+}
+@keyframes tabMuat { from { background-position: -20% 0, 0 0; } to { background-position: 120% 0, 0 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .tab-modal button.sibuk:not(#_)::after { animation: none; background: var(--aksen-aktif); }
+}
 
 /* Selama satu TINDAKAN ORANG berjalan, hanya tombol yang sedang bekerja yang
    menerima klik. Menu ikut ditahan: pindah layar di tengah penyimpanan adalah
@@ -7366,3 +7396,51 @@ html[data-tema="gelap"] .uk-judul { background: var(--peringatan-lembut); }
   .bar-uji:not(#_) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
   .bar-uji:not(#_) > * { grid-column: auto; width: 100%; max-width: none; margin: 0; }
 }
+
+/* ==================== GERAK MENU (PAKET 468, pemilik 31 Des 2026: "kenyal") ====================
+   Semua menu yang muncul dari sebuah tombol: ⋮ bar dan baris, pemilih Dashboard, pop-up isian, kartu pengguna, lonceng,
+   dan Ekspor. Hanya transform & opacity. Keadaannya tetap milik hidden / .buka dan aria-expanded, yang berubah SEKETIKA:
+   menutup hanya memudar lewat transisi display, tanpa menangkap ketukan. Peramban yang tidak mengenal allow-discrete
+   tidak bisa mentransisikan display, jadi menutup seketika. transition-behavior ditulis TERPISAH: di dalam singkatan
+   transition, clean-css membuang seluruh barisnya dari app.min.css tanpa galat. */
+:is(.menu-lain .popover-menu, #popoverAkun, #popoverLonceng, .ekspor-menu) { transform-origin: var(--asal, top right); }
+#popoverAkun { --asal: bottom left; }
+#popoverLonceng { overflow-x: hidden; }
+:is(.menu-lain .popover-menu, #popoverAkun, #popoverLonceng)[hidden],
+.ekspor:not(.buka) > .ekspor-menu { opacity: 0; transform: scale(.96); pointer-events: none; }
+
+/* ⋮ berganti silang selama menunya terbuka. data-menu-kunci hanya ada di tombol menuTindakan: pemilih Periode/Cabang
+   Dashboard memakai pembungkus .menu-lain yang sama, dan ikonnya tidak boleh hilang. */
+.menu-lain > [data-menu-kunci] > .ikon-silang { position: absolute; inset: 0; margin: auto; transform: rotate(-90deg) scale(0); }
+.menu-lain > .tombol[data-menu-kunci][aria-expanded="true"]:not(#_) {
+  background: var(--utama-tombol); border-color: var(--utama-tombol); color: var(--di-atas-utama); scale: 1.08; }
+/* Di baris tabel tombolnya menempel ke tepi kanan kotak gulir: membesar ke kanan memunculkan scrollbar mendatar dan
+   menurunkan isi di bawah tabel 10 px selama menunya terbuka. */
+.menu-baris > .tombol { transform-origin: right center; }
+.menu-lain > .tombol[data-menu-kunci][aria-expanded="true"]:not(#_) > .ikon-svg { color: var(--di-atas-utama); transform: rotate(90deg) scale(0); }
+.menu-lain > .tombol[data-menu-kunci][aria-expanded="true"]:not(#_) > .ikon-silang { transform: none; }
+/* Menu yang bukan ⋮: panahnya berbalik. */
+:is(#btnKartuUser[aria-expanded="true"] .tanda-popover, .tombol-pilih-dash[aria-expanded="true"] > svg:last-child) { transform: rotate(180deg); }
+
+@media (prefers-reduced-motion: no-preference) {
+  :is(.menu-lain .popover-menu, #popoverAkun, #popoverLonceng, .ekspor-menu) {
+    transition: opacity .12s ease-in, transform .12s ease-in, display .12s; transition-behavior: allow-discrete; }
+  :is(.menu-lain .popover-menu, #popoverAkun, #popoverLonceng):not([hidden]),
+  .ekspor.buka > .ekspor-menu { animation: menuTumbuh .3s cubic-bezier(.34,1.56,.64,1); }
+  /* Butir menyusul berselisih 35 md, dibatasi enam. backwards: butir belum tiba sudah menempati tempatnya, bisa diketuk. */
+  :is(.menu-lain .popover-menu, #popoverAkun, #popoverLonceng):not([hidden]) > *,
+  .ekspor.buka > .ekspor-menu > * { animation: butirMasuk .3s cubic-bezier(.34,1.56,.64,1) .21s backwards; }
+  :is(.popover-menu, #popoverAkun, #popoverLonceng, .ekspor-menu):not([hidden]) > :nth-child(1):not(#_) { animation-delay: .035s; }
+  :is(.popover-menu, #popoverAkun, #popoverLonceng, .ekspor-menu):not([hidden]) > :nth-child(2):not(#_) { animation-delay: .07s; }
+  :is(.popover-menu, #popoverAkun, #popoverLonceng, .ekspor-menu):not([hidden]) > :nth-child(3):not(#_) { animation-delay: .105s; }
+  :is(.popover-menu, #popoverAkun, #popoverLonceng, .ekspor-menu):not([hidden]) > :nth-child(4):not(#_) { animation-delay: .14s; }
+  :is(.popover-menu, #popoverAkun, #popoverLonceng, .ekspor-menu):not([hidden]) > :nth-child(5):not(#_) { animation-delay: .175s; }
+  .menu-lain > [data-menu-kunci] { transition: background-color .15s, border-color .15s, color .15s, scale .3s cubic-bezier(.34,1.56,.64,1); }
+  :is(.menu-lain > [data-menu-kunci] > .ikon-svg, #btnKartuUser .tanda-popover, .tombol-pilih-dash > svg:last-child, .ekspor > [data-ekspor-buka] > svg:last-child) {
+    transition: transform .3s cubic-bezier(.34,1.56,.64,1); }
+  #btnLonceng svg { transform-origin: 50% 10%; }
+  #btnLonceng:is([aria-expanded="true"], .goyang) svg { animation: goyang .5s ease-out; }
+}
+@keyframes menuTumbuh { from { opacity: 0; transform: scale(.5); } }
+@keyframes butirMasuk { from { opacity: 0; transform: translateX(24px); } }
+@keyframes goyang { 20% { transform: rotate(16deg); } 45% { transform: rotate(-12deg); } 70% { transform: rotate(6deg); } }

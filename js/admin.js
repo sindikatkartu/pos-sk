@@ -352,6 +352,8 @@ const Admin = (() => {
      dari kamus bersama seperti yang lain; goresannya jadi sama dengan
      tetangganya di bar alat yang sama. */
   const IKON_TITIK_TIGA = `<svg class="ikon-svg" viewBox="0 0 24 24" style="width:18px;height:18px">${IKON.titik_tiga}</svg>`;
+  /* PAKET 468: ⋮ berganti silang selama menunya terbuka (app.css, GERAK MENU). */
+  const IKON_SILANG = `<svg class="ikon-svg ikon-silang" viewBox="0 0 24 24" aria-hidden="true">${IKON.batal}</svg>`;
   /* Di baris tabel juga ⋮ tegak: titik mendatar bagian 408 dibatalkan pemilik
      16 Okt 2026 (bagian 424) — "yang kemarin rubah ⋯ kembalikan ke ⋮ lagi". */
 
@@ -378,7 +380,7 @@ const Admin = (() => {
       <button class="tombol${o.tanda ? ' tanda-' + o.tanda : ''}" id="${o.idTombol}" aria-haspopup="menu" aria-expanded="false"
               aria-controls="${o.id}" data-menu-kunci="${esc(o.kunci || '')}"
               aria-label="${kata}" title="${kata}">
-        ${IKON_TITIK_TIGA}${o.titik || ''}
+        ${IKON_TITIK_TIGA}${IKON_SILANG}${o.titik || ''}
       </button>
       <div class="popover-akun popover-menu" id="${o.id}" role="menu"
            aria-labelledby="${o.idTombol}" hidden>${o.isi}</div>
@@ -1323,6 +1325,7 @@ const Admin = (() => {
     /* Dijepit ke dalam layar apa pun posisi tombolnya. */
     const atas = bawah ? r.bottom + 6 : r.top - 6 - tinggi;
     m.style.top = Math.min(Math.max(8, atas), Math.max(8, window.innerHeight - tinggi - 8)) + 'px';
+    m.style.setProperty('--asal', bawah ? 'top right' : 'bottom right');   // PAKET 468.3: tumbuh dari tombolnya
     /* Penutup gulir dipasang SESUDAH gulir yang ikut lahir dari kliknya reda —
        dipasang seketika, peristiwa gulir yang tertunda menutup menu yang baru
        saja dibuka. Hanya satu penutup hidup pada satu waktu. */
@@ -4452,7 +4455,9 @@ const Admin = (() => {
     const uji = ujiServer || ujiLokal;
     if (!_kandidatUji || _kandidatUji.p !== cacheProduk || _kandidatUji.u !== uji) _kandidatUji = { p: cacheProduk, u: uji, k: kandidatKecocokan(cacheProduk, uji) };
     const k = _kandidatUji.k, oleh = new Map(cacheProduk.map((p) => [String(p.sku), p])), ada = new Set(), out = [];
-    uji.forEach((u) => {
+    /* Jawaban server terbaru dulu; salinan perangkat berurutan sheet (terlama dulu). Hanya di sini dibalik:
+       kandidatKecocokan justru butuh yang terakhir di ujung. */
+    (ujiServer || [...ujiLokal].reverse()).forEach((u) => {
       const p = u.sku + '|' + rapatTipeHp(u.tipe);
       if (u.status === 'BELUM' || u.status === 'DITOLAK' || ada.has(p)) return;
       ada.add(p);
@@ -20535,6 +20540,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     const r = el.getBoundingClientRect(), lebar = m.offsetWidth;
     m.style.right = 'auto';
     m.style.left = Math.min(Math.max(8, r.left), Math.max(8, window.innerWidth - lebar - 8)) + 'px';
+    m.style.setProperty('--asal', m.style.getPropertyValue('--asal').replace('right', 'left'));   // PAKET 468.3
     m.onclick = (e) => {
       const r2 = e.target.closest('[data-bb-akun], [data-jurnal], [data-nota], [data-lap-saring], [data-buka-sumber], [data-lapshift]');
       if (!r2 || document.body.classList.contains('tunggu')) return;

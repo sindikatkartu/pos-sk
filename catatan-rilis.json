@@ -1,5 +1,14 @@
 [
   {
+    "versi": "1.451.0",
+    "tanggal": "2026-12-31",
+    "isi": [
+      "Kasir: catatan hasil coba tempered glass, misalnya \"tepi bawah kurang 1 mm, kamera aman\", kini tampil di kartu barangnya. Sesudah disahkan pun catatannya tetap terlihat saat tipe HP itu diketik.",
+      "Tombol titik tiga berubah menjadi tanda silang selama menunya terbuka, dan menunya bergerak keluar dari tombolnya. Lonceng bergoyang sekali saat ada persetujuan baru, dan nama tab tetap terbaca selama isinya dimuat.",
+      "Diperbaiki di Kasir: bila pramuniaga dikosongkan lalu dipilih lagi, keranjang kini memperlihatkan bahwa pemasangnya lepas, jadi pilih lagi pemasangnya. Pesan \"Diskon disesuaikan\" selalu menyebut diskon yang benar-benar dipakai."
+    ]
+  },
+  {
     "versi": "1.450.0",
     "tanggal": "2026-12-31",
     "isi": [

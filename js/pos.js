@@ -143,7 +143,9 @@ const Keranjang = (() => {
      ke `levelTangan`. Dulu "Pelanggan umum" sesudah pelanggan grosir tetap memakai harga grosir. */
   let levelTangan = 'eceran', levelDariPelanggan = false;
 
-  /* PAKET 465.1a: diskon baris yang baru saja dipotong ulang, dibaca sekali oleh layar (ambilDiskonDisesuaikan). */
+  /* PAKET 465.1a: diskon baris yang baru saja dipotong ulang, dibaca sekali oleh layar (ambilDiskonDisesuaikan).
+     Per BARIS (id → nilai akhir): satu Simpan di jendela titik tiga bisa memotong baris yang sama dua kali (jumlah lalu
+     harga), dan jumlah kedua potongannya bukan diskon siapa pun. */
   let disesuaikan = null;
 
   /** Batas diskon satu baris menurut peran, dibulatkan KE BAWAH — Math.round bisa lewat batas server
@@ -157,7 +159,7 @@ const Keranjang = (() => {
     const maks = batasDiskon(b);
     if (!(b.diskon > maks)) return b;
     b.diskon = maks;
-    if (sebab) disesuaikan = { nilai: ((disesuaikan && disesuaikan.nilai) || 0) + maks, sebab };
+    if (sebab) { disesuaikan = { oleh: (disesuaikan && disesuaikan.oleh) || new Map(), sebab }; disesuaikan.oleh.set(b.id, maks); }
     return b;
   };
   /** Baris terakhir hilang = nota pembeli ini selesai dibatalkan: diskon nota dan pemasangnya tidak boleh
@@ -202,7 +204,10 @@ const Keranjang = (() => {
     total,
 
     /** Diskon baris yang dipotong ulang sejak terakhir ditanya: { nilai, sebab } atau null. */
-    ambilDiskonDisesuaikan() { const d = disesuaikan; disesuaikan = null; return d; },
+    ambilDiskonDisesuaikan() {
+      const d = disesuaikan; disesuaikan = null;
+      return d && d.oleh.size ? { nilai: [...d.oleh.values()].reduce((a, n) => a + n, 0), sebab: d.sebab } : null;
+    },
 
     /** Level pilihan KASIR (kotak Harga). Yang dibawa pelanggan lewat setPelanggan. */
     setLevel(l) {
@@ -408,6 +413,8 @@ const Keranjang = (() => {
       d = Math.round(Math.max(0, d));
       b.diskonDipotong = d > maks;
       b.diskon = Math.min(d, maks);
+      /* Diskon yang barusan diketik menggantikan yang dipotong: pesannya menyebut angka ini, atau tidak ada pesan. */
+      if (disesuaikan && disesuaikan.oleh.has(b.id)) { if (b.diskonDipotong) disesuaikan.oleh.set(b.id, b.diskon); else disesuaikan.oleh.delete(b.id); }
     },
 
     hapus(id) { baris = baris.filter(b => b.id !== id); bilaKosong(); },
@@ -3537,9 +3544,10 @@ const jenisTg = (nama) => String(nama || '').replace(POLA_MULTI_FIT, '').replace
  * beda akhiran 4G/5G, dan tipe yang sudah dilayani SKU lain sejenis.
  *
  * @param {Array} produk katalog; yang nonaktif dilewati
- * @param {Array} uji    catatan uji dari server ({ sku, tipe, status, hasil, sumber })
+ * @param {Array} uji    catatan uji dari server ({ sku, tipe, status, hasil, sumber, catatan })
  * @return {{ daftar: Array, tipe: Map, teruji: Map, dukungan: function }} daftar = { sku, nama, tipe, kunci, jenis[],
- *   sumber: HITUNG|TANGAN, menunggu: hasil uji yang belum disahkan | '' }; teruji = rapat tipe → SKU yang tercatat cocok.
+ *   sumber: HITUNG|TANGAN, menunggu: hasil uji yang belum disahkan | '', catatan }; teruji = rapat tipe → SKU yang tercatat
+ *   cocok; sah = 'sku|rapat tipe' → catatan pasangan yang SUDAH disahkan "Cocok dengan catatan" (PAKET 466).
  */
 function kandidatKecocokan(produk, uji) {
   const aktif = (produk || []).filter((p) => p && p.aktif !== false);
@@ -3569,11 +3577,12 @@ function kandidatKecocokan(produk, uji) {
   D.forEach((d) => d.k.forEach((k) => namaTipe.add(d.nama + '|' + k)));
 
   /* Catatan server per pasangan. Tidak cocok yang disahkan tidak diusulkan lagi. */
-  const catatan = new Map();
+  const catatan = new Map(), sah = new Map();
   (uji || []).forEach((u) => {
     const p = String(u.sku) + '|' + rapatTipeHp(u.tipe), c = catatan.get(p) || {};
     if (u.status === 'DISAHKAN' && u.hasil === 'TIDAK') c.tidak = true;
-    if (u.status === 'MENUNGGU' && u.sumber !== 'LAPORAN') c.menunggu = u.hasil || 'COCOK';
+    if (u.status === 'MENUNGGU' && u.sumber !== 'LAPORAN') { c.menunggu = u.hasil || 'COCOK'; c.catatan = u.hasil === 'CATATAN' ? String(u.catatan || '') : ''; }
+    if (u.status === 'DISAHKAN') { if (u.hasil === 'CATATAN' && u.catatan) sah.set(p, String(u.catatan)); else sah.delete(p); }   // putusan terakhir menang
     if (u.status === 'BELUM') c.usul = u.tipe;
     catatan.set(p, c);
   });
@@ -3584,7 +3593,7 @@ function kandidatKecocokan(produk, uji) {
     if (c.tidak || masuk.has(p)) return;
     masuk.add(p);
     daftar.push({ sku: a.sku, nama: a.nama, tipe: penuh, kunci: rapatTipeHp(penuh), jenis: [...jenis].sort(urutNama),
-                  sumber: c.usul ? 'TANGAN' : sumber, menunggu: c.menunggu || '' });
+                  sumber: c.usul ? 'TANGAN' : sumber, menunggu: c.menunggu || '', catatan: c.catatan || '' });
     if (!tipe.has(rapatTipeHp(penuh))) tipe.set(rapatTipeHp(penuh), penuh);
   };
   D.forEach((a) => {
@@ -3614,7 +3623,7 @@ function kandidatKecocokan(produk, uji) {
     if (!a || a.s.some((x) => rapatTipeHp(x.penuh) === rapatTipeHp(c.usul))) return;   // barangnya tidak ada, atau sudah tercatat
     taruh(a, c.usul, dukungan(sku, c.usul), 'TANGAN');
   });
-  return { daftar, tipe, teruji, dukungan };
+  return { daftar, tipe, teruji, dukungan, sah };
 }
 
 /**

@@ -2889,9 +2889,9 @@ async function mulaiGantiCabang(kode, tombol) {
  *  `bangunNav()` memanggil `bukaLayar()` di ujungnya, dan menggambar ulang
  *  hanya untuk satu angka berarti setiap penyegaran berkala melempar layar
  *  yang sedang dibuka kembali ke layar awal. */
-function gambarLencanaNav() {
+function gambarLencanaNav(dariServer) {
   const peta = APP_STATE.lencanaNav || {};
-  gambarLonceng(Number(peta.persetujuan) || 0);
+  gambarLonceng(Number(peta.persetujuan) || 0, dariServer);
   $$('#navSisi [data-lencana]').forEach(el => {
     const n = Number(peta[el.dataset.lencana]) || 0;
     el.hidden = !n;
@@ -3065,7 +3065,7 @@ async function tarikLencanaNav(latar, segar) {
     /* segar: lewati simpanan server 5 menit — sesudah aksi yang menyelesaikan tugas (bagian 393). */
     const d = await API.lencanaNav(Object.assign(latar ? { latar: true } : {}, segar ? { segar: true } : {}));
     APP_STATE.lencanaNav = d.lencana || {};
-    gambarLencanaNav();
+    gambarLencanaNav(true);
   } catch (e) { /* sengaja diam — lihat catatan di atas */ }
 }
 
@@ -3510,10 +3510,25 @@ async function bukaAbsen() {
    Angka keputusan yang menunggu, di kepala SEMUA layar — hanya untuk akun yang
    boleh menyetujui sesuatu. Diklik: daftar ringkas dari kotak_persetujuan;
    keputusannya diambil di layar Persetujuan (satu tempat, satu cara). */
-function gambarLonceng(n) {
+/* PAKET 468.9: lonceng bergoyang SEKALI saat angkanya naik. Pembandingnya angka terakhir dari SERVER untuk akun dan
+   cabang yang sama — angka pertama, dan gambar ulang nav tanpa server (dariServer kosong), tidak pernah bergoyang. */
+let _loncengLalu = { kunci: null, n: 0 };
+function goyangLonceng() {
+  const b = $('#btnLonceng'), i = b && b.querySelector('svg');
+  /* Menunya sedang terbuka = animasinya sudah dipakai: kelasnya tidak akan pernah dilepas animationend. */
+  if (!i || b.hidden || b.getAttribute('aria-expanded') === 'true' || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  b.classList.add('goyang');
+  i.addEventListener('animationend', () => b.classList.remove('goyang'), { once: true });
+}
+function gambarLonceng(n, dariServer) {
   const b = $('#btnLonceng');
   if (!b) return;
   b.hidden = !bolehLayar('persetujuan');
+  if (dariServer) {
+    const kunci = ((APP_STATE.user || {}).id_user || '') + '|' + (APP_STATE.cabang || '');
+    if (_loncengLalu.kunci === kunci && n > _loncengLalu.n) goyangLonceng();
+    _loncengLalu = { kunci, n };
+  }
   const a = $('#loncengAngka');
   if (a) { a.hidden = !n; a.textContent = n > 99 ? '99+' : String(n); }
   b.setAttribute('aria-label', n ? n + ' menunggu persetujuan' : 'Tidak ada yang menunggu persetujuan');
@@ -4515,9 +4530,8 @@ function terapkanTeksBerjalan(st) {
   /* Kecepatan tetap kira-kira 8 huruf per detik; pesan pendek tidak melesat. */
   const panjang = pesan.map((p) => p.teks).join(' • ').length;
   wadah.style.setProperty('--durasi', Math.max(12, Math.round(panjang * 0.12)) + 's');
-  /* Ikon dan pemisah • berwarna biasa; hanya pesannya yang berwarna level. */
-  wadah.innerHTML = '<svg class="ikon-svg" viewBox="0 0 24 24" aria-hidden="true">' + IKON.megafon +
-    '</svg><div class="rel"><span>' +
+  /* Pemisah • berwarna biasa; hanya pesannya yang berwarna level. Tanpa ikon (PAKET 470). */
+  wadah.innerHTML = '<div class="rel"><span>' +
     pesan.map((p) => '<span class="tw-' + p.warna + '">' + esc(p.teks) + '</span>').join(' • ') +
     '</span></div>';
 }
@@ -4930,6 +4944,7 @@ async function gambarProduk(kueri) {
   /* PAKET 464: kandidat kecocokan — hanya saat hasilnya nol, atau semua TG teruji untuk tipe itu habis di sini. */
   const stokDari = (sku) => { const n = petaStok[sku + '|']; return n === undefined || n === null ? (stokSiap ? 0 : null) : n; };
   const uji = q ? await kandidatUntukKueri(q, semuaProduk, semua, cocok, stokDari) : null;
+  const catatanSah = q ? await catatanSahUntukKueri(q, semuaProduk) : null;   // PAKET 466
   if (basi()) return;
   /* Barang yang mencatat tipe itu tidak ada: yang kena per kata bukan jawabannya. Kandidat tidak tampil dua kali. */
   if (uji) {
@@ -4966,6 +4981,7 @@ async function gambarProduk(kueri) {
       <div class="kiri-produk">
         <div class="nama">${esc(c.nama)}${selaPil()}<span class="lencana kuning">${c.menunggu ? 'menunggu disahkan' : 'belum teruji'}</span></div>
         <div class="meta">${c.jenis.length ? 'Cocok di ' + esc(c.jenis.join(', ')) : 'Usulan'} · ${esc(c.sku)}</div>
+        ${c.catatan ? `<div class="catatan-uji"><b>Catatan:</b> ${esc(c.catatan)}</div>` : ''}
       </div>
       <div class="kanan-produk">
         <div class="harga">${rp(Harga.pilihLevel(p.harga, level))}</div>
@@ -4991,6 +5007,7 @@ async function gambarProduk(kueri) {
        SEDANG DICARI didahulukan (`cocokDidahulukan`) supaya justru bagian yang
        dicari kasir bukan yang lenyap di ujung baris. */
     const cocok = cocokDidahulukan(p, q);
+    const sah = catatanSah && catatanSah(p);
     const keterangan = [
       esc(p.sku),
       p.merek ? esc(p.merek) : '',
@@ -5002,6 +5019,7 @@ async function gambarProduk(kueri) {
       <div class="kiri-produk">
         <div class="nama">${esc(p.nama)}</div>
         <div class="meta"${cocok.penuh ? ` title="${esc(cocok.penuh)}"` : ''}>${keterangan}</div>
+        ${sah ? `<div class="catatan-uji"><b>Catatan ${esc(sah.tipe)}:</b> ${esc(sah.catatan)}</div>` : ''}
         ${petunjukLain}
       </div>
       <div class="kanan-produk">
@@ -5085,9 +5103,29 @@ const PESAN_UJI_OFFLINE = 'Hasil uji butuh internet. Simpan lagi saat tersambung
 let _memoKandidat = { kunci: null, isi: null }, _ujiKasir = null, _fotoUji = null;
 async function kandidatKasir(produk) {
   const uji = (await DB.kvGet('uji_kecocokan', null)) || [];
-  const kunci = [await DB.kvGet('versi_master', '0'), APP_STATE.cabang, produk.length, uji.map((u) => u.uuid + u.status).join()].join('|');
+  const kunci = [await DB.kvGet('versi_master', '0'), APP_STATE.cabang, produk.length, uji.map((u) => u.uuid + u.status + (u.catatan || '')).join()].join('|');
   if (_memoKandidat.kunci !== kunci) _memoKandidat = { kunci, isi: kandidatKecocokan(produk, uji) };
   return _memoKandidat.isi;
+}
+/** Tipe HP di ketikan ini, dihitung sekali per ketikan: kandidat dan catatan yang disahkan sama-sama menanyakannya. */
+function tipeKueriKasir(k, q) {
+  if (_memoKandidat.q !== q) { _memoKandidat.q = q; _memoKandidat.t = tipeDalamKueri(k.tipe, q); }
+  return _memoKandidat.t;
+}
+/**
+ * PAKET 466: catatan yang sudah DISAHKAN untuk tipe HP di ketikan ini, sebagai fungsi (produk) => { tipe, catatan } | null.
+ * null bila tidak ada satu pun. Tipenya wajib masih tercatat di barangnya: laporan "tidak cocok" yang disahkan mencabutnya.
+ */
+async function catatanSahUntukKueri(q, produk) {
+  if (!q || typeof kandidatKecocokan !== 'function' || !produk.some((p) => POLA_MULTI_FIT.test(p.nama))) return null;
+  const k = await kandidatKasir(produk);
+  if (!k.sah || !k.sah.size) return null;
+  const t = tipeKueriKasir(k, q);
+  if (!t) return null;
+  return (p) => {
+    const c = k.sah.get(String(p.sku) + '|' + t.kunci);
+    return c && uraiTipeHp(p.tipe_hp).some((x) => rapatTipeHp(x.penuh) === t.kunci) ? { tipe: t.penuh, catatan: c } : null;
+  };
 }
 /**
  * Kandidat untuk ketikan ini: null, atau { sebab: 'NOL'|'HABIS', tipe, judul, daftar }.
@@ -5096,7 +5134,7 @@ async function kandidatKasir(produk) {
 async function kandidatUntukKueri(q, produk, dalamSaringan, cocok, stokDari) {
   if (typeof kandidatKecocokan !== 'function') return null;   // pos.js v1.449 di tengah pembaruan: Kasir tetap jalan
   if (!q || !produk.some((p) => POLA_MULTI_FIT.test(p.nama))) return null;
-  const k = await kandidatKasir(produk), t = tipeDalamKueri(k.tipe, q);
+  const k = await kandidatKasir(produk), t = tipeKueriKasir(k, q);
   if (!t) return null;
   /* Yang dihitung "ada hasilnya" hanya barang yang benar-benar mencatat tipe itu. Pencari mencocokkan per KATA: "oppo
      reno 8 pro" juga kena barang bertipe "Redmi NOTE 9 PRO / Oppo Reno 8", dan hasilnya tidak pernah nol. */
@@ -12255,6 +12293,9 @@ function pasangEvent() {
     // Satu nama, selalu — `setPetugasNota` sendiri yang memangkasnya.
     Keranjang.setPetugasNota(nilai ? [{ kode: nilai }] : []);
     gambarPilihanPetugas();
+    /* setPetugasNota ikut mengubah tim baris: tanpa ini keranjang tetap memajang penjual lama, atau pemasang yang
+       sudah dilepas — notanya terkirim tanpa klaim pemasang dan tidak ada yang tahu. */
+    gambarKeranjang();
     if ($('#tiraiBayar').classList.contains('tampil')) gambarRingkasBayar();
   };
   document.addEventListener('change', e => {
