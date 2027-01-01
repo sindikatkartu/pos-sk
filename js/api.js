@@ -125,7 +125,7 @@ const API = (() => {
    * namanya wajib ada di AMAN_DIULANG juga — dijaga uji.js.
    */
   const HANYA_BACA = new Set([
-    'absen_siap', 'daftar_absensi', 'foto_absen',
+    'absen_siap', 'daftar_absensi', 'foto_absen', 'foto_absen_hari',
     /* PAKET 12.1: daftar nomor seri / MSISDN bahan — hanya membaca. */
     'nomor_bahan',
     /* ADR-0595: "saya di toko mana?" dari halaman absen HP — hanya membaca. */
@@ -137,7 +137,7 @@ const API = (() => {
     'daftar_supplier', 'daftar_user', 'daftar_peran', 'daftar_cabang_admin',
     'daftar_gaji', 'saldo_poin_gaji', 'poin_slip_gaji', 'daftar_kasbon', 'matriks_pulsa', 'daftar_aset', 'daftar_coa',
     'daftar_setting', 'daftar_piutang', 'daftar_utang', 'daftar_bayar_utang', 'log_audit', 'log_galat', 'harga_janggal', 'transaksi_janggal', 'stok_janggal',
-    'daftar_pembelian', 'rincian_pembelian', 'daftar_petugas', 'foto_petugas', 'laporan_poin', 'daftar_transfer',
+    'daftar_pembelian', 'rincian_pembelian', 'daftar_petugas', 'foto_petugas', 'avatar_akun', 'laporan_poin', 'daftar_transfer',
     'stok_semua_cabang', 'cek_stok_terkini', 'daftar_permintaan', 'daftar_retur_beli', 'daftar_rencana_beli', 'produk_supplier',
     'cari_pembelian', 'data_grafik', 'ukuran_berkas', 'daftar_opname', 'detail_opname',
     'shift_belum_setor', 'arus_kas', 'filter_opname', 'daftar_retur', 'pantau_retur', 'cari_nota', 'daftar_perangkat',
@@ -275,7 +275,7 @@ const API = (() => {
     'daftar_aset', 'daftar_coa', 'rekon_bank', 'kotak_persetujuan', 'riwayat_persetujuan',
     'daftar_setting', 'daftar_piutang', 'daftar_utang', 'daftar_bayar_utang', 'log_audit', 'log_galat', 'harga_janggal', 'transaksi_janggal', 'stok_janggal',
     'daftar_pembelian',
-    'rincian_pembelian', 'daftar_petugas', 'foto_petugas', 'laporan_poin', 'daftar_transfer',
+    'rincian_pembelian', 'daftar_petugas', 'foto_petugas', 'avatar_akun', 'laporan_poin', 'daftar_transfer',
     'stok_semua_cabang', 'cek_stok_terkini', 'daftar_permintaan', 'daftar_retur_beli',
     'cari_pembelian', 'data_grafik', 'ukuran_berkas', 'daftar_opname', 'detail_opname',
     'shift_belum_setor', 'arus_kas',
@@ -330,7 +330,7 @@ const API = (() => {
        TIDAK di sini: keduanya membawa PIN — lihat TIDAK_DIULANG.) */
     'absen_hp_lokasi',
     /* bagian 520: dua bacaan menu Absensi. */
-    'daftar_absensi', 'foto_absen',
+    'daftar_absensi', 'foto_absen', 'foto_absen_hari',
     /* bagian 521: izin/sakit yang diulang dijawab "sudah" — satu petugas satu
        catatan per tanggal, tidak pernah baris kedua. */
     'catat_izin_absen'
@@ -390,12 +390,12 @@ const API = (() => {
     'tandai_galat_dibaca', 'balik_jurnal_manual',
     'tandai_harga_ditinjau',   /* Paket 5 butir 5.9 — idempoten di server, tetap tidak diulang diam-diam */
     'tandai_kejadian_ditinjau',   /* Paket 7 butir 7.6 & 7.5 (juga "Tandai semua") — sama */
-    'simpan_lini', 'simpan_pelanggan', 'simpan_peran', 'simpan_petugas', 'simpan_foto_petugas',
+    'simpan_lini', 'simpan_pelanggan', 'simpan_peran', 'simpan_petugas', 'simpan_foto_petugas', 'simpan_avatar_akun',
     'simpan_produk_lengkap', 'simpan_setting',
     'simpan_sumber_pulsa', 'simpan_supplier', 'simpan_user', 'tambah_cabang',
     'tandai_butuh_pasang', 'tetapkan_cabang_produk', 'template_impor',
     'siapkan_gaji', 'hapus_gaji', 'simpan_gaji', 'bayar_gaji', 'beri_kasbon', 'terima_transfer', 'tutup_buku',
-    'tutup_shift', 'tutup_shift_pulsa', 'unggah_accurate', 'unggah_foto_pulsa', 'hapus_foto_pulsa', 'catat_topup_pulsa',
+    'tutup_shift', 'tutup_shift_pulsa', 'unggah_accurate', 'unggah_akun_accurate', 'unggah_foto_pulsa', 'hapus_foto_pulsa', 'catat_topup_pulsa',
     'void_penjualan',
     /* Migrasi kode pelanggan (bagian 287): idempoten, tapi tiap panggilan
        menulis satu baris log_audit — ulangan otomatis mengotori jejaknya. */
@@ -863,6 +863,7 @@ let _pernahJawab = false;
     /* Menu Absensi (bagian 520): izin absensi·lihat. */
     daftarAbsensi:   (d) => panggil('daftar_absensi', d, { timeout: 60000 }),
     fotoAbsensi:     (d) => panggil('foto_absen', d),
+    fotoAbsenHari:   (d) => panggil('foto_absen_hari', d, { timeout: 60000 }),   // PAKET 473: tab Foto Harian
     catatIzinAbsen:  (d) => panggil('catat_izin_absen', d),
     koreksiAbsen:    (d) => panggil('koreksi_absen', d),
     hapusAbsen:      (d) => panggil('hapus_absen', d),
@@ -957,6 +958,7 @@ let _pernahJawab = false;
        terjadi di server dan jaringan toko tidak selalu kencang. */
     unggahAccurate:    (d) => panggil('unggah_accurate', d, { timeout: 120000 }),
     accuratePeriode:   (d) => panggil('accurate_periode', d || {}, { timeout: 60000 }),
+    unggahAkunAccurate: (d) => panggil('unggah_akun_accurate', d, { timeout: 120000 }),   // PAKET 476.7
     /* Foto dikirim base64; batas waktunya panjang karena unggahan ke Drive
        melewati jaringan toko yang tidak selalu kencang. */
     unggahFotoPulsa:   (d) => panggil('unggah_foto_pulsa', d, { timeout: 120000 }),
@@ -1005,6 +1007,8 @@ let _pernahJawab = false;
     simpanPetugas:     (d) => panggil('simpan_petugas', d),
     fotoPetugas:       (o) => panggil('foto_petugas', {}, o || {}),   // bagian 552, dimuat di latar
     simpanFotoPetugas: (d) => panggil('simpan_foto_petugas', d, { timeout: 60000 }),
+    avatarAkun:        (d, o) => panggil('avatar_akun', d || {}, o || {}),   // PAKET 475, akun sendiri dimuat di latar
+    simpanAvatarAkun:  (d) => panggil('simpan_avatar_akun', d, { timeout: 60000 }),
     laporanPoin:       (d) => panggil('laporan_poin', d, { timeout: 90000 }),
 
     tutupBuku:         (d) => panggil('tutup_buku', d, { timeout: 120000 }),

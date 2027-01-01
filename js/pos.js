@@ -1039,7 +1039,7 @@ const Rangka = (() => {
          tampilan asli margin itu bertumpuk dengan elemen di luar wadah, dan
          tanpa itu seluruh layar di bawahnya bergeser selebar margin. */
       const tepi = (i === 0 && x.mt ? `margin-top:${x.mt}px;` : '') + (i === b.length - 1 && x.mb ? `margin-bottom:${x.mb}px;` : '') +
-        (x.kw ? `margin-left:${x.kl / 10}%;margin-right:auto;width:${x.kw / 10}%;flex:0 0 ${x.kw / 10}%;max-width:${x.kw / 10}%;` : '');
+        (x.kw ? `margin-left:${x.kl / 10}%;margin-right:${x.kw > 1000 ? (1000 - x.kl - x.kw) / 10 + '%' : 'auto'};width:${x.kw / 10}%;flex:0 0 ${x.kw / 10}%;max-width:${x.kw / 10}%;` : '');
       return `<div style="height:${i === b.length - 1 ? x.h : Math.max(0, x.langkah)}px;${tepi}">${dalam}</div>`;
     }).join('');
     return isi;
@@ -1204,8 +1204,9 @@ const Rangka = (() => {
       }
       const o = { j: e.classList.contains('kartu') ? 'K' : 'L', h, langkah, mt, mb, s };
       const kw = Math.round(r[i].width / isiW * 1000);
-      /* Lebur: tabel menjorok ke tepi kartu kerja (margin negatif) — kirinya boleh sedikit minus. */
-      if (kw < 985) { o.kw = kw; o.kl = Math.max(lebur ? -50 : 0, Math.round((r[i].left - kiri0) / isiW * 1000)); }
+      /* Lebur: tabel menjorok ke tepi kartu kerja (margin negatif) — kirinya boleh sedikit minus, dan lebarnya boleh
+         melewati isi kartu (tabel laporan PAKET 476, 16 px di tiap sisi). */
+      if (kw < 985 || (lebur && kw > 1010)) { o.kw = kw; o.kl = Math.max(lebur ? -50 : 0, Math.round((r[i].left - kiri0) / isiW * 1000)); }
       return o;
     });
     return { b };
@@ -1383,6 +1384,22 @@ function avatarPetugas(kode, kelas) {
   if (_fotoMilik !== String((APP_STATE.user || {}).id_user || '')) { _fotoPetugas = null; _karPetugas = {}; _cabPetugas = {}; }   // ganti akun: avatar akun lama tidak terlukis
   if (!_fotoMuat || !_fotoPetugas) queueMicrotask(muatFotoPetugas);
   return '<span class="av ' + (kelas || '') + '" aria-hidden="true"' + (kelas === 'besar' ? '' : ' data-av="' + esc(String(kode || '')) + '"') + '>' + isiAvatar(String(kode || '')) + '</span>';
+}
+/* Avatar AKUN yang sedang masuk, di kartu bawah sidebar (PAKET 475, menggantikan inisial). Hanya akun sendiri, dibaca
+   di latar sesudah masuk, disimpan di memori saja. Gagal dibaca = gambar orang polos. */
+let _tiketAvatarAkun = 0;
+function lukisAvatarAkun(nilai, cabang) {
+  const w = document.getElementById('avatarUser');
+  if (w) w.innerHTML = isiAvatarDari(nilai, cabang);
+}
+function muatAvatarAkun() {
+  const tiket = ++_tiketAvatarAkun, u = String((APP_STATE.user || {}).id_user || '');
+  if (!u || !API.online) return;
+  API.avatarAkun({}, { latar: true }).then((d) => {
+    /* Ganti akun selagi jawabannya di jalan: avatar akun lama tidak terlukis. */
+    if (tiket !== _tiketAvatarAkun || String((APP_STATE.user || {}).id_user || '') !== u || !d || d.id_user !== u) return;
+    lukisAvatarAkun(d.nilai, d.cabang);
+  }).catch(() => {});
 }
 /** Nama petugas berikut avatarnya; `isi` = HTML yang sudah aman. */
 const orangPetugas = (kode, isi) => '<span class="orang">' + avatarPetugas(kode) + '<span class="orang-isi">' + isi + '</span></span>';
@@ -2334,6 +2351,56 @@ function atributMutasi(r, cab) {
 /** Angka satu DOKUMEN tanpa penampil sendiri → jurnal-jurnalnya (Paket 2 butir 2.6 B11). `awalan`: TB-x & TB-x-B. */
 const atributJurnalDokumen = (uuid, judul, awalan) => uuid ? atributSumber('laporan_keuangan', 'Buka jurnal ' + (judul || 'dokumen ini'), 'jurnal_dok',
   { uuid: String(uuid), judul: judul || '', awalan: !!awalan }) : '';
+/* ==================== TABEL LAPORAN (PAKET 476 butir 10 dan 11) ====================
+   SATU pembuat untuk Laba Rugi dan Neraca: Ringkasan Gabungan (admin.js) dan Laporan Keuangan (app.js). Baris
+   akun di kolom Rincian, total grup dan hasil di kolom Total; nomor dan nama akun di lajurnya masing-masing.
+   Gayanya di app.css, bagian TABEL LAPORAN BERSAMA. */
+const NAMA_SUMBER = { POS: 'POS', PULSA: 'Pulsa', ACCURATE: 'Accurate' };
+const titikSumber = (k) => NAMA_SUMBER[k] ? '<span class="tl-sumber" data-sumber="' + k + '">' + NAMA_SUMBER[k] + '</span>' : '';
+/** Isi sel akun: nomor | nama; `ket` (HTML) menyambung namanya, `ekor` (HTML) di belakangnya. */
+const selAkun = (kode, nama, ket, ekor) => '<span class="tl-akun"><span class="tl-no">' + esc(kode || '') + '</span> <span class="tl-nama">' +
+  esc(nama) + (ket || '') + '</span>' + (ekor ? ' ' + ekor : '') + '</span>';
+/** Kelas elemen digabung dengan kelas yang dibawa atribut klik: dua atribut class di satu elemen = yang kedua dibuang peramban. */
+function atributKelas(kelas, atr) {
+  const klik = /^class="baris-klik"/.test(atr || '');
+  const k = [kelas, klik ? 'baris-klik' : ''].filter(Boolean).join(' ');
+  return (k ? ' class="' + k + '"' : '') + (atr ? ' ' + String(atr).replace(/^class="baris-klik"\s*/, '') : '');
+}
+/**
+ * isi = daftar berurutan, tiap butir salah satu dari:
+ *   { grup, baris: [{ kode, nama, nilai, sumber?, ket?, atr? }], total: { nama, nilai, atr? } }
+ *   { hasil, nilai, ket?, atr? }
+ * Grup tanpa baris dan bertotal nol tidak ditulis. `ket` = keterangan kecil di samping nama.
+ * o.sumber: kolom Sumber (di HP pindah ke bawah nama akun).
+ * o.kolom: nama-nama kolom angka (Rinci per cabang) — nilai dan atr setiap butir jadi larik sepanjang kolom itu,
+ * tanpa kolom Rincian dan Total; di HP memakai daftar ringkas yang umum (peran kolom di `<th data-hp>`).
+ */
+function tabelLaporan(isi, o) {
+  o = o || {};
+  const kol = o.kolom, lebar = kol ? kol.length + 1 : o.sumber ? 4 : 3;
+  const ket = (t) => t ? '<small class="tl-ket">' + esc(t) + '</small>' : '';
+  const kosong = '<td class="angka tl-kosong"></td>';
+  const angka = (r, akun) => kol ? r.nilai.map((n, i) => '<td' + atributKelas('angka', r.atr && r.atr[i]) + '>' + rp(n) + '</td>').join('')
+    : akun ? '<td class="angka tl-rinci">' + rp(r.nilai) + '</td>' + kosong : kosong + '<td class="angka tl-jumlah">' + rp(r.nilai) + '</td>';
+  const baris = (kelas, nama, r, akun) => '<tr' + atributKelas(kelas, kol ? '' : r.atr) + '><td>' + nama + '</td>' +
+    (o.sumber ? '<td class="tl-kosong">' + (akun ? titikSumber(r.sumber) : '') + '</td>' : '') + angka(r, akun) + '</tr>';
+  const nolSemua = (n) => [].concat(n).every((x) => !(Math.abs(Number(x) || 0) >= 0.5));
+  return '<div class="gulir-x"><table class="tl' + (kol ? ' tl-cabang' : ' hp-tabel') + (o.sumber ? ' tl-bersumber' : '') + '"' + (kol ? '' : ' data-hp="tetap"') + '><thead><tr>' +
+    '<th' + (kol ? ' data-hp="judul"' : '') + '>Akun</th>' + (o.sumber ? '<th class="tl-k-sumber">Sumber</th>' : '') +
+    (kol || ['Rincian', 'Total']).map((k, i) => '<th class="angka"' + (kol ? ' data-hp="' + (i === kol.length - 1 ? 'nilai' : i < 3 ? 'ket' : 'sisa') + '"' : '') + '>' + esc(k) + '</th>').join('') +
+    '</tr></thead><tbody>' + isi.map((g) => {
+      if (g.hasil) return baris('tl-hasil', esc(g.hasil) + ket(g.ket), g);
+      const b = g.baris || [];
+      if (!b.length && nolSemua(g.total.nilai)) return '';
+      return '<tr class="tl-grup"><td colspan="' + lebar + '">' + esc(g.grup) + '</td></tr>' +
+        b.map((r, i) => baris('tl-baris' + (i % 2 ? '' : ' belang') + (i === b.length - 1 ? ' tl-akhir' : ''),
+          selAkun(r.kode, r.nama, ket(r.ket), (o.sumber ? '<span class="tl-sumber-hp">' + titikSumber(r.sumber) + '</span>' : '')), r, true)).join('') +
+        baris('tl-total', esc(g.total.nama), g.total);
+    }).join('') + '</tbody></table></div>';
+}
+/* Grup aset di Neraca POS dan gabungan; `kel` tiap baris dikirim server (_grupAsetPos), tidak dipetakan ulang di sini. */
+const GRUP_ASET = [['kas', 'Kas & bank', 'Total Kas & Bank'], ['persediaan', 'Persediaan', 'Total Persediaan'],
+  ['piutang', 'Piutang', 'Total Piutang'], ['lain', 'Aset lain', 'Total Aset Lain']];
 /** Tombol "Buka jurnal" di dalam dokumen (Paket 2 butir 2.6 B11). Bukan <button>: pendengar klik sumber
  *  (app.js) sengaja melewati tombol sungguhan; ini elemen ber-atribut sumber yang berpenampilan tombol. */
 const tombolJurnalDok = (atr, teks) => atr ? `<span class="tombol" role="button" ${String(atr).replace(/^class="baris-klik"\s*/, '')}>${ikonAksi('jurnal')}<span>${esc(teks || 'Buka jurnal')}</span></span>` : '';
@@ -2583,6 +2650,8 @@ const _lamaHariIso = (a, b) => Math.round((new Date(b + 'T00:00:00') - new Date(
 const Periode = {
   PILIHAN: PERIODE_PILIHAN, BULANAN: PERIODE_BULANAN,
   rentang: rentangPeriode, bulan: bulanPeriode,
+  /* PAKET 473: layar yang SELALU satu hari (Absensi › Foto Harian). Opt-in lewat o.satu; daftar layar lain tetap. */
+  SATU_HARI: [['hari', 'Hari ini'], ['kemarin', 'Kemarin'], ['kustom', 'Pilih tanggal…']],
   /** id dropdown → { o, selesai }: dipakai kotak rentang (klik) dan dropdown "Kustom…". */
   _kustom: {},
   _kal: null,
@@ -2590,13 +2659,15 @@ const Periode = {
    * @param o { id, dari, sampai?, kustom?, nilai?, bulanan?, label?, judul?, nilaiDari?, nilaiSampai?, maksHari?, semua? }
    *   `semua: true` menambah opsi "Semua periode" PALING ATAS (PAKET 441.1) — opt-in per layar; daftar
    *   PERIODE_PILIHAN tidak berubah, jadi dropdown layar lain tidak bertambah.
+   *   `satu: true` = satu hari saja (PAKET 473): tiga pilihan SATU_HARI, kalendernya memilih satu tanggal;
+   *   kedua kotak nilai (dari, sampai) selalu berisi tanggal yang sama.
    *   `label` membungkus dropdown dalam kotak berlabel (baris saringan Poin/Keuangan);
    *   `nilaiDari/nilaiSampai` mengisi rentang kustom yang sudah pernah dipilih (Dashboard
    *   menggambar ulang barnya tiap memuat). `maksHari` membatasi panjang rentang di kalender.
    */
   html(o) {
     const nilai = o.nilai || 'hari';
-    const pil = o.bulanan ? PERIODE_BULANAN : (o.semua ? [['semua', 'Semua periode']].concat(PERIODE_PILIHAN) : PERIODE_PILIHAN);
+    const pil = o.satu ? Periode.SATU_HARI : o.bulanan ? PERIODE_BULANAN : (o.semua ? [['semua', 'Semua periode']].concat(PERIODE_PILIHAN) : PERIODE_PILIHAN);
     const aman = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
     const sel = '<select id="' + o.id + '" class="kendali-tetap periode-pilih" title="' + aman(o.judul || 'Periode') + '">' +
       pil.map(([v, l]) => '<option value="' + v + '"' + (v === nilai ? ' selected' : '') + '>' + l + '</option>').join('') +
@@ -2609,21 +2680,21 @@ const Periode = {
       const d = o.nilaiDari || (r ? r.dari : ''), s = o.nilaiSampai || (r ? r.sampai : '');
       isi = '<input type="date" id="' + o.dari + '" value="' + aman(d) + '" data-tgl="1" hidden>' +
             '<input type="date" id="' + o.sampai + '" value="' + aman(s) + '" data-tgl="1" hidden>' +
-            '<button type="button" class="rk-kotak" id="' + o.id + 'Kotak" data-periode-kotak="' + o.id + '" aria-haspopup="dialog" title="Pilih rentang tanggal">' +
-            IKON_KALENDER + '<span>' + aman(Periode.teks(d, s)) + '</span></button>';
+            '<button type="button" class="rk-kotak" id="' + o.id + 'Kotak" data-periode-kotak="' + o.id + '" aria-haspopup="dialog" title="' + (o.satu ? 'Pilih tanggal' : 'Pilih rentang tanggal') + '">' +
+            IKON_KALENDER + '<span>' + aman(Periode.teks(d, s, o.satu)) + '</span></button>';
     }
     const kustom = '<span class="rentang-kustom' + (o.bulanan ? '' : ' rentang-satu') + '" id="' + (o.kustom || (o.id + 'Kustom')) + '"' + (nilai === 'kustom' ? '' : ' hidden') + '>' + isi + '</span>';
     return (o.label ? '<div class="kendali-tetap"><label>' + aman(o.label) + '</label>' + sel + '</div>' : sel) + kustom;
   },
-  /** Teks kotak rentang: "09/11/26 – 21/11/26" (tglTampil, standar layar). */
-  teks(dari, sampai) {
-    return dari && sampai ? tglTampil(dari) + ' – ' + tglTampil(sampai) : 'Pilih tanggal';
+  /** Teks kotak rentang: "09/11/26 – 21/11/26" (tglTampil, standar layar); `satu` = satu tanggal saja. */
+  teks(dari, sampai, satu) {
+    return dari && sampai ? (satu ? tglTampil(dari) : tglTampil(dari) + ' – ' + tglTampil(sampai)) : 'Pilih tanggal';
   },
   /** Tulis teks kotak dari nilai kedua kotak tanggal. */
   segarkan(o) {
     const k = document.getElementById(o.id + 'Kotak'), d = document.getElementById(o.dari), s = o.sampai ? document.getElementById(o.sampai) : null;
     const span = k && k.querySelector('span');
-    if (span) span.textContent = Periode.teks(d ? d.value : '', s ? s.value : '');
+    if (span) span.textContent = Periode.teks(d ? d.value : '', s ? s.value : '', o.satu);
   },
   /** Isi rentang kustom dari kode (drill-down Laporan): kedua nilai sekaligus, kotaknya ikut. */
   isi(o, dari, sampai) {
@@ -2677,7 +2748,7 @@ const Periode = {
     k.el = document.createElement('div');
     k.el.className = 'rk' + (tengah ? ' rk-tengah' : '');
     k.el.setAttribute('role', 'dialog');
-    k.el.setAttribute('aria-label', 'Pilih rentang tanggal');
+    k.el.setAttribute('aria-label', o.satu ? 'Pilih tanggal' : 'Pilih rentang tanggal');
     k.el.addEventListener('click', Periode._klikKalender);
     document.body.appendChild(k.el);
     k.tutupLuar = (e) => {
@@ -2737,13 +2808,15 @@ const Periode = {
         ' aria-label="' + tglTampil(s) + '"' + (s === k.awal || s === k.akhir ? ' aria-pressed="true"' : '') + '>' + n + '</button>';
     }
     const lanjut = k.bulan < k.kini.slice(0, 7);
-    const kanan = ada ? _lamaHariIso(k.awal, k.akhir) + ' hari' : (k.o.maksHari ? 'maks. ' + k.o.maksHari + ' hari' : '');
+    const kanan = k.o.satu ? '' : ada ? _lamaHariIso(k.awal, k.akhir) + ' hari' : (k.o.maksHari ? 'maks. ' + k.o.maksHari + ' hari' : '');
+    const ringkas = k.o.satu ? '<span><i>Tanggal</i><b>' + (ada ? tglTampil(k.awal) : '<u>pilih</u>') + '</b></span>'
+      : '<span><i>Awal</i><b>' + (k.awal ? tglTampil(k.awal) : '<u>pilih</u>') + '</b></span>' +
+        '<span class="rk-panah">→</span><span><i>Akhir</i><b>' + (ada ? tglTampil(k.akhir) : '<u>pilih</u>') + '</b></span>';
     k.el.innerHTML = '<div class="rk-kepala"><button type="button" data-bulan-kal="-1" aria-label="Bulan sebelumnya">‹</button>' +
       '<b>' + KAL_BULAN[bl - 1] + ' ' + th + '</b>' +
       '<button type="button" data-bulan-kal="1" aria-label="Bulan berikutnya"' + (lanjut ? '' : ' disabled') + '>›</button></div>' +
       '<div class="rk-grid">' + isi + '</div>' +
-      '<div class="rk-kaki"><div class="rk-ringkas"><span><i>Awal</i><b>' + (k.awal ? tglTampil(k.awal) : '<u>pilih</u>') + '</b></span>' +
-      '<span class="rk-panah">→</span><span><i>Akhir</i><b>' + (ada ? tglTampil(k.akhir) : '<u>pilih</u>') + '</b></span></div>' +
+      '<div class="rk-kaki"><div class="rk-ringkas">' + ringkas + '</div>' +
       '<span class="rk-lama">' + kanan + '</span></div>' +
       '<div class="rk-aksi"><button type="button" class="rk-batal" data-kal-batal>Batal</button>' +
       '<button type="button" class="rk-terap" data-kal-terapkan' + (k.pilih && k.akhir ? '' : ' disabled') + '>Terapkan</button></div>';
@@ -2791,6 +2864,14 @@ const Periode = {
     const sel = e.target.closest('[data-tgl-kal]');
     if (!sel || sel.disabled) return;
     const s = sel.dataset.tglKal;
+    /* Satu hari (PAKET 473): satu ketukan sudah lengkap; Terapkan tetap yang memuat. */
+    if (k.o.satu) {
+      k.pilih = true; k.awal = k.akhir = s;
+      Periode._gambarKalender();
+      const tp = k.el.querySelector('[data-kal-terapkan]');
+      if (tp) tp.focus();
+      return;
+    }
     /* Ketukan pertama = awal (rentang lama dilupakan); yang lebih awal = awal baru; sesudah tanggal
        akhir terpilih, ketukan berikutnya memulai rentang baru. Tanggal akhir hanya MENYALAKAN Terapkan. */
     if (!k.pilih || k.akhir || s < k.awal) {
@@ -3752,7 +3833,7 @@ const SIMPAN_LAP = 'possk_lap_v1', MAKS_LAP = 24, BATAS_LAP = 150000, TOTAL_LAP 
    pernah berubah. NAIKKAN angka ini bila bentuk jawaban yang disimpan atau
    penggambarnya berubah sehingga simpanan lama tidak boleh digambar lagi.
    Entri berkunci lain (skema lama, versi lama) dibersihkan saat menulis. */
-const SKEMA_LAP = 3;   // 3: laporan Kerugian persediaan berbentuk baru (PAKET 441) — simpanan lama tidak boleh digambar
+const SKEMA_LAP = 4;   // 4: Ringkasan Gabungan, Laba Rugi, dan Neraca berbentuk baru (PAKET 476) — simpanan lama tidak boleh digambar
 const kunciSkemaKini = (k) => { try { return JSON.parse(k)[1] === 'S' + SKEMA_LAP; } catch (e) { return false; } };
 const kunciLap = (jenis, par) => {
   const f = APP_STATE.flag || {};

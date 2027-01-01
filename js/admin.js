@@ -6393,6 +6393,10 @@ const Admin = (() => {
    * di produk tapi tidak ada di daftar TETAP digambar (tercentang): kalau
    * dibuang diam-diam, menekan Simpan akan mencabut cabang itu tanpa jejak.
    */
+  /** Pilihan dropdown yang SELALU memuat nilai tersimpannya. Nilai yang tidak ada di daftar (akun atau petugas dua
+   *  cabang "SK01,SKG01", cabang nonaktif) membuat dropdown diam-diam memilih butir pertama, lalu ikut tersimpan. */
+  const denganKini = (daftar, kini) => (!kini || daftar.includes(kini) ? daftar : [kini].concat(daftar));
+  const namaCabangPilih = (c) => (c === '*' ? 'Semua cabang' : String(c).split(',').map((x) => x.trim()).join(', '));
   function daftarKodeCabang() {
     const sumber = (APP_STATE.daftarCabangSemua && APP_STATE.daftarCabangSemua.length)
       ? APP_STATE.daftarCabangSemua : (APP_STATE.daftarCabang || []);
@@ -9182,10 +9186,20 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
   }
   /* PAKET 448.2: pratinjau dan pemilih Karakter digambar dari nilai yang BERLAKU (yang baru dipilih, atau
      yang tersimpan) dan warna cabang yang sedang dipilih di formulir. */
-  let kodePetugasBorang = '';
+  /* Satu pemilih untuk dua formulir (PAKET 475): Petugas dan Pengguna. `lama()` = nilai yang tersimpan. */
+  let avatarBorang = { lama: () => '' };
+  const pemilihAvatar = (avatar, alt) => `<div class="grup"><label>Foto</label><div class="pt-foto">${avatar}
+          <button type="button" class="tombol" id="ptFotoPilih">${ikonAlat('tambah')}<span>Pilih</span></button>
+          <button type="button" class="tombol bahaya" id="ptFotoHapus">${ikonAlat('hapus')}<span>Hapus</span></button>
+          <input type="file" id="ptFoto" accept="image/*" hidden aria-label="${esc(alt)}"></div></div>`;
+  const pemilihKarakter = () => `<div class="grup pt-karakter" id="ptKarakter"><label id="ptKarakterJudul">Karakter</label>
+        <div class="pt-kar-kelompok">${KELOMPOK_KARAKTER_PETUGAS.map(([nm, isi]) => `<div class="pt-kar-grup" role="group" aria-label="Karakter ${nm.toLowerCase()}">
+          <span class="pt-kar-nama">${nm}</span><div class="pt-kar-baris">${isi.map((n) =>
+            `<button type="button" class="pt-kar" data-kar="${n}" aria-pressed="false" aria-label="${esc(NAMA_KARAKTER_PETUGAS[n - 1])}" title="${esc(NAMA_KARAKTER_PETUGAS[n - 1])}"></button>`).join('')}</div></div>`).join('')}</div>
+        <p class="petunjuk" style="margin:6px 0 0">Memilih karakter menggantikan foto. Warnanya mengikuti cabang.</p></div>`;
   function segarkanKarakterPetugas() {
-    const nilaiKini = fotoPetugasBaru !== undefined ? fotoPetugasBaru : nilaiAvatarPetugas(kodePetugasBorang);
-    const cab = $('#ptCabang') ? nilai('ptCabang') : '';
+    const nilaiKini = fotoPetugasBaru !== undefined ? fotoPetugasBaru : avatarBorang.lama();
+    const cab = $('#ptCabang') ? nilai('ptCabang') : $('#uCabang') ? nilai('uCabang') : '';
     const av = $('#modalUmum .pt-foto .av');
     if (av) av.innerHTML = isiAvatarDari(nilaiKini, cab);
     $$('#ptKarakter .pt-kar').forEach((t) => {
@@ -9198,10 +9212,10 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     segarkanKarakterPetugas();
   }
   /* Mengganti Cabang langsung mengganti warna pemilih dan pratinjau. */
-  document.addEventListener('change', (e) => { if (e.target.id === 'ptCabang') segarkanKarakterPetugas(); });
+  document.addEventListener('change', (e) => { if (e.target.id === 'ptCabang' || e.target.id === 'uCabang') segarkanKarakterPetugas(); });
   document.addEventListener('change', async (e) => {
     if (e.target.id !== 'ptFoto' || !e.target.files || !e.target.files[0]) return;
-    const milik = e.target, simpan = $('#btnSimpanPetugas');
+    const milik = e.target, simpan = $('#btnSimpanPetugas') || $('#btnSimpanUser');
     if (simpan) simpan.disabled = true;   // Simpan sebelum gambarnya selesai dikecilkan = foto hilang diam-diam
     try { const f = await kecilkanFoto(milik.files[0]); if (document.contains(milik)) pasangPratinjauFoto(f); }
     catch (x) { toast('Foto tidak terbaca. Pilih foto lain.', 'galat'); }
@@ -9210,7 +9224,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
   });
 
   function editorPetugas(kode) {
-    fotoPetugasBaru = undefined; kodePetugasBorang = String(kode || '');
+    fotoPetugasBaru = undefined; avatarBorang = { lama: () => nilaiAvatarPetugas(String(kode || '')) };
     const p = kode ? ($('#isiPetugas')._rows || []).find(x => x.kode === kode) : null;
     const lintas = !!APP_STATE.flag.akses_lintas_cabang;
     bukaPanel(p ? 'Ubah petugas' : 'Petugas baru', `
@@ -9228,20 +9242,12 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       </div>
       <div class="baris2">
         <div class="grup"><label>Cabang</label><select id="ptCabang">
-          ${(APP_STATE.daftarCabang || []).map(c =>
-            `<option value="${esc(c)}" ${p?.cabang === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}
-          ${lintas ? `<option value="*" ${p?.cabang === '*' ? 'selected' : ''}>Semua cabang</option>` : ''}
+          ${denganKini((APP_STATE.daftarCabang || []).concat(lintas ? ['*'] : []), p?.cabang).map(c =>
+            `<option value="${esc(c)}" ${p?.cabang === c ? 'selected' : ''}>${esc(namaCabangPilih(c))}</option>`).join('')}
         </select></div>
-        ${!bolehIzin('petugas', 'ubah') ? '' : `<div class="grup"><label>Foto</label><div class="pt-foto">${avatarPetugas(p?.kode || '', 'besar')}
-          <button type="button" class="tombol" id="ptFotoPilih">${ikonAlat('tambah')}<span>Pilih</span></button>
-          <button type="button" class="tombol bahaya" id="ptFotoHapus">${ikonAlat('hapus')}<span>Hapus</span></button>
-          <input type="file" id="ptFoto" accept="image/*" hidden aria-label="Foto petugas"></div></div>`}
+        ${!bolehIzin('petugas', 'ubah') ? '' : pemilihAvatar(avatarPetugas(p?.kode || '', 'besar'), 'Foto petugas')}
       </div>
-      ${!bolehIzin('petugas', 'ubah') ? '' : `<div class="grup pt-karakter" id="ptKarakter"><label id="ptKarakterJudul">Karakter</label>
-        <div class="pt-kar-kelompok">${KELOMPOK_KARAKTER_PETUGAS.map(([nm, isi]) => `<div class="pt-kar-grup" role="group" aria-label="Karakter ${nm.toLowerCase()}">
-          <span class="pt-kar-nama">${nm}</span><div class="pt-kar-baris">${isi.map((n) =>
-            `<button type="button" class="pt-kar" data-kar="${n}" aria-pressed="false" aria-label="${esc(NAMA_KARAKTER_PETUGAS[n - 1])}" title="${esc(NAMA_KARAKTER_PETUGAS[n - 1])}"></button>`).join('')}</div></div>`).join('')}</div>
-        <p class="petunjuk" style="margin:6px 0 0">Memilih karakter menggantikan foto. Warnanya mengikuti cabang.</p></div>`}
+      ${!bolehIzin('petugas', 'ubah') ? '' : pemilihKarakter()}
       <label>Kemampuan</label>
       <p class="petunjuk" style="margin-top:0" id="ptBantuKemampuan">${esc(BANTU_KEMAMPUAN_PETUGAS)}</p>
       <div class="pt-kemampuan">
@@ -10265,6 +10271,9 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
   function editorUser(id) {
     const u = id ? ($('#isiPengguna')._user || []).find(x => x.id_user === id) : null;
     const cabangOpsi = ['*', ...APP_STATE.daftarCabang];
+    const avatar = !!u && bolehIzin('user', 'ubah');   /* PAKET 475: pemilih yang sama dengan formulir Petugas */
+    fotoPetugasBaru = undefined;
+    const borang = avatarBorang = { nilai: '', lama() { return this.nilai; } };
     /* Username adalah kunci masuk orang lain. Izin `user.ubah` dipegang peran
        manajerial supaya mereka bisa membetulkan nama dan cabang; memindahkan
        kunci masuk dibatasi lebih ketat daripada itu. Servernya memeriksa hal
@@ -10291,9 +10300,10 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
           ${urutkanOleh((cachePeran || []).filter(p => pengaturPeran() || !peranBerkuasa(p.kode_peran) || u?.peran === p.kode_peran), p => p.nama).map(p => `<option value="${esc(p.kode_peran)}" ${u?.peran === p.kode_peran ? 'selected' : ''}>${esc(p.nama)}</option>`).join('')}
         </select></div>
         <div class="grup"><label>Cabang</label><select id="uCabang">
-          ${cabangOpsi.slice().sort(urutNama).map(c => `<option value="${esc(c)}" ${u?.cabang === c ? 'selected' : ''}>${c === '*' ? 'Semua cabang' : esc(c)}</option>`).join('')}
+          ${denganKini(cabangOpsi.slice().sort(urutNama), u?.cabang).map(c => `<option value="${esc(c)}" ${u?.cabang === c ? 'selected' : ''}>${esc(namaCabangPilih(c))}</option>`).join('')}
         </select></div>
       </div>
+      ${avatar ? '<div class="baris2">' + pemilihAvatar('<span class="av besar" aria-hidden="true"></span>', 'Foto pengguna') + '</div>' + pemilihKarakter() : ''}
       ${u ? `<label class="cek"><input type="checkbox" id="uAktif" ${u.aktif ? 'checked' : ''}> Aktif</label>`
           : `<div class="baris2">
               <div class="grup"><label>PIN (6 digit, kosongkan untuk acak)</label><input type="text" id="uPin" inputmode="numeric" maxlength="6"></div>
@@ -10303,6 +10313,13 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       <div id="pesanUser"></div>`,
       `<button class="tombol" data-tutup="1">${ikonAlat('batal')}<span>Batal</span></button>
        <button class="tombol utama" id="btnSimpanUser" ${u ? `data-id="${esc(u.id_user)}"` : ''}>${ikonAlat('simpan')}<span>Simpan</span></button>`);
+    if (!avatar) return;
+    segarkanKarakterPetugas();
+    /* Avatar tersimpannya menyusul; yang sudah dipilih orang di formulir menang. Gagal = gambar orang polos. */
+    API.avatarAkun({ id_user: u.id_user }, { latar: true }).then((d) => {
+      if (avatarBorang !== borang || !$('#btnSimpanUser')) return;
+      borang.nilai = String((d && d.nilai) || ''); segarkanKarakterPetugas();
+    }).catch(() => {});
   }
 
   /** Editor matriks hak akses — inti dari "menu muncul sesuai peran". */
@@ -10601,6 +10618,11 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
   const PERIODE_KONS = { id: 'konsPeriodePilih', dari: 'konsPeriode', bulanan: true,
                          nilai: 'bulan', label: 'Periode' };
 
+  /* PAKET 476: tiga tab dari SATU jawaban server. Pindah tab, atau Digabung ↔ Per sumber, menggambar ulang dari
+     dataKons tanpa memanggil server lagi. */
+  const TAB_KONS = [['ringkasan', 'Ringkasan'], ['labarugi', 'Laba Rugi'], ['neraca', 'Neraca']];
+  let tabKons = 'ringkasan', caraKons = 'gabung';
+
   async function muatKonsolidasi() {
     const w = $('#isiKonsolidasi');
     if (!w) return;
@@ -10610,105 +10632,105 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
         <div class="kartu kartu-kerja">
           <div class="saring-baris">
             <span class="wadah-periode" id="wadahPeriodeKons"></span>
+            <div class="kendali-tetap" id="wadahCaraKons"><label for="konsCara">Tampilan</label><select id="konsCara" aria-label="Tampilan" title="Tampilan">
+              <option value="gabung">Digabung</option><option value="sumber">Per sumber</option></select></div>
           </div>
           <p class="petunjuk">Tiga sumber yang membentuk seluruh usaha. Angkanya dibaca dari
-             Laba Rugi lintas cabang — laporan yang sama persis dengan menu Laporan Keuangan, bukan
-             hitungan kedua yang cepat atau lambat akan menyimpang darinya.</p>
+             Laba Rugi lintas cabang — laporan yang sama persis dengan menu Laporan Keuangan — dan dari
+             berkas yang di-upload di menu Accurate.</p>
         </div>
         <div id="hasilKons"></div>`;
       $('#wadahPeriodeKons').innerHTML = Periode.html(PERIODE_KONS);
       Periode.pasang(PERIODE_KONS, muatHasilKons);
+      $('#konsCara').value = caraKons;
+      $('#konsCara').addEventListener('change', (e) => { caraKons = e.target.value; gambarUlangKons(); });
     }
+    /* Bilah tab dipasang terpisah dari isinya: pesan "butuh koneksi" membuang bilahnya saja. */
+    if (!$('#tabKonsolidasi')) {
+      const bar = document.createElement('div');
+      bar.className = 'tab-modal'; bar.id = 'tabKonsolidasi';
+      bar.setAttribute('role', 'group'); bar.setAttribute('aria-label', 'Bagian Ringkasan Gabungan');
+      bar.innerHTML = TAB_KONS.map(([id, label]) => `<button type="button" data-tabkons="${id}">${label}</button>`).join('');
+      bingkaiTab($('#layarKonsolidasi'), bar);
+    }
+    tandaiTabKons();
     return muatHasilKons();
   }
 
-  /* TIKET LAYAR RINGKASAN GABUNGAN.
+  function tandaiTabKons() {
+    $$('#tabKonsolidasi button').forEach((b) => b.classList.toggle('aktif', b.dataset.tabkons === tabKons));
+    const c = $('#wadahCaraKons');
+    if (c) c.hidden = tabKons === 'ringkasan';
+  }
+  function pilihTabKons(tab) {
+    tabKons = TAB_KONS.some(([id]) => id === tab) ? tab : 'ringkasan';
+    tandaiTabKons();
+    gambarUlangKons();
+  }
+  /* Selagi dimuat tidak ada yang digambar: jawabannya nanti digambar menurut tab dan pilihan terakhir. */
+  function gambarUlangKons() {
+    if (!dataKons) return;
+    gambarKons(dataKons);
+    pulihkanTandaBasi($('#hasilKons'));
+  }
 
-     Dilaporkan pemilik 20 Sep 2026: Laba Rugi dan Neraca Accurate berkata
-     "belum ada berkas", TAPI kartu kekayaan gabungan muncul — angka Agustus
-     di layar yang sedang menampilkan September.
+  let dataKons = null;   /* jawaban yang sedang tampil */
 
-     Sebabnya bukan datanya. Layar ini menembakkan DUA panggilan, dan yang
-     kedua (neraca POS) makan beberapa detik. Pindah periode di tengah itu:
-
-       1. buka Agustus  → permintaan kekayaan Agustus berangkat
-       2. pindah September → layar digambar ulang, benar, "belum ada berkas"
-       3. jawaban Agustus sampai → ditulis ke layar September
-
-     Yang menang penulis TERAKHIR, bukan yang TERBARU. Dan angka keuangan
-     yang berlabel bulan yang salah adalah angka salah yang kelihatan benar.
-
-     Polanya disalin dari muatDashboard (`tiketDash`): tiap pemuatan ambil
-     nomor, dan tiap penulisan memeriksa nomornya masih yang terakhir. */
-  let tiketKons = 0;
-
+  /* Angka Agustus pernah tertulis di layar yang sedang menampilkan September (pemilik 20 Sep 2026): yang menang
+     penulis TERAKHIR, bukan yang terbaru. Kini satu panggilan, dan nomor panggilan muatTersimpan yang menjaganya. */
   async function muatHasilKons() {
-    const tiket = ++tiketKons;
     const per = $('#konsPeriode').value;
-    /* Angka lama digambar TANPA kartu kekayaan (nomor −1 membuat muatKekayaan
-       berhenti): neracanya ditarik sekali, sesudah angka baru tiba (bagian 369). */
+    dataKons = null;
     await muatTersimpan('#hasilKons', 'kons', 'konsolidasi', { periode: per },
       () => API.ringkasanKonsolidasi({ periode: per }),
-      (d, segar) => gambarKons(d, segar ? tiket : -1),
-      () => tiket === tiketKons);   // periodenya sudah diganti
+      (d) => gambarKons(d));
   }
 
   /* Kartu yang GAGAL harus punya jalan keluar. Tanpa tombol, satu-satunya
      cara mencoba lagi adalah pindah menu lalu kembali — dan orang yang tidak
      tahu jalan pintas itu menyimpulkan layarnya rusak, lalu berhenti memakai
-     fiturnya. Ketiga kartu kegagalan di layar ini berarti hal yang sama
-     (satu bacaan gagal), jadi tombolnya satu dan sama, bukan tiga penangan.
-
-     body.tunggu sudah mengunci semua <button> selama memuat, jadi tidak ada
-     yang perlu ditambahkan supaya tombol ini tidak bisa diklik dua kali. */
+     fiturnya. */
   const tombolUlangKons = () =>
     `<button class="tombol kecil" data-ulangkons="1">Coba lagi</button>`;
 
-  /* ANGKA NEGATIF: TANDA DI DEPAN, DAN BERWARNA.
-
-     Mula-mula dipakai kurung akuntansi `(Rp 8.000.000)`. Diputuskan pemilik
-     20 Sep 2026: "jangan pakai (8.000.000) tapi -8.000.000 warna merah".
-     Alasannya masuk akal — kurung itu konvensi yang harus DIPELAJARI dulu,
-     sementara minus merah langsung terbaca siapa pun.
-
-     Merahnya `--bahaya`, warna yang SUDAH dipakai delta turun. Satu warna
-     untuk satu arti; merah kedua yang khusus uang cuma menambah kosakata
-     yang harus dihafal.
-
-     Minus ditaruh SEBELUM "Rp", bukan di antara Rp dan angkanya. `rp()`
-     umum menghasilkan "Rp-9.996.109" — tanda yang terselip di tengah, dan
-     justru di baris yang paling perlu dilihat ia paling mudah terlewat.
-
-     HANYA di layar ini. Mengubah `rp()` seluruh aplikasi menyentuh belasan
-     pemanggil dan enam berkas uji — pekerjaan tersendiri. */
-  /* `rpK` dibuang di v1.215 — aturan minus merah naik ke `rp()` sendiri dan
-     berlaku di seluruh aplikasi. Namanya dibiarkan hidup supaya layar ini
-     tidak perlu disisir enam kali untuk perubahan yang tidak mengubah apa pun
-     yang tergambar.
-
-     PEMBUNGKUS, bukan `const rpK = rp`. Yang kedua membaca `rp` SAAT MUAT,
-     dan `rp` tinggal di app.js — panggung uji hanya memuat pos.js, grafik.js
-     dan admin.js, jadi seluruh admin.js mati dengan "rp is not defined" dan
-     yang terlihat di uji adalah "Admin is not defined" di berkas lain. */
-  const rpK = (n) => rp(n);
   /* Nol dipucatkan supaya mata jatuh ke kolom yang BERISI; di matriks lima
      kolom, nol yang setegas angka lain membuat seluruh tabel terbaca rata.
      `null` itu BUKAN nol — ia "tidak ada angkanya", dan digambar em dash. */
   const selK = (n) => (n === null || n === undefined)
     ? '<span class="kosong">—</span>'
-    : (Number(n) === 0 ? '<span class="nol">0</span>' : rpK(n));
-
+    : (Number(n) === 0 ? '<span class="nol">0</span>' : rp(n));
 
   const KOLOM_KONS = [
     { kunci: 'pos', judul: 'POS' },
     { kunci: 'pulsa', judul: 'Pulsa' },
     { kunci: 'accurate', judul: 'Accurate' }
   ];
+  const beratnya = (n) => Math.abs(Number(n) || 0) >= 0.5;
 
-  const jumlahBaris = (b) => (Number(b.pos) || 0) + (Number(b.pulsa) || 0) +
-    ((b.accurate === null || b.accurate === undefined) ? 0 : Number(b.accurate));
+  /* `hapus` = tagihan antar unit (R/K) yang tercatat di kedua aplikasi; dikeluarkan dari gabungan (server). */
+  const jumlahBaris = (b) => (Number(b.pos) || 0) + (Number(b.pulsa) || 0) + (Number(b.accurate) || 0) - (Number(b.hapus) || 0);
 
-  function matriksKons(judul, baris, ekor) {
+  /* Asal angka di luar Buku besar POS: tidak pura-pura membuka Buku besar. */
+  const ketLuar = (kunci, per) => kunci === 'PULSA'
+    ? 'Dari pembukuan pulsa (shift yang sudah ditutup), ' + teksBulan(per) + ' — di luar Buku besar POS. Rinciannya di menu Pulsa › Laporan.'
+    : 'Dari berkas Accurate ' + teksBulan(per) + ' yang di-upload di menu Accurate — di luar Buku besar POS.';
+  const atrMenuAcc = () => atributSumber('', 'Buka menu Accurate', 'layar', { ke: 'accurate' });
+  const atrLaporanPos = (ner) => atributSumber('laporan_keuangan', ner ? 'Buka Neraca POS' : 'Buka Laba Rugi POS', 'layar', { ke: 'keuangan', tab: ner ? 'neraca' : 'labarugi' });
+  /** Angka gabungan → kotak asal angka: POS + Pulsa dan Accurate. `ac` null = Accurate tidak ikut. */
+  const atrDuaSumber = (judul, pos, ac, gab, per, ner) => atributAsalAngka({ judul, ket: 'POS + Pulsa dan Accurate, ' + teksBulan(per) + '.',
+    baris: [{ label: 'POS + Pulsa', nilai: pos, atribut: atrLaporanPos(ner) },
+            ac === null ? { label: 'Accurate', nilai: 'tidak ikut' } : { label: 'Accurate (berkas)', nilai: ac, atribut: atrMenuAcc() }],
+    total: { label: judul, nilai: gab } });
+
+  /** Kalimat bila kolom Accurate kosong: belum ada berkasnya, atau berkasnya tidak terbaca lengkap. */
+  function ketTanpaAcc(d, ner) {
+    if (d.accurate_lr_gagal) return '';   /* sebabnya sudah di kotak galat di atas */
+    const r = (d.accurate_rincian || {})[ner ? 'NERACA' : 'LR'], nama = (ner ? 'Neraca' : 'Laba Rugi') + ' Accurate ' + esc(teksBulan(d.periode));
+    return r ? nama + ': berkasnya tidak terbaca lengkap, jadi tidak ikut dijumlahkan.'
+      : nama + ': belum ada berkas. Upload di menu Accurate.';
+  }
+
+  function matriksKons(judul, baris, per, ekor) {
     const kol = KOLOM_KONS;
     const kepala = kol.map(k => `<th class="angka">${esc(k.judul)}</th>`).join('');
     const isi = (baris || []).map((b) => {
@@ -10717,22 +10739,15 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
          (dulu seluruh baris, jadi sel itu ikut membuka Buku besar POS). Kolom POS nol = tidak ada
          yang bisa dijelaskan Buku besar, tidak diklik. */
       const atr = !b.total && Number(b.pos) !== 0 && /^\d-\d{4}$/.test(String(b.kode || '')) && String(b.kode) !== '3-9100'
-        ? atributBukaAkun(b.kode, $('#konsPeriode') && $('#konsPeriode').value, '*') : '';
-      const atrSel = atr ? ' ' + atr.replace(/^class="baris-klik"\s*/, '') : '';
-      /* Paket 2 butir 2.6 tahap 2: sel Pulsa/Accurate = kotak "sumber di luar POS" (asal dan
-         periodenya, tidak pura-pura membuka Buku besar POS); Gabungan = jumlah ketiganya. */
-      const per = $('#konsPeriode') && $('#konsPeriode').value;
-      const luar = (k) => Number(b[k.kunci]) ? ' ' + atributAsalAngka({ ket: k.kunci === 'pulsa'
-        ? 'Dari pembukuan pulsa (shift yang sudah ditutup), ' + teksBulan(per) + ' — di luar Buku besar POS. Rinciannya di menu Pulsa › Laporan.'
-        : 'Dari berkas Accurate ' + teksBulan(per) + ' yang di-upload di menu Accurate — di luar Buku besar POS.', judul: b.nama + ' · ' + k.judul,
-        baris: [{ label: k.judul, nilai: Number(b[k.kunci]) || 0 }] }).replace(/^class="baris-klik"\s*/, '') : '';
-      const sel = kol.map(k => k.kunci === 'pos' && atr
-        ? `<td class="angka baris-klik" data-l="${esc(k.judul)}"${atrSel}>${selK(b[k.kunci])}</td>`
-        : k.kunci !== 'pos' && luar(k) ? `<td class="angka baris-klik" data-l="${esc(k.judul)}"${luar(k)}>${selK(b[k.kunci])}</td>`
-        : `<td class="angka" data-l="${esc(k.judul)}">${selK(b[k.kunci])}</td>`).join('');
-      const atrGab = ' ' + atributAsalAngka({ ket: 'POS + Pulsa + Accurate, ' + teksBulan(per) + '.', judul: b.nama + ' · Gabungan',
-        baris: kol.map((k) => ({ label: k.judul, nilai: Number(b[k.kunci]) || 0, atribut: k.kunci === 'pos' ? atr : '' })),
-        total: { label: 'Gabungan', nilai: jumlahBaris(b) } }).replace(/^class="baris-klik"\s*/, '');
+        ? atributBukaAkun(b.kode, per, '*') : '';
+      /* Paket 2 butir 2.6 tahap 2: sel Pulsa/Accurate = kotak "sumber di luar POS"; Gabungan = jumlah ketiganya. */
+      const luar = (k) => k.kunci !== 'pos' && Number(b[k.kunci]) ? atributAsalAngka({ ket: ketLuar(k.kunci.toUpperCase(), per), judul: b.nama + ' · ' + k.judul,
+        baris: [{ label: k.judul, nilai: Number(b[k.kunci]) || 0 }] }) : '';
+      const sel = kol.map(k => `<td data-l="${esc(k.judul)}"${atributKelas('angka', k.kunci === 'pos' ? atr : luar(k))}>${selK(b[k.kunci])}</td>`).join('');
+      const atrGab = atributAsalAngka({ ket: 'POS + Pulsa + Accurate, ' + teksBulan(per) + '.', judul: b.nama + ' · Gabungan',
+        baris: kol.map((k) => ({ label: k.judul, nilai: Number(b[k.kunci]) || 0, atribut: k.kunci === 'pos' ? atr : '' }))
+          .concat(beratnya(b.hapus) ? [{ label: '(−) Tagihan antar unit (R/K), dihapuskan', nilai: -b.hapus }] : []),
+        total: { label: 'Gabungan', nilai: jumlahBaris(b) } });
       /* Rincian per sumber DALAM sel akunnya. Tersembunyi di layar lebar —
          di sana kolomnya sendiri yang bicara — dan muncul di HP sebagai
          satu baris kecil, menggantikan tiga kolom yang tidak akan muat.
@@ -10742,338 +10757,230 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       const rinci = kol.map(k =>
         `<span>${esc(k.judul)} ${selK(b[k.kunci])}</span>`).join('');
       return `<tr${b.total ? ' class="subtotal"' : ''}>
-        <td class="akun${atr ? ' baris-klik' : ''}"${atrSel}>${b.kode ? '<span class="kode">' + esc(b.kode) + '</span> ' : ''}${esc(b.nama)}
+        <td${atributKelas('akun', atr)}>${b.total ? esc(b.nama) : selAkun(b.kode, b.nama)}
           <span class="rinci-sumber">${rinci}</span></td>
-        ${sel}<td class="angka gabung baris-klik" data-l="Gabungan"${atrGab}>${selK(jumlahBaris(b))}</td></tr>`;
+        ${sel}<td data-l="Gabungan"${atributKelas('angka gabung', atrGab)}>${selK(jumlahBaris(b))}</td></tr>`;
     }).join('');
     return `<div class="kartu laporan-uang" data-bagian="${esc(judul)}">
-      <div class="bar-alat"><h3>${esc(judul)}</h3>
-        
-        <div style="flex:1"></div>${ekor || ''}</div>
+      <div class="judul-isi"><h3>${esc(judul)}</h3>${ekor || ''}</div>
       <div class="gulir-x"><table class="matriks-kons">
         <thead><tr><th class="akun">Akun</th>${kepala}
           <th class="angka gabung">Gabungan</th></tr></thead>
         <tbody>${isi}</tbody></table></div>
-      ${/baris-klik/.test(isi) ? PETUNJUK_KLIK_BARIS('Klik nama akun atau angka kolom POS untuk membuka Buku besar POS-nya. Kolom Pulsa, Accurate, dan Gabungan bersumber di luar Buku besar POS.') : ''}</div>`;
+      ${/data-bb-akun/.test(isi) ? PETUNJUK_KLIK_BARIS('Klik nama akun atau angka kolom POS untuk membuka Buku besar POS-nya. Kolom Pulsa, Accurate, dan Gabungan bersumber di luar Buku besar POS.') : ''}</div>`;
   }
 
-  /* Muatan TERAKHIR disimpan supaya menukar tampilan tidak memanggil
-     server lagi: yang berubah cuma kolom mana yang digambar, dan datanya
-     sudah ada di tangan. Memanggil ulang untuk itu berarti menunggu empat
-     detik demi menyembunyikan tiga kolom. */
-  let dataKons = null;
+  /* Nama laporan di matriks.* dan accurate_rincian; kelompok barisnya (`kel`) dikirim server. */
+  const GRUP_LR = [['pendapatan', 'Pendapatan', 'Total Pendapatan', 'penjualan'], ['hpp', 'Harga pokok', 'Total Harga Pokok', 'hpp'],
+    ['beban', 'Beban operasional', 'Total Beban Operasional', 'beban'], ['lain', 'Pendapatan & beban lain', 'Total Pendapatan & Beban Lain', 'lain']];
+  const GRUP_NERACA = GRUP_ASET.map(([k, a, b]) => [k, a, b, k]).concat([['utang', 'Utang', 'Total Utang', 'liab'], ['modal', 'Modal', 'Total Modal', 'modal']]);
 
-  function gambarKons(d, tiket) {
-    const w = $('#hasilKons');
-    if (!w) return;
-    dataKons = d;
-    const acc = (d.sumber || []).filter(s => s.kode === 'ACCURATE')[0] || {};
+  /**
+   * Satu grup versi digabung (butir 10): akun POS dan Pulsa menurut kode, lalu akun Accurate urut berkasnya.
+   * Totalnya angka server yang sama dengan tab Ringkasan; rincian Accurate yang tidak menjumlah ke totalnya
+   * ditulis sebagai baris selisih, tidak disembunyikan.
+   */
+  function grupGabung(d, ner, [kel, nama, namaTotal, kunci]) {
+    const S = ner ? d.posisi : d.hasil, per = d.periode;
+    const pulsa = new Set((d.akun_pulsa || []).map(String));
+    const baris = ((d.matriks || {})[ner ? 'neraca' : 'lr'] || []).filter((b) => !b.total && b.kel === kel && beratnya(b.pos + b.pulsa))
+      .sort((a, b) => String(a.kode).localeCompare(String(b.kode)))
+      .map((b) => {
+        const sumber = pulsa.has(String(b.kode)) ? 'PULSA' : 'POS', nilai = b.pos + b.pulsa;
+        return { kode: b.kode, nama: b.nama, nilai, sumber, atr: sumber === 'POS' && String(b.kode) !== '3-9100' ? atributBukaAkun(b.kode, per, '*')
+          : atributAsalAngka({ judul: b.kode + ' ' + b.nama, ket: sumber === 'PULSA' ? ketLuar('PULSA', per)
+            : 'Dihitung dari Laba Rugi Januari s.d. ' + teksBulan(per) + ' — bukan satu akun.',
+            baris: [{ label: b.nama, nilai, atribut: sumber === 'POS' ? atrLaporanPos(false) : '' }] }) };
+      });
+    const A = S.accurate;
+    if (A) {
+      const luar = (n, v) => atributAsalAngka({ judul: n, ket: ketLuar('ACCURATE', per), baris: [{ label: 'Accurate', nilai: v, atribut: atrMenuAcc() }] });
+      const rinci = ((((d.accurate_rincian || {})[ner ? 'NERACA' : 'LR']) || {}).baris || []).filter((b) => b.kel === kel && beratnya(b.nilai))
+        .map((b) => { const nilai = b.nilai * (b.tanda || 1);
+          return { kode: b.kode, nama: b.deskripsi, nilai, sumber: 'ACCURATE', ket: b.baru ? 'akun baru, belum ada nomornya' : '', atr: luar(b.deskripsi, nilai) }; });
+      const sisa = A[kunci] - rinci.reduce((a, b) => a + b.nilai, 0);
+      if (Math.abs(sisa) >= 1) rinci.push({ nama: 'Selisih berkas Accurate', nilai: sisa, sumber: 'ACCURATE', atr: luar('Selisih berkas Accurate', sisa) });
+      baris.push(...rinci);
+    }
+    return { grup: nama, baris, total: { nama: namaTotal, nilai: S.gabungan[kunci],
+      atr: atrDuaSumber(namaTotal, S.pos[kunci], A ? A[kunci] : null, S.gabungan[kunci], per, ner) } };
+  }
+  const hasilGabung = (d, ner, nama, hitung) => { const S = ner ? d.posisi : d.hasil, g = hitung(S.gabungan);
+    return { hasil: nama, nilai: g, atr: atrDuaSumber(nama, hitung(S.pos), S.accurate ? hitung(S.accurate) : null, g, d.periode, ner) }; };
 
-    /* Bacaan yang GAGAL tidak boleh tergambar sebagai "belum ada": yang hilang
-       bukan nol, melainkan tidak diketahui. Ketiga kartu kegagalan tetap ada,
-       lengkap dengan jalan keluarnya. */
-    const bannerPulsa = d.pulsa_gagal ? `<div class="kartu"><p class="pesan galat">
-       <strong>Bagian pulsa tidak digambar</strong> karena datanya tidak bisa dibaca:
-       ${esc(d.pulsa_gagal)}. Angka POS di bawah karena itu masih memuat pulsa di dalamnya —
-       yang hilang bukan nol, melainkan tidak diketahui.</p>
-       <p>${tombolUlangKons()}</p></div>` : '';
-    const bannerAcc = acc.gagal ? `<div class="kartu"><p class="pesan galat">
-       <strong>Accurate tidak bisa dibaca</strong>: ${esc(acc.gagal)}.
-       Angka Accurate TIDAK ikut dijumlahkan.</p>
-       <p>${tombolUlangKons()}</p></div>` : '';
+  /** Kalimat tagihan antar unit di bawah Neraca: dihapuskan, berselisih, atau belum bisa dihapuskan. */
+  function ketRk(d) {
+    const rk = d.rk || {};
+    if (d.posisi.accurate) {
+      if (!beratnya(rk.pos) && !beratnya(rk.accurate)) return '';
+      return 'Tagihan antar unit ' + rp(rk.pos) + ' (R/K Unit Ecer dan R/K Grosir) dihapuskan dan tidak dihitung sebagai aset maupun utang.' +
+        (beratnya(rk.selisih) ? ' Catatan kedua aplikasi berbeda ' + rp(Math.abs(rk.selisih)) + ': POS ' + rp(rk.pos) + ', Accurate ' + rp(rk.accurate) + '.' : '');
+    }
+    const b = (d.matriks.neraca || []).find((x) => String(x.kode) === '1-1910');
+    return b && beratnya(b.pos) ? 'Tagihan ke unit ecer ' + rp(b.pos) + ' masih dihitung sebagai aset, karena Neraca Accurate bulan ini tidak ikut.' : '';
+  }
 
-    const t = d.pertumbuhan || {};
-    const arah = (x) => {
-      if (!x || x.persen === null || x.persen === undefined) {
-        return '<span class="petunjuk">tanpa pembanding</span>';
-      }
-      const naik = x.persen >= 0;
-      return `<span class="delta ${naik ? 'naik' : 'turun'}">${naik ? '▲' : '▼'} ${
-        persenLR(Math.abs(x.persen))}</span>`;
-    };
-    /* Bentuknya `.mini`, sama dengan miniKons() — BUKAN `.statistik` mentah.
-       `.statistik` tidak menumpuk anaknya, jadi labelnya berdempet dengan
-       angkanya ("Margin laba kotor24,4 %"). Ekornya tidak di-esc karena ia
-       memang HTML (panah naik/turun); labelnya tetap di-esc. */
-    /* `atribut` (Paket 2 butir 2.6): kotak → matriks Laba Rugi di bawah (gulir) atau asal angkanya. */
-    const miniHtml = (label, nilai, ekor, atribut) =>
-      `<div class="mini${atribut ? ' baris-klik' : ''}"${atribut ? ' ' + String(atribut).replace(/^class="baris-klik"\s*/, '') : ''}><div class="mini-kepala"><div class="mini-label">${esc(label)}</div></div>` +
-      `<div class="mini-nilai">${nilai}</div><div class="mini-ekor">${ekor}</div></div>`;
-    const keLR = keBagian('Laba Rugi');
-    const kotakTumbuh = (label, x) => miniHtml(label, rpK(x ? x.kini : 0),
-      `${arah(x)} dari ${esc(t.periode ? teksBulan(t.periode) : 'periode sebelumnya')}`, keLR);
+  /* Seimbang atau tidak DIPAJANG, tidak disembunyikan. */
+  const selisihNeraca = (d) => { const g = d.posisi.gabungan; return Math.round(g.aset - g.liab - g.modal); };
+  const lencanaNeraca = (selisih) => Math.abs(selisih) < 1 ? lencanaDash('Seimbang', 'hijau') : `<span class="lencana merah">Selisih ${rp(selisih)}</span>`;
 
-    /* SATU cakupan untuk kepala DAN rasio. Sebelum bagian 205 kepala memakai
-       angka gabungan sementara rasio memakai buku POS — dua "pendapatan"
-       berbeda di satu layar, dan tidak ada apa pun yang memberi tahu
-       pembacanya. Sekarang keduanya membaca bungkus yang sama, dan cakupannya
-       ditulis di bawah tiap deretan.
+  function tabelGabung(d, ner) {
+    const isi = (ner ? GRUP_NERACA : GRUP_LR).map((g) => grupGabung(d, ner, g));
+    if (ner) {
+      isi.splice(GRUP_ASET.length, 0, hasilGabung(d, true, 'Total Aset', (x) => x.aset));
+      isi.push(hasilGabung(d, true, 'Total Utang & Modal', (x) => x.liab + x.modal));
+    } else {
+      isi.splice(3, 0, hasilGabung(d, false, 'Laba Usaha', (x) => x.laba_kotor - x.beban));
+      isi.splice(2, 0, hasilGabung(d, false, 'Laba Kotor', (x) => x.laba_kotor));
+      isi.push(hasilGabung(d, false, 'Laba Bersih', (x) => x.laba_bersih));
+    }
+    const kaki = [(ner ? d.posisi : d.hasil).accurate ? '' : ketTanpaAcc(d, ner), ner ? ketRk(d) : ''].filter(Boolean);
+    return `<div class="kartu laporan-uang" data-bagian="${ner ? 'Neraca' : 'Laba Rugi'}">
+      <div class="judul-isi"><h3>${ner ? 'Neraca' : 'Laba Rugi'} gabungan</h3>${ner ? lencanaNeraca(selisihNeraca(d)) : ''}</div>
+      ${tabelLaporan(isi, { sumber: true })}${kaki.map((t) => '<p class="petunjuk">' + t + '</p>').join('')}</div>`;
+  }
 
-       Jatuh ke buku POS kalau servernya lama dan belum mengirim `gabungan`:
-       angka yang benar dengan keterangan yang benar, bukan layar kosong. */
-    const gab = d.gabungan || {
-      dengan_accurate: false,
-      penjualan: d.penjualan_bersih, laba_kotor: d.laba_kotor,
-      beban_operasional: d.beban_operasional, laba_bersih: d.laba_bersih
-    };
-    const lingkup = (b) => b ? 'gabungan — POS + Pulsa + Accurate' : 'buku POS + Pulsa saja';
-    const bersih = gab.penjualan || 0;
-    const pst = (a, b) => b ? persenLR(Math.round(a / b * 1000) / 10) : '—';
-    const rasio = (label, nilai, ekor, atribut) => miniHtml(label, esc(nilai), esc(ekor || ''), atribut);
-    const asalRasio = (judul, atas, nama) => atributAsalAngka({ ket: 'Dihitung dari ' + lingkup(gab.dengan_accurate) + ', ' + teksBulan(d.periode) + '.', judul,
-      baris: [{ label: nama, nilai: atas || 0, atribut: keLR }, { label: '(÷) Pendapatan', nilai: bersih || 0, atribut: keLR }],
-      total: { label: judul, nilai: pst(atas, bersih) } });
+  /** Rincian Accurate apa adanya, bernomor akun (butir 6): tampilan Per sumber. */
+  function kartuRinciAcc(d, ner) {
+    const lap = (d.accurate_rincian || {})[ner ? 'NERACA' : 'LR'], judul = ner ? 'Neraca' : 'Laba Rugi';
+    if (!lap) return '';
+    return `<div class="kartu laporan-uang" id="rinciAccKons">
+      <div class="bar-alat"><h3>Rincian Accurate: ${judul}</h3></div>
+      <p class="petunjuk">Dari berkas Accurate apa adanya. Nomor akun dari Daftar Akun Accurate. ${esc(lap.berkas || '')} · ${esc(waktuTampil(lap.diunggah))}</p>
+      <div class="gulir-x"><table class="tg hp-tabel" data-hp="tetap">
+        <thead><tr><th class="tg-no">No. akun</th><th>Keterangan</th><th class="angka">Nilai</th></tr></thead>
+        <tbody>${lap.baris.map((x) => `<tr><td class="tg-no hp-buang">${esc(x.kode || '')}</td>
+          <td class="acc-lv${Math.min(x.level || 0, 4)}">${esc(x.deskripsi)}${x.baru ? ' <small class="tl-ket">akun baru, belum ada nomornya</small>' : ''}${x.kode ? '<span class="tg-ket hp-saja">' + esc(x.kode) + '</span>' : ''}</td>
+          <td class="angka">${x.nilai === null ? '' : rp(x.nilai)}</td></tr>`).join('')}</tbody></table></div></div>`;
+  }
 
+  /* ---------- Tab Ringkasan ---------- */
+  /** Naik/turun terhadap bulan lalu. `netral`: beban, piutang, utang — naik belum tentu baik atau buruk. */
+  function selBanding(x, netral) {
+    if (!x || x.persen === null || x.persen === undefined) return '—';
+    const p = Math.round(Number(x.persen) * 10) / 10, t = persenLR(Math.abs(p));
+    return p === 0 ? '<span class="delta datar">' + t + '</span>'
+      : `<span class="delta ${netral ? 'datar' : p > 0 ? 'naik' : 'turun'}">${p > 0 ? '▲' : '▼'} ${t}</span>`;
+  }
+  /** Sebab pembandingnya bercakupan POS + Pulsa saja; '' bila Accurate ikut di kedua bulan. */
+  function ketCakupan(d, x) {
+    if (!x || x.dengan_accurate || d.accurate_lr_gagal) return '';
+    const kurang = (x.acc_kurang || []).map((p) => esc(bulanTeks(p))).join(' dan ');
+    return 'Perbandingan dihitung dari POS + Pulsa saja' + (kurang ? ', karena ' + kurang + ' belum punya berkas Accurate yang lengkap' : '') + '.';
+  }
+  /* baris: [nama, keterangan, kunci atau fungsi, pembanding, netral] */
+  function kartuHasilKons(d, o) {
+    const S = o.ner ? d.posisi : d.hasil, t = d.pertumbuhan || {}, A = S.accurate;
+    const baris = o.baris.map(([nama, ket, ambil, x, netral], i) => {
+      const v = (q) => typeof ambil === 'function' ? ambil(q) : q[ambil];
+      const pos = v(S.pos), ac = A ? v(A) : null, gab = v(S.gabungan);
+      return `<tr${atributKelas(i === o.baris.length - 1 ? 'tg-akhir' : '', atrDuaSumber(nama, pos, ac, gab, d.periode, o.ner))}>
+        <td><span class="tg-nama">${esc(nama)}</span><span class="tg-ket">${esc(ket)}</span><span class="tg-ket hp-saja"><span class="tg-utuh">POS + Pulsa ${rp(pos)} ·</span> <span class="tg-utuh">Accurate ${ac === null ? '—' : rp(ac)}</span></span></td>
+        <td class="angka hp-buang">${rp(pos)}</td><td class="angka hp-buang">${ac === null ? '—' : rp(ac)}</td>
+        <td class="angka gabung">${rp(gab)}</td><td class="angka hp-buang">${t.gagal ? '—' : selBanding(x, netral)}</td></tr>`;
+    }).join('');
+    const kaki = [A ? '' : ketTanpaAcc(d, o.ner), t.gagal ? '' : ketCakupan(d, o.ner ? t.posisi : t)].filter(Boolean);
+    return `<div class="kartu laporan-uang" data-bagian="${esc(o.judul)}"><div class="bar-alat"><h3>${esc(o.judul)}</h3></div>
+      <p class="petunjuk">${esc(o.petunjuk)}</p>
+      <div class="gulir-x"><table class="tg hp-tabel" data-hp="tetap"><thead><tr><th>Keterangan</th><th class="angka">POS + Pulsa</th>
+        <th class="angka">Accurate</th><th class="angka">Gabungan</th><th class="angka">Dibanding ${esc(t.periode ? bulanTeks(t.periode).slice(0, 3) : 'bulan lalu')}</th></tr></thead>
+        <tbody>${baris}</tbody></table></div>${kaki.map((x) => '<p class="petunjuk">' + x + '</p>').join('')}</div>`;
+  }
 
-    /* Seimbang atau tidak DIPAJANG, tidak disembunyikan. Neraca yang tidak
-       seimbang adalah satu-satunya hal di layar ini yang harus berteriak. */
-    const ner = (d.matriks && d.matriks.neraca) || [];
-    const cariT = (nama) => (ner.filter(b => b.nama === nama)[0] || {});
-    const tA = cariT('Total Aset'), tL = cariT('Total Liabilitas'), tE = cariT('Total Ekuitas');
-    const selisih = Math.round(jumlahBaris(tA) - jumlahBaris(tL) - jumlahBaris(tE));
-    const lencanaNer = Math.abs(selisih) < 1
-      ? lencanaDash('Seimbang', 'hijau')
-      : `<span class="lencana merah">Selisih ${rpK(selisih)}</span>`;
+  /* Jenis beban yang bisa tercatat di dua aplikasi (butir 5). Hanya peringatan; angkanya tidak diubah. */
+  const JENIS_BEBAN = [/\b(gaji|upah|honor(er|arium)?)\b/i, /\bsewa\b/i, /\blistrik\b/i, /\b(air|pdam)\b/i, /\b(internet|wi-?fi)\b/i];
+  function bebanDuaAplikasi(kb) {
+    const ada = (j, acc) => kb.some((b) => (b.sumber === 'ACCURATE') === acc && beratnya(b.jumlah) && j.test(b.nama));
+    const dua = JENIS_BEBAN.filter((j) => ada(j, true) && ada(j, false));
+    return (b) => dua.some((j) => j.test(b.nama));
+  }
+  function kartuBeban(d) {
+    const kb = d.komposisi_beban || [], dua = bebanDuaAplikasi(kb), total = d.hasil.gabungan.beban;
+    const porsi = (x) => persenLR(Math.round((Number(x.persen) || 0) * 10) / 10);
+    return `<div class="kartu laporan-uang" data-bagian="Komposisi beban"><div class="bar-alat"><h3>Komposisi beban</h3></div>
+      <p class="petunjuk">Beban dari kedua aplikasi, dari yang terbesar. Tanda kuning: jenisnya ada di dua aplikasi, pastikan bukan beban yang sama.</p>
+      <div class="gulir-x"><table class="tg hp-tabel" data-hp="tetap"><thead><tr><th>Beban</th><th>Sumber</th><th class="angka">Nominal</th><th class="angka">Porsi</th></tr></thead>
+      <tbody>${kb.length ? kb.map((x) => `<tr ${atributAsalAngka({ judul: (x.kode ? x.kode + ' ' : '') + x.nama,
+          ket: (x.sumber === 'POS' ? 'Beban di buku POS, ' + teksBulan(d.periode) + '.' : ketLuar(x.sumber, d.periode)) + ' Porsi = nominal dibagi total beban.',
+          baris: [{ label: 'Nominal', nilai: Number(x.jumlah) || 0, atribut: x.sumber === 'POS' ? atributBukaAkun(x.kode, d.periode, '*') : x.sumber === 'ACCURATE' ? atrMenuAcc() : '' },
+                  { label: '(÷) Total beban', nilai: total }], total: { label: 'Porsi', nilai: porsi(x) } })}>
+        <td>${esc(x.nama)}${dua(x) ? selaPil() + lencanaDash('Di dua aplikasi', 'kuning') : ''}<span class="tg-ket hp-saja">${esc(NAMA_SUMBER[x.sumber] || '')} · ${porsi(x)} dari beban</span></td>
+        <td class="hp-buang">${esc(NAMA_SUMBER[x.sumber] || '')}</td><td class="angka gabung">${rp(x.jumlah)}</td><td class="angka hp-buang">${porsi(x)}</td></tr>`).join('')
+        : '<tr><td colspan="4" class="petunjuk">Belum ada beban di periode ini.</td></tr>'}</tbody></table></div></div>`;
+  }
 
-    const kb = d.komposisi_beban || [];
-    const totalKb = kb.reduce((a, x) => a + x.jumlah, 0);
-    const shiftPulsa = ((d.sumber || []).filter(x => x.kode === 'PULSA')[0] || {}).shift;
-
-    w.innerHTML = `
-      ${bannerPulsa}${bannerAcc}
-      <div class="kepala-kons">
+  const lingkup = (b) => b ? 'gabungan POS + Pulsa + Accurate' : 'buku POS + Pulsa saja';
+  function tabRingkasan(d) {
+    const H = d.hasil, P = d.posisi, t = d.pertumbuhan || {}, tp = t.posisi || {}, per = String(d.periode);
+    const pst = (n) => H.gabungan.penjualan ? persenLR(Math.round(n / H.gabungan.penjualan * 1000) / 10) + ' dari penjualan' : 'belum ada penjualan';
+    /* Laba bersih tiap sumber dari baris terakhir matriks, jadi pitanya menjumlah ke angka besar di atasnya.
+       Sampai v1.452 POS dan Pulsa memajang laba KOTOR di bawah judul Laba bersih. */
+    const bersih = ((d.matriks || {}).lr || []).find((b) => b.total && b.nama === 'Laba Bersih') || {};
+    const akhir = per + '-' + String(new Date(Number(per.slice(0, 4)), Number(per.slice(5, 7)), 0).getDate()).padStart(2, '0');
+    const kini = tanggalLokal();
+    return `<div class="kepala-kons">
         <div class="utama">
           <div class="label">Laba bersih</div>
-          <div class="besar">${rpK(gab.laba_bersih)}</div>
-          <div class="sub">Periode ${esc(teksBulan(d.periode))} · ${esc(lingkup(gab.dengan_accurate))}</div>
+          <div class="besar">${rp(H.gabungan.laba_bersih)}</div>
+          <div class="sub">Periode ${esc(teksBulan(per))} · ${esc(lingkup(!!H.accurate))}</div>
         </div>
         <div class="kotak"><div class="label">Pendapatan</div>
-          <div class="nilai">${rpK(gab.penjualan)}</div></div>
+          <div class="nilai">${rp(H.gabungan.penjualan)}</div></div>
         <div class="kotak"><div class="label">Total aset</div>
-          <div class="nilai">${selK(jumlahBaris(tA))}</div></div>
+          <div class="nilai">${rp(P.gabungan.aset)}</div></div>
         <div class="pita-kons">${(d.sumber || []).map((sb) => {
-          const nilai = sb.gagal ? '?'
-            : (sb.belum_tersambung ? '—'
-              : rpK((sb.laba === null || sb.laba === undefined) ? 0 : sb.laba));
+          const ikut = sb.kode !== 'ACCURATE' || H.accurate;
           /* DARI MANA angkanya, bukan cuma berapa. Yang dijurnal dan yang
              dibaca dari berkas punya tingkat keyakinan berbeda, dan yang
              membacanya berhak tahu yang mana. */
           const tanda = sb.dari_berkas ? lencanaDash('Dari berkas', 'hijau')
-            : (sb.terjurnal ? lencanaDash('Terjurnal', 'hijau') : '');
+            : (sb.terjurnal ? lencanaDash('Terjurnal', 'hijau') : sb.gagal ? '' : lencanaDash('Belum ada berkas', ''));
           return `<span><i data-sumber="${esc(sb.kode)}"></i>${esc(sb.nama)}
-            <b>${nilai}</b>${tanda}</span>`;
+            <b>${sb.gagal ? '?' : ikut ? rp(bersih[sb.kode.toLowerCase()] || 0) : '—'}</b>${tanda}</span>`;
         }).join('')}</div>
       </div>
-
-      ${t.gagal ? `<div class="kartu"><p class="pesan peringatan">Pertumbuhan tidak
-         digambar: ${esc(t.gagal)}. Angka periode ini tetap benar.</p></div>` : `
-      ${/* PAKET 435.2 butir 3b: empat kotak = 4 kolom (2 di 621–900 px), tanpa kotak yatim. */''}
-      <div class="petak-mini petak-uang petak-empat">
-        ${kotakTumbuh('Pendapatan', t.pendapatan)}
-        ${kotakTumbuh('Laba kotor', t.laba_kotor)}
-        ${kotakTumbuh('Laba bersih', t.laba_bersih)}
-        ${kotakTumbuh('Total beban', t.beban)}
-      </div>
-      <p class="petunjuk lingkup-kons">Pertumbuhan dihitung dari
-         <strong>${esc(lingkup(t.dengan_accurate))}</strong>${
-           t.dengan_accurate ? '' :
-           /* BULANNYA disebut, bukan "salah satu dari keduanya". Yang membaca
-              ini sedang memutuskan berkas mana yang perlu diunggah, dan
-              keterangan yang tidak menyebut bulannya memaksa dia memeriksa
-              dua bulan satu per satu untuk tahu. */
-           ' — Accurate tidak ikut karena ' + ((t.acc_kurang || []).length
-               ? esc((t.acc_kurang || []).map(bulanTeks).join(' dan ')) + ' belum punya berkasnya'
-               : 'salah satu bulannya belum punya berkas') +
-             ', dan membandingkan bulan yang ber-Accurate dengan yang tidak akan melonjak tanpa ada yang berubah di toko'
-         }.</p>`}
-
-      ${/* PAKET 435.2 butir 3: .petak-empat, bukan mengubah .petak-kpi (Dashboard memakainya). */''}
-      <div class="petak-mini petak-kpi petak-empat">
-        ${rasio('Margin laba kotor', pst(gab.laba_kotor, bersih), 'dari pendapatan', asalRasio('Margin laba kotor', gab.laba_kotor, 'Laba kotor'))}
-        ${rasio('Margin laba bersih', pst(gab.laba_bersih, bersih), 'dari pendapatan', asalRasio('Margin laba bersih', gab.laba_bersih, 'Laba bersih'))}
-        ${rasio('Beban thd pendapatan', pst(gab.beban_operasional, bersih), 'dari pendapatan', asalRasio('Beban thd pendapatan', gab.beban_operasional, 'Beban operasional'))}
-        ${rasio('Shift pulsa', shiftPulsa === undefined ? '—' : String(shiftPulsa), 'sudah ditutup',
-          shiftPulsa === undefined ? '' : atributSumber('pulsa', 'Buka menu Pulsa', 'layar', { ke: 'pulsa' }))}
-      </div>
-      <p class="petunjuk lingkup-kons">Rasio di atas dihitung dari
-         <strong>${esc(lingkup(gab.dengan_accurate))}</strong>.</p>
-
-      ${kartuLikuid(d.likuiditas)}
-
-      ${matriksKons('Laba Rugi', d.matriks && d.matriks.lr)}
-      ${matriksKons('Neraca', ner, lencanaNer)}
-
-      ${/* PAKET 435.2 butir 2: kartu selebar tetangganya; tabelnya yang dibatasi 720 px (isi-720). */''}
-      <div class="kartu laporan-uang isi-720">
-        <div class="bar-alat"><h3>Komposisi beban</h3>
-          </div>
-        <div class="gulir-x"><table class="matriks-kons"><thead><tr>
-          <th class="angka sempit">#</th><th class="akun">Akun</th><th class="angka">Nominal</th>
-          <th class="angka gabung">Porsi</th></tr></thead><tbody>
-          ${kb.length ? kb.map((x, i) => `<tr ${/* Paket 2 butir 2.6: beban gabungan per akun → asal angkanya (porsi dari total beban). */
-            atributAsalAngka({ ket: 'Beban akun ini pada ' + lingkup(gab.dengan_accurate) + ', ' + teksBulan(d.periode) + '. Porsi = nominal dibagi total beban.', judul: x.kode + ' ' + x.nama,
-              baris: [{ label: 'Nominal', nilai: Number(x.jumlah) || 0, atribut: /^\d-\d{4}$/.test(String(x.kode || '')) ? atributBukaAkun(x.kode, d.periode, '*') : '' },
-                      { label: '(÷) Total beban', nilai: totalKb }], total: { label: 'Porsi', nilai: persenLR(x.persen) } })}><td class="angka sempit"><strong>${i + 1}</strong></td><td class="akun">
-            <span class="kode">${esc(x.kode)}</span> ${esc(x.nama)}</td>
-            <td class="angka">${selK(x.jumlah)}</td>
-            <td class="angka gabung">${persenLR(x.persen)}</td></tr>`).join('')
-            : '<tr><td colspan="4" class="petunjuk">Belum ada beban di periode ini.</td></tr>'}
-          ${kb.length ? `<tr class="subtotal"><td></td><td class="akun">Total beban${kb.length > 1 ? '<small class="ket-total">jumlah ' + kb.length + ' baris di atas</small>' : ''}</td>
-            <td class="angka">${selK(totalKb)}</td>
-            <td class="angka gabung">100%</td></tr>` : ''}
-        </tbody></table></div></div>
-
-      <div class="kartu">
-        <h3>Neraca Accurate</h3>
-        ${d.accurate_neraca_gagal ? `
-          <p class="pesan galat">Neraca yang tersimpan <strong>tidak bisa
-             dibaca</strong>: ${esc(d.accurate_neraca_gagal)}. Layar ini sengaja
-             tidak bilang "belum ada berkas" — yang hilang bukan nol, melainkan
-             tidak diketahui.</p>
-          <p>${tombolUlangKons()}</p>
-        ` : d.accurate_neraca ? `
-          <div class="petak-mini petak-uang">
-            ${/* Sumber luar POS: neraca dari berkas Accurate — kotaknya membuka menu Accurate (Paket 2 butir 2.6). */''}
-            ${miniKons('Aset', rpAtau(d.accurate_neraca.aset), 'jumlah aset', atributSumber('', 'Buka menu Accurate', 'layar', { ke: 'accurate' }))}
-            ${miniKons('Liabilitas', rpAtau(d.accurate_neraca.kewajiban), 'jumlah kewajiban', atributSumber('', 'Buka menu Accurate', 'layar', { ke: 'accurate' }))}
-            ${miniKons('Ekuitas', rpAtau(d.accurate_neraca.ekuitas), 'jumlah ekuitas', atributSumber('', 'Buka menu Accurate', 'layar', { ke: 'accurate' }))}
-          </div>
-          ${d.accurate_neraca.seimbang === false
-            ? `<p class="pesan galat"><strong>Neraca ini tidak seimbang.</strong>
-               Aset tidak sama dengan liabilitas ditambah ekuitas. Berkasnya lolos
-               waktu di-upload, jadi barisnya kemungkinan berubah sesudah itu —
-               upload ulang ekspornya sebelum angka ini dipakai.</p>`
-            : d.accurate_neraca.seimbang === null
-              ? `<p class="pesan peringatan">Keseimbangannya <strong>tidak bisa
-                 diperiksa</strong>: salah satu baris totalnya tidak ketemu di berkas.
-                 Itu bukan berarti seimbang.</p>`
-              : `<p class="pesan sukses">Seimbang: aset = liabilitas + ekuitas.</p>`}
-          <p class="petunjuk">${esc(d.accurate_neraca.berkas || '')} ·
-             ${esc(waktuTampil(d.accurate_neraca.diunggah))}</p>
-        ` : `
-          <p class="petunjuk">Belum ada berkas neraca untuk periode ini. Upload-nya
-             di <strong>menu Accurate</strong>. Laba rugi menjawab berapa yang
-             dihasilkan; neraca menjawab apa yang dimiliki dan dihutangi — dan hanya
-             neraca yang bisa membuktikan pembukuannya utuh.</p>`}
-      </div>
-
-      <div id="kekayaanKons"></div>
-      <div id="rinciAccKons"></div>
-
-      <p class="petunjuk">Gabungan = penjumlahan langsung ketiga sumber, tanpa
-         eliminasi. POS dan Pulsa dihitung dari jurnal yang SAMA — yang membedakan
-         kolomnya cuma kode akunnya (${esc((d.akun_pulsa || []).join(', '))}). Akun
-         yang dipakai bersama tetap masuk kolom POS, karena jurnalnya memang tidak
-         memisahkannya. Accurate punya bagan akunnya sendiri, jadi kolomnya hanya
-         terisi di baris total — rinciannya ada di blok Rincian Accurate.</p>`;
-
-    /* Tidak ditunggu: rapornya sudah tergambar, dan baris ini butuh beberapa
-       detik. Menunggunya berarti layar kosong selama itu — tapi karena tidak
-       ditunggu, ia WAJIB membawa tiketnya. */
-    muatKekayaan(d.accurate_neraca, tiket);
-    muatRinciAccKons(d.periode, !!acc.dari_berkas, tiket);   /* bagian 574 */
+      ${t.gagal ? `<div class="kartu"><p class="pesan peringatan">Perbandingan dengan bulan lalu tidak
+         digambar: ${esc(t.gagal)}. Angka periode ini tetap benar.</p></div>` : ''}
+      ${kartuHasilKons(d, { judul: 'Hasil usaha', petunjuk: 'Berapa yang dihasilkan bulan ini.', baris: [
+        ['Penjualan', 'sesudah retur dan diskon', 'penjualan', t.pendapatan],
+        ['Laba kotor', pst(H.gabungan.laba_kotor), 'laba_kotor', t.laba_kotor],
+        ['Beban', pst(H.gabungan.beban), 'beban', t.beban, true],
+        ['Pendapatan & beban lain', 'di luar usaha utama', 'lain', null],
+        ['Laba bersih', pst(H.gabungan.laba_bersih), 'laba_bersih', t.laba_bersih]] })}
+      ${kartuHasilKons(d, { ner: true, judul: 'Posisi akhir bulan', petunjuk: 'Apa yang dimiliki dan dihutangi pada ' + tglTampil(akhir > kini ? kini : akhir) + '.', baris: [
+        ['Kas & bank', 'tunai, rekening, QRIS', 'kas', tp.kas],
+        ['Persediaan', 'nilai modal barang', 'persediaan', tp.persediaan],
+        ['Piutang', 'belum tertagih', 'piutang', tp.piutang, true],
+        ['Utang usaha', 'belum dibayar ke supplier', 'utang_usaha', tp.utang_usaha, true],
+        ['Aset lain, dikurangi kewajiban lain', 'peralatan, sewa dibayar di muka', (x) => x.lain - x.liab_lain, null],
+        ['Kekayaan bersih', 'aset dikurangi utang', 'bersih', tp.bersih]] })}
+      ${kartuBeban(d)}`;
   }
 
-  /* RINCIAN ACCURATE DI RINGKASAN GABUNGAN (bagian 574, keputusan pemilik:
-     blok sendiri, semua tingkat). Kolom Accurate di tabel hanya terisi di
-     baris total, jadi beban yang dibukukan di Accurate (gaji September,
-     bagian 417) tidak terbaca di layar ini. Blok ini memajang Laba Rugi
-     Accurate APA ADANYA, dengan bagan akunnya sendiri — tidak dipetakan ke
-     akun POS (sebabnya di _barisTotal, 25_Pulsa.gs: padanan yang dikarang
-     adalah hitungan kedua atas angka yang sama).
-
-     Panggilan kedua yang menyusul, seperti muatKekayaan: rapornya sudah
-     tergambar, jadi ia WAJIB membawa tiketnya. Bulan tanpa berkas Laba Rugi
-     Accurate tidak memanggil apa pun — tidak ada yang dirinci. */
-  async function muatRinciAccKons(periode, ada, tiket) {
-    const w0 = $('#rinciAccKons');
-    if (!w0 || tiket !== tiketKons) return;
-    if (!ada) { w0.innerHTML = ''; return; }
-    try {
-      const d = await API.accuratePeriode({ periode });
-      /* Wadahnya DICARI LAGI sesudah menunggu: layar bisa sudah digambar
-         ulang, dan yang ditulis harus wadah yang sedang tampil — hanya bila
-         tiketnya masih yang terakhir. */
-      if (tiket !== tiketKons) return;
-      const w = $('#rinciAccKons');
-      if (!w) return;
-      const lap = (d.laporan || {}).LR;
-      if (!lap) { w.innerHTML = ''; return; }
-      w.innerHTML = `<div class="kartu laporan-uang">
-        <h3>Rincian Accurate — Laba Rugi <span class="sub">${esc(lap.periode_teks || '')}</span></h3>
-        <p class="petunjuk">Dari berkas Accurate apa adanya, dengan bagan akunnya sendiri — tidak
-           dipetakan ke akun POS. ${esc(lap.nama_berkas || '')} · ${esc(waktuTampil(lap.diunggah))}</p>
-        <div class="gulir-x">
-          <table class="tabel">
-            <thead><tr><th>Keterangan</th><th class="kanan">Nilai</th></tr></thead>
-            <tbody>${barisAccHtml(lap.baris)}</tbody>
-          </table>
-        </div>
-      </div>`;
-    } catch (e) {
-      const w = $('#rinciAccKons');
-      if (w && tiket === tiketKons) {
-        w.innerHTML = `<div class="kartu"><p class="pesan galat">Rincian Accurate tidak bisa
-          dibaca: ${esc(e.message)}. Angka di atas tetap benar.</p><p>${tombolUlangKons()}</p></div>`;
-      }
-    }
-  }
-
-  /* Neraca POS diukur 28 detik lewat POS sungguhan (19 Sep 2026): ia memanggil
-     ULANG laba rugi untuk SETIAP bulan sejak Januari. Menyatukannya dengan
-     ringkasan konsolidasi (5 dtk) berarti 34 detik — lewat dari batas 30 detik
-     _sekali(), dan seluruh layar mati gara-gara satu baris tambahan. Karena itu
-     ia panggilan kedua yang menyusul, bukan bagian dari yang pertama. */
-  async function muatKekayaan(nerAcc, tiket) {
-    const w = $('#kekayaanKons');
+  function gambarKons(d) {
+    const w = $('#hasilKons');
     if (!w) return;
-    /* Tiket yang tidak diberikan dianggap yang berlaku sekarang — pemanggil
-       lama tidak boleh diam-diam berhenti bekerja. */
-    if (tiket === undefined) tiket = tiketKons;
-    if (tiket !== tiketKons) return;
-    /* Tanpa neraca Accurate tidak ada yang digabungkan. Ini BUKAN kegagalan,
-       jadi tidak ada yang perlu dikatakan — kartunya memang tidak ada. */
-    if (!nerAcc || nerAcc.aset === null || nerAcc.kewajiban === null ||
-        nerAcc.ekuitas === null) { w.innerHTML = ''; return; }
-    w.innerHTML = `<div class="kartu"><h3>Kekayaan usaha gabungan</h3>
-      <p class="petunjuk">Menghitung… neraca POS butuh sekitar setengah menit,
-         jadi angka di atas sengaja tidak menunggunya.</p></div>`;
-    try {
-      const n = await API.neraca({ periode: $('#konsPeriode').value, cabang: '*' });
-      if (tiket !== tiketKons) return;   // periodenya sudah diganti
-      gambarKekayaan(nerAcc, n);
-    } catch (e) {
-      if (tiket !== tiketKons) return;
-      /* Neraca POS yang gagal ditarik TIDAK boleh jadi "kekayaannya sebesar
-         Accurate saja". Separuh angka bukan angka. */
-      w.innerHTML = `<div class="kartu"><h3>Kekayaan usaha gabungan</h3>
-        <p class="pesan galat">Neraca POS tidak bisa dibaca: ${esc(e.message)}.
-           Gabungannya sengaja TIDAK dihitung — yang hilang bukan nol,
-           melainkan tidak diketahui.</p></div>`;
-    }
+    /* Server dan layar terbit beriringan, selisihnya beberapa menit: jawaban lama tidak memuat bagian-bagian ini. */
+    if (!d.hasil || !d.posisi) throw new Error('Jawaban server masih bentuk lama. Coba lagi beberapa menit lagi.');
+    /* Bacaan yang GAGAL tidak boleh tergambar sebagai "belum ada": yang hilang
+       bukan nol, melainkan tidak diketahui. */
+    const banner = (d.pulsa_gagal ? `<div class="kartu"><p class="pesan galat">
+       <strong>Shift pulsa tidak bisa dibaca</strong>: ${esc(d.pulsa_gagal)}. Angka pulsa di bawah tetap dari
+       buku besar.</p><p>${tombolUlangKons()}</p></div>` : '') +
+      (d.accurate_lr_gagal ? `<div class="kartu"><p class="pesan galat">
+       <strong>Accurate tidak bisa dibaca</strong>: ${esc(d.accurate_lr_gagal)}.
+       Angka Accurate TIDAK ikut dijumlahkan.</p>
+       <p>${tombolUlangKons()}</p></div>` : '');
+    const ner = tabKons === 'neraca';
+    w.innerHTML = banner + (tabKons === 'ringkasan' ? tabRingkasan(d)
+      : caraKons === 'gabung' ? tabelGabung(d, ner)
+      : matriksKons(ner ? 'Neraca' : 'Laba Rugi', d.matriks[ner ? 'neraca' : 'lr'], d.periode, ner ? lencanaNeraca(selisihNeraca(d)) : '') +
+        kartuRinciAcc(d, ner) + (ner ? kartuLikuid(d.likuiditas) : '') +
+        `<p class="petunjuk">${ner ? (ketRk(d) + ' ') : ''}POS dan Pulsa dihitung dari jurnal yang sama; yang membedakan
+         kolomnya kode akunnya (${esc((d.akun_pulsa || []).join(', '))}). Accurate punya daftar akun sendiri, jadi kolomnya hanya terisi di baris
+         total. ${(ner ? d.posisi : d.hasil).accurate ? '' : ketTanpaAcc(d, ner)}</p>`);
+    dataKons = d;
   }
-
-  function gambarKekayaan(a, n) {
-    const w = $('#kekayaanKons');
-    if (!w) return;
-    w.innerHTML = `<div class="kartu">
-      <h3>Kekayaan usaha gabungan</h3>
-      <div class="petak-mini petak-uang">
-        ${[['Aset', n.total_aset, a.aset], ['Liabilitas', n.total_liabilitas, a.kewajiban], ['Ekuitas', n.total_ekuitas, a.ekuitas]].map(([l, p, ac]) =>
-          miniKons(l, rp(p + ac), 'POS + Accurate', atributAsalAngka({ ket: 'Neraca POS (Laporan Keuangan) + neraca dari berkas Accurate, ' + teksBulan($('#konsPeriode').value) + '.', judul: l + ' gabungan',
-            baris: [{ label: 'POS', nilai: p, atribut: atributSumber('laporan_keuangan', 'Buka Neraca POS', 'layar', { ke: 'keuangan', tab: 'neraca' }) },
-                    { label: 'Accurate (berkas)', nilai: ac, atribut: atributSumber('', 'Buka menu Accurate', 'layar', { ke: 'accurate' }) }],
-            total: { label: l, nilai: p + ac } }))).join('')}
-      </div>
-      <p class="petunjuk">Aset POS ${rp(n.total_aset)} + Accurate ${rp(a.aset)}.
-         <strong>Penjumlahan ini sah karena tidak ada aset yang tercatat di dua
-         buku</strong> — rekening, kas, dan persediaannya terpisah, ditegaskan
-         pemilik 19 Sep 2026. Kalau suatu hari beririsan, baris inilah yang
-         pertama harus dicabut. Laba rugi menjawab untung atau tidak; baris ini
-         menjawab sehat atau tidak, dan keduanya bisa berlawanan.</p>
-    </div>`;
-  }
-
 
   /* rp(null) memulangkan "Rp 0". Baris total yang TIDAK KETEMU di berkas
      karena itu terbaca sebagai aset nol — nol yang dikarang, dan yang paling
@@ -11127,6 +11034,13 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     accTertunda = null;
     try {
       toast('Membaca dan memeriksa berkas…');
+      if (jenis === 'AKUN') {
+        const kirimAkun = { jenis, nama_berkas: f.name, data: await berkasKeBase64(f) };
+        const p = await API.unggahAkunAccurate({ data: kirimAkun.data, pratinjau: true });
+        accTertunda = kirimAkun;
+        gambarPratinjauAkun(p);
+        return;
+      }
       const kirim = {
         jenis: jenis, periode: $('#accPeriode').value,
         nama_berkas: f.name, data: await berkasKeBase64(f)
@@ -11135,6 +11049,24 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       accTertunda = kirim;
       gambarPratinjauAcc(h);
     } catch (e) { accTertunda = null; toast(e.message, 'galat'); }
+  }
+
+  const TOMBOL_PRATINJAU_ACC = () => '<button class="tombol" data-tutup="1">' + ikonAlat('batal') + '<span>Batal</span></button>' +
+    '<button class="tombol utama" data-simpanacc="1">' + ikonAlat('simpan') + '<span>Simpan</span></button>';
+
+  /* PAKET 476 butir 7: Daftar Akun Accurate. Yang dibaca orangnya sebelum menyimpan: berapa akun, mana yang baru,
+     dan mana yang tidak ada lagi di berkas baru — daftar di POS diganti seluruhnya. */
+  function gambarPratinjauAkun(h) {
+    const daftar = (judul, a) => a.length ? `<h4>${judul} (${a.length})</h4><ul>${a.slice(0, 12).map((x) => '<li>' + esc(x) + '</li>').join('')}${
+      a.length > 12 ? '<li class="petunjuk">dan ' + (a.length - 12) + ' akun lainnya</li>' : ''}</ul>` : '';
+    bukaModal('Periksa dulu — belum disimpan', `<table>
+        <tr><td>Berkas</td><td><strong>${esc(accTertunda.nama_berkas)}</strong></td></tr>
+        <tr><td>Jumlah akun di berkas</td><td>${h.jumlah}</td></tr>
+        <tr><td>Tersimpan sekarang</td><td>${h.dulu ? h.dulu + ' akun' : 'belum ada'}</td></tr>
+      </table>
+      ${h.dulu ? daftar('Akun baru', h.baru || []) + daftar('Tidak ada lagi di berkas ini', h.hilang || []) : ''}
+      ${h.dulu && !(h.baru || []).length && !(h.hilang || []).length ? '<p class="petunjuk">Nomor akunnya sama dengan yang tersimpan.</p>' : ''}
+      <p class="petunjuk">Belum ada yang disimpan. Daftar yang tersimpan akan diganti seluruhnya dengan isi berkas ini.</p>`, TOMBOL_PRATINJAU_ACC());
   }
 
   function gambarPratinjauAcc(h) {
@@ -11186,9 +11118,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       <p class="petunjuk">Belum ada yang disimpan. Tekan <strong>Simpan</strong>
          kalau isinya benar.</p>`;
 
-    bukaModal('Periksa dulu — belum disimpan', isi,
-      '<button class="tombol" data-tutup="1">' + ikonAlat('batal') + '<span>Batal</span></button>' +
-      '<button class="tombol utama" data-simpanacc="1">' + ikonAlat('simpan') + '<span>Simpan</span></button>');
+    bukaModal('Periksa dulu — belum disimpan', isi, TOMBOL_PRATINJAU_ACC());
   }
 
   /**
@@ -11221,6 +11151,12 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     tutupModal();
     try {
       toast('Menyimpan…');
+      if (kirim.jenis === 'AKUN') {
+        const a = await API.unggahAkunAccurate({ data: kirim.data });
+        await muatHasilAcc();
+        toast('Daftar Akun Accurate tersimpan: ' + a.jumlah + ' akun.');
+        return;
+      }
       const h = await API.unggahAccurate(kirim);
       await muatHasilAcc();
       const tak = (h.periksa || []).filter(x => x.status === 'TAK_TERPERIKSA');
@@ -11268,7 +11204,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
              Neraca dari Accurate, satu kali tiap bulan. Angkanya dipakai menu
              <strong>Ringkasan Gabungan</strong> — layar itu sengaja tidak punya tombol
              apa pun, karena rapor tidak menerima masukan.</p>
-          <input type="file" accept=".xlsx" id="fileAcc" class="sembunyi">
+          <input type="file" accept=".xlsx,.csv" id="fileAcc" class="sembunyi">
         </div>
         <div id="hasilAcc"></div>`;
       $('#wadahPeriodeAcc').innerHTML = Periode.html(PERIODE_ACC);
@@ -11295,7 +11231,21 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     /* PAKET 435.2 butir 1 (Usulan A): Keadaan berkas selebar layar, di bawahnya Laba Rugi | Neraca —
        sebaris sama tinggi bila wadahnya ≥ 1040 px (ADR-0407), selebihnya satu kolom (app.css .acc-grid). */
     w.innerHTML = kartuRiwayatAcc(d.riwayat, d.periode) +
-                  '<div class="acc-grid">' + ['LR', 'NERACA'].map((j) => kartuAcc(j, lap[j], d.periode)).join('') + '</div>';
+                  '<div class="acc-grid">' + ['LR', 'NERACA'].map((j) => kartuAcc(j, lap[j], d.periode)).join('') + '</div>' +
+                  kartuAkunAcc(d.akun_accurate);
+  }
+
+  /** Daftar Akun Accurate: sumber nomor akun di Ringkasan Gabungan (PAKET 476 butir 7). */
+  function kartuAkunAcc(a) {
+    if (!a) return '';
+    const baru = a.baru || [];
+    return `<div class="kartu" data-acc="AKUN">
+      <div class="bar-alat"><h3>Daftar Akun Accurate</h3><div style="flex:1"></div>${a.jumlah ? '<span class="lencana hijau">' + a.jumlah + ' akun</span>' : '<span class="lencana merah">belum ada</span>'}</div>
+      <p class="petunjuk">Nomor akun di menu Ringkasan Gabungan diambil dari daftar ini. Upload ulang hasil ekspor Daftar Akun (Excel atau CSV) bila ada akun baru di Accurate.</p>
+      ${a.jumlah && baru.length ? '<p class="pesan peringatan">' + baru.length + ' akun di berkas bulan ini belum ada nomornya: ' + esc(baru.slice(0, 5).join(', ')) +
+        (baru.length > 5 ? ', dan ' + (baru.length - 5) + ' lainnya' : '') + '.</p>' : ''}
+      <div class="aksi">${tombolUnggahAcc('AKUN')}</div>
+    </div>`;
   }
 
   /**
@@ -11361,9 +11311,8 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
   const BULAN_BERJALAN = () => tanggalLokal().substring(0, 7);
 
   /* Baris tabel Accurate apa adanya: deskripsi menjorok menurut tingkatnya
-     (acc-lv0–4), nilai kosong untuk baris judul. SATU pembuat untuk menu
-     Accurate dan blok Rincian Accurate di Ringkasan Gabungan (bagian 574) —
-     dua salinan pasti berpisah jalan. */
+     (acc-lv0–4), nilai kosong untuk baris judul. Ringkasan Gabungan memakai
+     versi bernomor akun (kartuRinciAcc). */
   const barisAccHtml = (baris) => (baris || []).map((x) => `<tr>
               <td data-l="Keterangan" class="acc-lv${Math.min(x.level || 0, 4)}">${esc(x.deskripsi)}</td>
               <td class="kanan" data-l="Nilai">${x.nilai === null ? '' : rp(x.nilai)}</td>
@@ -18793,7 +18742,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       <div id="asGrupBeban" ${dm ? '' : 'hidden'}><label>Dibebankan ke</label>
       <select id="asBeban" data-pilih="${esc(k.akun_beban || '')}"></select></div>
       <label>Cabang</label>
-      <select id="asCabang">${daftarKodeCabang().map((c) =>
+      <select id="asCabang">${denganKini(daftarKodeCabang(), k.kode_cabang === kodeCabangPusat() ? '' : k.kode_cabang).map((c) =>
         `<option value="${esc(c)}" ${k.kode_cabang === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}${
         /* Aset milik kantor (bagian 330): perolehan dan penyusutannya dibukukan ke pusat. */
         (bolehCabangDash() && kodeCabangPusat()) || (kodeCabangPusat() && k.kode_cabang === kodeCabangPusat())
@@ -20692,6 +20641,9 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
   const PERIODE_ABSEN = { id: 'absenPeriodePilih', dari: 'absenDari', sampai: 'absenSampai',
                           nilai: 'bulan', label: 'Periode', maksHari: 92 };
   let absenData = null, cabangAbsen = '*';
+  /* Tab Foto Harian (PAKET 473): SELALU satu hari, setelannya terpisah dari Ringkasan. */
+  const PERIODE_FOTO = { id: 'fotoPeriodePilih', dari: 'fotoTanggal', sampai: 'fotoTanggalSampai', nilai: 'hari', label: 'Tanggal', judul: 'Tanggal', satu: true };
+  let fotoHari = null, cabangFoto = '*';
 
   /** 90 → "1 jam 30 mnt"; 60 → "1 jam"; 20 → "20 mnt". */
   const lamaAbsen = (menit) => {
@@ -20710,27 +20662,107 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     const w = $('#isiAbsen');
     if (!$('#hasilAbsen')) {
       /* PAKET 429.1 (2 A): pola kartu kerja — label di atas dropdown yang sudah menyebut dirinya disembunyikan. */
-      w.innerHTML = `
-        <div class="kartu kartu-kerja"><div class="saring-baris">
-            <span class="wadah-periode" id="wadahPeriodeAbsen"></span>
-            <div class="kendali-tetap"><label>Cabang</label>
-              <select id="absenCabang" class="kendali-tetap" title="Cabang">
+      const pilihCabang = (id) => `<div class="kendali-tetap"><label>Cabang</label>
+              <select id="${id}" class="kendali-tetap" title="Cabang">
                 <option value="*">Semua cabang</option>
                 ${daftarKodeCabang().map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join('')}
-              </select></div>
+              </select></div>`;
+      cabangAbsen = cabangFoto = '*';   /* dropdownnya baru digambar: saringannya kembali ke "Semua cabang" juga */
+      fotoHari = null;
+      w.innerHTML = `
+        <div class="tab-modal" id="tabAbsen">
+          <button data-tab-absen="ringkas" class="aktif">Ringkasan</button>
+          <button data-tab-absen="foto">Foto Harian</button></div>
+        <div id="panelAbsen">
+        <div class="kartu kartu-kerja"><div class="saring-baris">
+            <span class="wadah-periode" id="wadahPeriodeAbsen"></span>
+            ${pilihCabang('absenCabang')}
             ${menuPintasSistem('absensi', 'absensi', 'Atur jam absensi')}
           </div>
           <p class="petunjuk">Kehadiran petugas yang dicatat lewat tombol <strong>Absen</strong> di tablet toko, atau dari HP petugas sendiri.
-             Foto saat absen ada di menu ⋮ tiap baris.</p>
+             Foto saat absen ada di menu ⋮ tiap baris, atau sekaligus satu hari di tab Foto Harian.</p>
           <p class="petunjuk">Alamat absen dari HP untuk dibagikan ke petugas: <strong id="alamatAbsenHp">${esc(alamatAbsenHp())}</strong>
             <button type="button" class="tombol-ikon ikon-sebaris" id="btnSalinAlamatAbsen" title="Salin alamat" aria-label="Salin alamat">${ikonAksi('salin')}</button></p>
           <div id="ringkasAbsen"></div></div>
-        <div id="hasilAbsen"></div>`;
+        <div id="hasilAbsen"></div></div>
+        <div id="panelFotoAbsen" hidden><div class="kartu kartu-kerja" id="kartuFotoAbsen">
+          <div class="saring-baris"><span class="wadah-periode" id="wadahPeriodeFoto"></span>${pilihCabang('fotoCabang')}</div>
+          <h3 class="fh-tanggal" id="fotoJudulTanggal"></h3>
+          <div id="hasilFotoAbsen"></div></div></div>`;
+      bingkaiTab(w, $('#tabAbsen'));
       $('#wadahPeriodeAbsen').innerHTML = Periode.html(PERIODE_ABSEN);
       Periode.pasang(PERIODE_ABSEN, muatHasilAbsensi);
       $('#absenCabang').addEventListener('change', (e) => { cabangAbsen = e.target.value; gambarAbsensi(); });
+      $('#wadahPeriodeFoto').innerHTML = Periode.html(PERIODE_FOTO);
+      Periode.pasang(PERIODE_FOTO, muatFotoHarian);
+      $('#fotoCabang').addEventListener('change', (e) => { cabangFoto = e.target.value; gambarFotoHarian(); });
     }
-    return muatHasilAbsensi();
+    if ($('#panelFotoAbsen').hidden) return muatHasilAbsensi();
+    return muatFotoHarian();
+  }
+
+  /** Muatan Foto Harian diminta saat tabnya dibuka, bukan sebelumnya (PAKET 473.1). */
+  function pilihTabAbsen(tab) {
+    $$('#tabAbsen [data-tab-absen]').forEach((b) => b.classList.toggle('aktif', b.dataset.tabAbsen === tab));
+    $('#panelAbsen').hidden = tab !== 'ringkas';
+    $('#panelFotoAbsen').hidden = tab !== 'foto';
+    return API.tugas(() => (tab === 'foto' ? muatFotoHarian() : muatHasilAbsensi()), { baca: true });
+  }
+
+  async function muatFotoHarian() {
+    const tanggal = nilai('fotoTanggal');
+    if (!tanggal || !$('#hasilFotoAbsen')) return;
+    fotoHari = null;
+    $('#fotoJudulTanggal').textContent = new Date(tanggal + 'T00:00:00').toLocaleDateString('id-ID', { weekday: 'long' }) + ', ' + tglTampil(tanggal);
+    const masih = memuat('#hasilFotoAbsen');
+    try {
+      const d = await API.fotoAbsenHari({ tanggal });
+      if (!masih()) return;   /* tanggalnya sudah diganti: jawaban lama dibuang */
+      fotoHari = d;
+      gambarFotoHarian();
+    } catch (e) { if (masih()) galat('#hasilFotoAbsen', e); }
+  }
+
+  /** Kartu yang naik ke "Perlu dicek" (PAKET 473.4). "Belum disahkan" tidak menaikkan kartu hari ini (penjualannya
+   *  belum tentu ada) dan petugas Back office (tidak pernah mengklaim); lencananya sendiri tetap tampil. */
+  const perluCekAbsen = (r, hariIni) => r.status === 'TERLAMBAT' || !!r.pulang_awal || (!r.pulang && r.tanggal < hariIni) ||
+    (r.hp && r.disahkan === false && r.tanggal < hariIni && !r.back_office);
+
+  /** Foto masuk/pulang satu catatan: gambarnya, atau kotak "belum ada". */
+  const gambarFotoAbsen = (r, judul, data, kelas) => data
+    ? `<img class="${kelas}" src="data:image/jpeg;base64,${esc(data)}" alt="${esc(judul + ' ' + r.nama)}" width="120" height="120">`
+    : '<div class="abs-foto-kosong">belum ada</div>';
+
+  function gambarFotoHarian() {
+    const d = fotoHari, w = $('#hasilFotoAbsen');
+    if (!d || !w) return;
+    const baris = d.baris.filter((r) => cabangFoto === '*' || r.cabang === cabangFoto);
+    if (!baris.length) { w.innerHTML = '<p class="petunjuk">Tidak ada catatan absen</p>'; return; }
+    const hadir = baris.filter(hadirAbsen)
+      .sort((a, b) => urutNama(a.cabang, b.cabang) || urutNama(a.masuk, b.masuk) || urutNama(a.nama, b.nama));
+    const petak = (r, judul, jam, data) => `<figure class="fh-foto">
+        ${data ? `<button type="button" data-foto-hari="${esc(r.id)}" aria-label="Perbesar foto ${esc(judul.toLowerCase() + ' ' + r.nama)}">${gambarFotoAbsen(r, judul, data, '')}</button>` : gambarFotoAbsen(r, judul, data, '')}
+        <figcaption>${esc(judul)} <strong>${esc(jam || '—')}</strong></figcaption></figure>`;
+    const kartu = (r, cek) => `<article class="fh-kartu${cek ? ' fh-cek' : ''}" aria-label="${esc(r.nama)}">
+        <div class="fh-orang">${avatarPetugas(r.kode, 'sedang')}<div><strong>${esc(r.nama)}</strong><span>${esc(r.cabang + ' · ' + namaShiftAbsen(r.shift))}</span></div></div>
+        <div class="fh-dua">${petak(r, 'Masuk', r.masuk, r.foto_masuk)}${petak(r, 'Pulang', r.pulang, r.foto_pulang)}</div>
+        ${ketAbsen(r, d.hari_ini)}</article>`;
+    const bagian = (judul, daftar, cek) => !daftar.length ? '' : `<section data-bagian="${esc(judul)}"><h4 class="fh-judul${cek ? ' fh-cek' : ''}">${esc(judul)}<small>${daftar.length} petugas</small></h4>
+        <div class="fh-petak">${daftar.map((r) => kartu(r, cek)).join('')}</div></section>`;
+    /* Tanpa foto: netral, tanpa merah — sistem belum mengenal hari libur petugas (butir 5). */
+    const nama = (label, daftar) => !daftar.length ? '' : `<p class="fh-tanpa"><span class="lencana">${esc(label)}</span>${selaPil()}${daftar.map((x) => esc(x.nama)).join(', ')}</p>`;
+    const diCabang = (p) => cabangFoto === '*' || String(p.cabang || '').split(',').some((c) => c.trim() === cabangFoto || c.trim() === '*');
+    w.innerHTML = bagian('Perlu dicek', hadir.filter((r) => perluCekAbsen(r, d.hari_ini)), true) +
+      bagian('Lainnya', hadir.filter((r) => !perluCekAbsen(r, d.hari_ini)), false) +
+      nama('izin', baris.filter((r) => r.status === 'IZIN')) + nama('sakit', baris.filter((r) => r.status === 'SAKIT')) +
+      nama('dibatalkan', baris.filter((r) => r.batal)) +
+      (Array.isArray(d.tanpa_catatan) ? nama('tidak ada catatan', d.tanpa_catatan.filter(diCabang)) : '');
+  }
+
+  /** Foto dari tab Foto Harian: gambarnya sudah ada, jadi pop-upnya terbuka tanpa bertanya ke server. */
+  function bukaFotoHari(id) {
+    const r = ((fotoHari && fotoHari.baris) || []).find((x) => x.id === id);
+    if (r) tampilFotoAbsen(r, r);
   }
 
   /** Nama shift satu catatan absen; KHUSUS = petugas berjam khusus (PAKET 449.4). */
@@ -20924,11 +20956,15 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     try { f = await API.fotoAbsensi({ id }); }
     catch (e) { return masih() && bukaModal('Foto absen — ' + r.nama, `<div class="pesan galat">${esc(e.message || e)}</div>`,
       `<button class="tombol" data-tutup="1">${ikonAlat('batal')}<span>Tutup</span></button>`); }
-    const satu = (judul, jam, data) => `<figure class="abs-foto">
-        ${data ? `<img class="lb-foto" src="data:image/jpeg;base64,${esc(data)}" alt="${esc(judul + ' ' + r.nama)}" width="120" height="120">`
-               : '<div class="abs-foto-kosong">belum ada</div>'}
-        <figcaption><strong>${esc(judul)}</strong> ${esc(jam || '—')}</figcaption></figure>`;
     if (!masih()) return;
+    tampilFotoAbsen(r, f);
+  }
+
+  /** Pop-up foto masuk + pulang satu catatan; `f` = { foto_masuk, foto_pulang }. Dipakai menu ⋮ dan tab Foto Harian. */
+  function tampilFotoAbsen(r, f) {
+    const satu = (judul, jam, data) => `<figure class="abs-foto">
+        ${gambarFotoAbsen(r, judul, data, 'lb-foto')}
+        <figcaption><strong>${esc(judul)}</strong> ${esc(jam || '—')}</figcaption></figure>`;
     bukaModal('Foto absen — ' + r.nama, `
       <p class="petunjuk">${esc(tglTampil(r.tanggal))} · ${esc(r.cabang)}</p>
       <div class="abs-foto-baris">${satu('Masuk', r.masuk, f.foto_masuk)}${satu('Pulang', r.pulang, f.foto_pulang)}</div>`,
@@ -22465,6 +22501,8 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       if (d.bayarSlip)             return bukaBayarSlip(d.bayarSlip);
       if (d.riwayatKasbon)         return bukaRiwayatKasbon(d.riwayatKasbon);
       /* --- menu Absensi (bagian 520) --- */
+      if (d.tabAbsen)              return pilihTabAbsen(d.tabAbsen);   // PAKET 473
+      if (d.fotoHari)              return bukaFotoHari(d.fotoHari);
       if (d.fotoAbsensi)           return bukaFotoAbsensi(d.fotoAbsensi);
       if (d.rinciHutangJam)        return bukaRinciHutangJam(d.rinciHutangJam);
       /* --- izin/sakit, koreksi, batal (bagian 521) --- */
@@ -22554,6 +22592,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       if (t.id === 'btnSimpanUser') {
         t.disabled = true;
         try {
+          const foto = d.id ? fotoPetugasBaru : undefined;
           const r = await API.simpanUser({
             id_user: d.id || undefined, nama: nilai('uNama'), username: nilai('uUsername'),
             peran: nilai('uPeran'), cabang: nilai('uCabang'),
@@ -22572,7 +22611,11 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
               '<button class="tombol utama" data-tutup="1">' + ikonAlat('setujui') + '<span>Sudah dicatat</span></button>');
             await muat('pengguna');
           } else {
+            let fotoGagal = '';
+            if (foto !== undefined) { try { await API.simpanAvatarAkun({ id_user: d.id, foto }); } catch (x) { fotoGagal = x.message; } }
+            if (String(d.id) === String((APP_STATE.user || {}).id_user)) muatAvatarAkun();   /* akun sendiri: sidebar ikut berganti */
             await sukses('Pengguna tersimpan.', 'pengguna');
+            if (fotoGagal) toast('Data pengguna tersimpan, fotonya belum: ' + fotoGagal, 'galat');
           }
         } catch (x) {
           $('#pesanUser').innerHTML = `<div class="pesan galat">${esc(x.message)}</div>`;
@@ -22801,6 +22844,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       if (d.editSumber)             return editorSumberpulsa(d.editSumber);
       if (t.id === 'btnSumberBaru') return editorSumberpulsa('');
       if (d.tabpulsa) return muatPulsa(d.tabpulsa);
+      if (d.tabkons) return pilihTabKons(d.tabkons);
       if (d.tabaudit) return muatAudit(d.tabaudit);
       if (d.auditMuatUlang) return muatUlangAudit(d.auditMuatUlang);   // ADR-0645
       if (d.tandaiHarga) {

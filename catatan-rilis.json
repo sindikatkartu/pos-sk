@@ -1,5 +1,14 @@
 [
   {
+    "versi": "1.453.0",
+    "tanggal": "2027-01-02",
+    "isi": [
+      "Menu Absensi punya tab baru, Foto Harian: foto masuk dan pulang semua petugas pada satu hari tampil sekaligus. Yang perlu dicek, misalnya terlambat atau tidak absen pulang, ada di paling atas.",
+      "Ringkasan Gabungan disusun ulang menjadi tiga tab: Ringkasan, Laba Rugi, dan Neraca, lengkap dengan nomor akun Accurate. Di Laporan Keuangan, pilihan cabang Rinci per cabang menampilkan Laba Rugi semua cabang berdampingan.",
+      "Akun di menu samping kini bisa memakai foto atau karakter, diatur di Pengguna lalu Ubah. Diperbaiki: menyimpan petugas atau akun yang bertugas di dua cabang tidak lagi mengganti cabangnya."
+    ]
+  },
+  {
     "versi": "1.452.0",
     "tanggal": "2027-01-01",
     "isi": [

@@ -567,7 +567,7 @@ button { cursor: pointer; border: none; border-radius: var(--radius); }
 .sisi-isi .item-nav {
   display: flex; align-items: center; gap: 10px;
   width: 100%; text-align: left; background: transparent; color: var(--teks);
-  text-decoration: none; cursor: pointer;
+  text-decoration: none; cursor: pointer; border-radius: var(--radius);
   padding: 8px 10px; font-size: var(--fs-14); font-weight: 400; margin-bottom: 2px;
   white-space: nowrap; position: relative;
   transition: background .08s;
@@ -583,9 +583,10 @@ button { cursor: pointer; border: none; border-radius: var(--radius); }
 /* Nama menu memakan sisa lebarnya supaya lencana selalu rata kanan — tanpa
    `flex:1` angkanya menempel pada nama dan letaknya berbeda tiap baris. */
 .sisi-isi .item-nav .item-nama { flex: 1; min-width: 0; }
-/* Menu di dalam grup menjorok 12 px dari nama grupnya (ADR-0651, PAKET 11.5) — SELURUH barisnya, termasuk
-   sorot aktif dan hover, supaya tepi kiri sorotnya ikut menjorok. Daftar mandiri (Bantuan) tidak punya grup. */
-.sisi-isi .sisi-daftar:not(.sisi-mandiri) .item-nav { margin-left: 12px; width: calc(100% - 12px); }
+/* Menu di dalam grup menjorok 12 px dari nama grupnya (ADR-0651, PAKET 11.5): ikon dan namanya saja. Sorot aktif
+   dan hover selebar baris, berjarak sama ke kiri dan kanan sidebar (PAKET 475, pemilik: "ada yang kurang
+   simetris"). Daftar mandiri (Bantuan) tidak punya grup. */
+.sisi-isi .sisi-daftar:not(.sisi-mandiri) .item-nav { padding-left: 22px; }
 
 /* ==================== LENCANA NAV ====================
    Angka kecil "berapa yang menunggu tindakan di sana". Abu-abu, BUKAN merah:
@@ -723,10 +724,9 @@ button { cursor: pointer; border: none; border-radius: var(--radius); }
 }
 .avatar {
   width: 30px; height: 30px; border-radius: 50%; flex-shrink: 0;
-  background: var(--utama-lembut); color: var(--utama-gelap);
-  display: flex; align-items: center; justify-content: center;
-  font-weight: 700; font-size: var(--fs-12);
+  overflow: hidden;   /* PAKET 475: isinya foto, karakter, atau gambar orang — bukan inisial */
 }
+.avatar svg, .avatar img { width: 100%; height: 100%; display: block; object-fit: cover; }
 .kartu-user .nm { display: flex; flex-direction: column; min-width: 0; flex: 1; }
 .kartu-user .nm b { font-size: var(--fs-13); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .kartu-user .nm span { font-size: var(--fs-12); color: var(--teks-redup); white-space: nowrap; }
@@ -779,8 +779,7 @@ button { cursor: pointer; border: none; border-radius: var(--radius); }
 #app.sisi-lipat .sisi-cari-ikon { position: static; width: 40px; height: 40px; border-radius: var(--radius); cursor: pointer; }
 #app.sisi-lipat .sisi-cari-ikon:hover { background: var(--panel-2); color: var(--teks); }
 #app.sisi-lipat .sisi-isi .item-nav { justify-content: center; padding: 10px 0; }
-/* Dilipat (ikon saja): tidak menjorok, ikon tetap di tengah (ADR-0651). */
-#app.sisi-lipat .sisi-isi .sisi-daftar .item-nav { margin-left: 0; width: 100%; }
+
 /* Terlipat: namanya tetap ADA (dibaca pembaca layar, dan flyout mengambil
    isinya) tapi tidak memakan satu piksel pun. */
 #app.sisi-lipat .sisi-isi .item-nav .item-nama {
@@ -2790,11 +2789,6 @@ a.mini-tautan:focus-visible { outline: 2px solid var(--utama); outline-offset: 2
 .petak-mini.petak-kpi { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 @media (max-width: 1300px) { .petak-mini.petak-kpi { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 560px)  { .petak-mini.petak-kpi { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-/* PAKET 435.2 butir 3: deret EMPAT rasio Ringkasan Gabungan = 4 kolom, 2 kolom ≤ 900 px — enam/tiga kolom
-   .petak-kpi menyisakan dua tempat kosong atau satu kotak yatim. Lewat .petak-empat: .petak-kpi sendiri
-   dipakai Dashboard dan tidak diubah. HP tetap daftar (aturan HP .petak-mini). */
-.petak-mini.petak-kpi.petak-empat { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-@media (max-width: 900px) { .petak-mini.petak-kpi.petak-empat { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 /* Kotak yang isinya UANG. 184px dihitung dari angka TERPANJANG yang boleh
    muncul: "Rp 9.999.999.999" pada --fs-19 mengukur 155px, ditambah padding
@@ -3689,7 +3683,6 @@ table.matriks-kons .kosong { color: var(--teks-redup); opacity: .4; }
 #layarJurnal:has(#hasilJurnal[data-basi]) [data-basi-ikut="#hasilJurnal"] :is(button, a.tombol) { pointer-events: none; opacity: .5; }
 /* Coba lagi di tanda gagal tetap bisa ditekan (bagian 502). */
 [data-basi] .lap-basi-tanda button[data-coba-lap] { pointer-events: auto; opacity: 1; margin-left: 6px; }
-.petak.laporan-sempit { max-width: 1180px; }
 /* Baris selang-seling: mata tidak meleset baris saat menyeberang dari nama
    ke angka. Warnanya --panel-2, jadi ikut tema gelap (bagian 205: latar
    tipis wajib punya nilai gelapnya sendiri). Baris jumlah tetap dibedakan
@@ -3697,8 +3690,9 @@ table.matriks-kons .kosong { color: var(--teks-redup); opacity: .4; }
    di HP (≤ 620 px) tiap baris sudah jadi kartu sendiri, dan latar di sana
    menyisakan pita putih di tepi kartu — potret HP 8 Okt 2026. */
 @media (min-width: 621px) {
-  .laporan-uang table tbody tr:nth-child(even) > td,
-  #hasilKeuangan table tbody tr:nth-child(even) > td {
+  /* Tabel bersusun (.tl, .lt) menghitung belangnya sendiri; :where supaya kekhususannya tidak berubah. */
+  .laporan-uang table:where(:not(.tl, .lt)) tbody tr:nth-child(even) > td,
+  #hasilKeuangan table:where(:not(.tl, .lt)) tbody tr:nth-child(even) > td {
     background: var(--panel-2);
     background: color-mix(in srgb, var(--panel-2) 70%, transparent);
   }
@@ -3727,7 +3721,11 @@ table.matriks-kons th.akun, table.matriks-kons td.akun {
   position: sticky; left: 0; z-index: 1; background: var(--panel);
 }
 table.matriks-kons thead th.akun { background: var(--panel-3); }
-table.matriks-kons tr.subtotal td.akun { background: var(--panel-2); }
+/* Pita jumlah satu nada di semua kolom: belang .laporan-uang yang tembus pandang dulu menang di sebagian selnya. */
+.gulir-x > table.matriks-kons > tbody > tr.subtotal > td { background: var(--panel-2); }
+@media (min-width: 621px) {
+  .gulir-x > table.matriks-kons > tbody > tr:nth-child(even):not(.subtotal) > td.akun { background: color-mix(in srgb, var(--panel-2) 70%, var(--panel)); }
+}
 
 /* Rincian per sumber di dalam sel akun. DISEMBUNYIKAN di layar lebar —
    di sana kolomnya sendiri yang bicara, dan mengulangnya cuma kebisingan. */
@@ -3754,6 +3752,8 @@ table.matriks-kons tr.subtotal td.akun { background: var(--panel-2); }
   .gulir-x > table.matriks-kons > thead {
     position: static; width: auto; height: auto; overflow: visible; clip: auto; clip-path: none;
   }
+  /* Garis tepi kartu per baris (susunan umum HP) dibuang: di tabel sungguhan ia jadi garis samping kiri dan kanan. */
+  .gulir-x > table.matriks-kons > tbody > tr { border: 0; }
   .gulir-x > table.matriks-kons > tbody > tr > td::before { content: none; }
   .gulir-x > table.matriks-kons > tbody > tr > td { padding: 8px 0; }
   /* Sel pertama: aturan susunan kartu ".kartu > .gulir-x > table > tbody > tr > td:first-child
@@ -6290,6 +6290,37 @@ label.cek input.sakelar:focus-visible { outline: none; box-shadow: var(--cincin)
 .abs-foto img, .abs-foto-kosong { width: 100%; max-width: 240px; aspect-ratio: 1; height: auto;
   border-radius: var(--radius); border: 1px solid var(--garis); background: var(--panel-2); }
 .abs-foto-kosong { display: flex; align-items: center; justify-content: center; color: var(--teks-redup); }
+/* Tab Foto Harian (PAKET 473): kartu per catatan hadir — 3 kolom di PC, 2 di tablet, 1 di HP. */
+.kartu-kerja > h3.fh-tanggal { margin-top: 6px; padding-bottom: 8px; border-bottom: 1px solid var(--garis); font-size: var(--fs-15); }
+.fh-judul { margin: 16px 0 8px; font-size: var(--fs-14); font-weight: 600; }
+#hasilFotoAbsen > section:first-child > .fh-judul { margin-top: 0; }
+.fh-judul small { margin-left: 8px; padding: 2px 10px; border-radius: 999px; background: var(--panel-2); font-size: var(--fs-12); font-weight: 500; color: var(--teks-redup); }
+.fh-judul.fh-cek small { background: color-mix(in srgb, var(--peringatan) 14%, var(--panel)); color: var(--peringatan); }
+.fh-petak { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+/* Kartu tanpa garis tebal (pemilik 1 Jan 2027: "kenapa itu garis bingkainya seperti tebal bagian atas? tampilan yang
+   mutahir dong"): bidang lembut, yang perlu dicek berwarna kuning tipis merata di keempat sisi. */
+.fh-kartu { min-width: 0; padding: 14px; border-radius: 18px; background: var(--panel-2); }
+.fh-kartu.fh-cek { background: color-mix(in srgb, var(--peringatan) 9%, var(--panel)); }
+.fh-orang { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; min-width: 0; }
+.fh-orang > div { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.fh-orang strong { font-size: var(--fs-15); font-weight: 600; overflow-wrap: anywhere; }
+.fh-orang div span { font-size: var(--fs-13); color: var(--teks-redup); }
+.av.sedang { width: 44px; height: 44px; margin: 0; }
+.fh-dua { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
+.fh-foto { position: relative; margin: 0; min-width: 0; }
+.fh-foto button { display: block; width: 100%; min-height: 0; padding: 0; border: 0; background: none; border-radius: 14px; overflow: hidden; cursor: zoom-in; line-height: 0; }
+.fh-foto img, .fh-foto .abs-foto-kosong { width: 100%; height: auto; aspect-ratio: 1; object-fit: cover; border-radius: 14px; display: block; }
+.fh-foto img { transition: transform .25s ease; }
+@media (hover: hover) { .fh-foto button:hover img { transform: scale(1.04); } }
+.fh-foto .abs-foto-kosong { display: flex; align-items: center; justify-content: center; border: 1px dashed var(--garis-kuat); background: none; color: var(--teks-redup); font-size: var(--fs-13); }
+/* Jam menempel di foto. Warnanya tetap di kedua tema: ia duduk di atas foto, bukan di atas panel. */
+.fh-foto figcaption { position: absolute; left: 8px; bottom: 8px; max-width: calc(100% - 16px); padding: 3px 9px; border-radius: 999px; background: rgba(12, 14, 18, .72); color: #fff; font-size: var(--fs-12); line-height: 1.45; white-space: nowrap; pointer-events: none; }
+.fh-foto figcaption strong { font-weight: 600; }
+.fh-foto .abs-foto-kosong + figcaption { background: none; color: var(--teks-redup); }
+.fh-tanpa { margin: 10px 0 0; font-size: var(--fs-14); line-height: 1.6; overflow-wrap: anywhere; }
+section + .fh-tanpa { margin-top: 16px; }
+@media (max-width: 1024px) { .fh-petak { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 620px) { .fh-petak { grid-template-columns: minmax(0, 1fr); } }
 .absen-login { width: 100%; margin-top: 8px; }
 
 /* ==================== ABSEN DARI HP SENDIRI (ADR-0595) — halaman absen.html ====================
@@ -7390,6 +7421,116 @@ h4.lt-judul, .lt-alinea h4.lt-judul { margin: 18px 0 8px; }
   table.lt td { position: static !important; min-height: 0 !important; }
   table.lt td[colspan] { text-align: left !important; }
   table.lt tr.kepala-lt td { padding-top: 18px !important; }
+}
+
+/* Laporan Tahunan (PAKET 476 butir 11): kolomnya dipakai untuk tahun, jadi tanpa Rincian dan Total. Baris biasa
+   menjorok, baris jumlah tebal bergaris 1 px. */
+table.lt-susun tr.tebal > td { border-top: 0; border-bottom: 1px solid var(--teks-redup); }
+table.lt-susun tbody tr:last-child > td { border-bottom: 0; }
+@media (min-width: 621px) {
+  .gulir-x > table.lt-susun > tbody > tr:not(.tebal, .kepala-lt) > td:first-child:not(#_) { padding-left: calc(var(--tepi-x) + 24px); }
+}
+
+/* ==================== TABEL LAPORAN BERSAMA (PAKET 476 butir 2, 10, 11) ====================
+   table.tl = Laba Rugi dan Neraca bersusun grup (tabelLaporan, pos.js). table.tg = tabel ringkas layar Ringkasan
+   Gabungan. Di atas 620 px: kolom Rincian (akun) dan Total (total grup dan hasil). */
+/* Judul tabel di dalam kartu kerja: bukan .bar-alat, yang isinya naik ke baris saringan. */
+.judul-isi { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.judul-isi h3 { margin: 0; }
+#hasilKons .judul-isi { margin-bottom: 14px; }
+.tl-akun { display: flex; align-items: baseline; gap: 16px; }
+.tl-no { flex: 0 0 76px; color: var(--teks-redup); font-size: var(--fs-13); font-variant-numeric: tabular-nums; }
+.tl-nama { min-width: 0; }
+.tl-ket { color: var(--teks-redup); font-size: var(--fs-13); font-weight: 500; margin-left: 8px; }
+.tl-nama > .tl-ket { font-size: var(--fs-12); }
+.tl-sumber { display: inline-flex; align-items: center; gap: 6px; color: var(--teks-redup); font-size: var(--fs-13); white-space: nowrap; }
+.tl-sumber::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--sumber-pos); }
+.tl-sumber[data-sumber="PULSA"]::before { background: var(--sumber-pulsa); }
+.tl-sumber[data-sumber="ACCURATE"]::before { background: var(--sumber-accurate); }
+.tl-sumber-hp, .tg-ket.hp-saja { display: none; }
+table.tl td { vertical-align: baseline; }
+table.tl:not(.tl-cabang) th.angka { width: 170px; }
+table.tl th.tl-k-sumber { width: 158px; }
+table.tl tr.belang > td { background: var(--panel-2); background: color-mix(in srgb, var(--panel-2) 70%, transparent); }
+table.tl tr.baris-klik:hover > td, table.tl td.baris-klik:hover { background: var(--panel-2); }
+table.tl tr.tl-grup > td { font-weight: 600; text-align: left; padding-top: 18px; }
+table.tl tr.tl-total > td { font-weight: 700; border-bottom-color: transparent; }
+table.tl tr.tl-hasil > td { font-weight: 700; font-size: 16px; padding-top: 14px; padding-bottom: 14px;
+  border-top: 1px solid var(--teks-redup); border-bottom: 1px solid var(--teks-redup); }
+/* Garis atas hasil: di tabel berbatas menyatu garis bawah baris sebelumnya yang menang, jadi baris itulah yang diwarnai. */
+table.tl tr.tl-total:has(+ tr.tl-hasil) > td { border-bottom-color: var(--teks-redup); }
+table.tl tbody tr:last-child > td { border-bottom: 0; }
+/* Garis jumlah: hanya di bawah angka terakhir grupnya; di Rinci per cabang tiap kolom menjumlah ke bawah. */
+table.tl tr.tl-akhir > td.tl-rinci, table.tl-cabang tr.tl-akhir > td.angka { border-bottom-color: var(--teks-redup); }
+.tl-cabang td.angka:last-child { font-weight: 700; }
+@media (min-width: 621px) {
+  tr.tl-baris .tl-akun { padding-left: 24px; }
+  .kartu-kerja .kartu.isi-kerja > .gulir-x:has(> table.tl):not(#_) { max-width: none; margin-right: calc(0px - var(--tepi-x)); }
+}
+@media (min-width: 621px) and (max-width: 1024px) {
+  .tl-akun { gap: 10px; }
+  .tl-no { flex-basis: 68px; }
+  /* Lebar pas isinya (sumber terpanjang 70 px, angka sepuluh digit 114 px + jarak sel), supaya nama akun tidak patah. */
+  table.tl:not(.tl-cabang) th.angka { width: 138px; }
+  table.tl th.tl-k-sumber { width: 90px; }
+}
+/* Ringkasan Gabungan: nama baris, keterangan di bawahnya, angka tiap sumber. */
+.tg-nama { font-weight: 500; }
+.tg-utuh { white-space: nowrap; }
+table.tg td.acc-lv1 { padding-left: 30px; }
+table.tg td.acc-lv2 { padding-left: 46px; }
+table.tg td.acc-lv3 { padding-left: 62px; }
+table.tg td.acc-lv4 { padding-left: 78px; }
+.tg-ket { display: block; color: var(--teks-redup); font-size: var(--fs-12); margin-top: 2px; }
+table.tg td.gabung { font-weight: 700; }
+table.tg tr:has(+ tr.tg-akhir) > td { border-bottom-color: var(--garis-kuat); }
+.kartu > .gulir-x + .petunjuk { margin-top: 12px; }
+/* HP: TETAP tabel dua kolom (nama | angka), bukan kartu per baris; kepalanya hanya untuk pembaca layar. Aturan
+   susunan kartu HP di atas berkekhususan tinggi, jadi yang di sini memakai :not(#_). */
+@media (max-width: 620px) {
+  table.hp-tabel:not(#_) { display: table; width: 100%; }
+  table.hp-tabel:not(#_) > tbody { display: table-row-group; }
+  table.hp-tabel:not(#_) > tbody > tr { display: table-row; border: 0; padding: 0; margin: 0; background: none; }
+  table.hp-tabel:not(#_) > tbody > tr > td { display: table-cell; position: static; min-height: 0; vertical-align: middle;
+    padding: 9px 0 9px 8px; border: 0; border-bottom: 1px solid var(--garis-halus); }
+  table.hp-tabel:not(#_) > tbody > tr > td::before { content: none; }
+  table.hp-tabel:not(#_) > tbody > tr > td:first-child { padding-left: 0; text-align: left; }
+  table.hp-tabel:not(#_) > tbody > tr > .hp-buang:first-child + td { padding-left: 0; text-align: left; }
+  table.hp-tabel:not(#_) > tbody > tr > .hp-buang:first-child + td.acc-lv1 { padding-left: 12px; }
+  table.hp-tabel:not(#_) > tbody > tr > .hp-buang:first-child + td:is(.acc-lv2, .acc-lv3, .acc-lv4) { padding-left: 24px; }
+  /* Rinci per cabang memakai daftar ringkas yang umum; judul grupnya tetap rata kiri. */
+  .gulir-x > table.tl.tl-cabang:not(#_) > tbody > tr.tl-grup > td { text-align: left; padding-left: var(--tepi-x); color: var(--teks-redup); font-size: var(--fs-13); }
+  /* Latarnya di baris, bukan di sel: tiap baris di sini satu butir daftar, dan belangnya sampai ke tepi kartu. */
+  .gulir-x > table.tl.tl-cabang:not(#_) > tbody > tr:not(.tl-grup) { padding-left: var(--tepi-x); padding-right: var(--tepi-x); }
+  .gulir-x > table.tl.tl-cabang:not(#_) > tbody > tr > td { background: none; }
+  .gulir-x > table.tl.tl-cabang:not(#_) > tbody > tr.belang { background: var(--panel-2); background: color-mix(in srgb, var(--panel-2) 70%, transparent); }
+  .gulir-x > table.tl.tl-cabang:not(#_) > tbody > tr.tl-total { background: color-mix(in srgb, var(--panel-3) 50%, transparent); }
+  .gulir-x > table.tl.tl-cabang:not(#_) > tbody > tr.tl-hasil { background: var(--panel-3); }
+  table.hp-tabel:not(#_) > tbody > tr > :is(.tl-kosong, .hp-buang) { display: none; }
+  table.hp-tabel:not(#_) > tbody > tr:last-child > td { border-bottom: 0; }
+  .tg-ket.hp-saja { display: block; }
+  /* Tabel bersusun selebar kartu, supaya belang dan latar total sampai ke tepinya. */
+  /* Juga Ringkasan per cabang dan tampilan Per sumber: latar kepala dan pitanya sampai ke tepi kartu, tulisannya
+     tetap segaris isi kartu. Sampai v1.452.0 tulisannya menempel persis di tepi latar itu. */
+  .gulir-x:has(> :is(table.tl, table.lr-cabang, table.matriks-kons)):not(#_) { margin-left: calc(0px - var(--tepi-x)); margin-right: calc(0px - var(--tepi-x)); width: auto; max-width: none; }
+  .gulir-x > table:is(.lr-cabang, .matriks-kons) > :is(thead, tbody) > tr > :is(th, td):first-child:not(#_) { padding-left: var(--tepi-x); }
+  .gulir-x > table:is(.lr-cabang, .matriks-kons) > :is(thead, tbody) > tr > :is(th, td):last-child:not(#_) { padding-right: var(--tepi-x); }
+  /* Menempel ke dasar kartu: latar total terakhir dipotong sebulat sudut kartunya. Tidak ada yang bergulir di sini. */
+  .gulir-x:has(> table.tl):not(#_):last-child { margin-bottom: calc(0px - var(--tepi-y)); overflow: hidden;
+    border-radius: 0 0 calc(var(--radius-lg) - 1px) calc(var(--radius-lg) - 1px); }
+  table.tl.hp-tabel:not(#_) > tbody > tr > td:first-child { padding-left: var(--tepi-x); }
+  table.tl.hp-tabel:not(#_) > tbody > tr > td:last-child, table.tl.hp-tabel:not(#_) > tbody > tr > td.tl-rinci { padding-right: var(--tepi-x); }
+  table.tl.hp-tabel:not(#_) > tbody > tr.belang > td { background: var(--panel-2); background: color-mix(in srgb, var(--panel-2) 70%, transparent); }
+  table.tl.hp-tabel:not(#_) > tbody > tr.tl-grup > td { padding-top: 16px; }
+  table.tl-bersumber.hp-tabel:not(#_) > tbody > tr.tl-grup > td { color: var(--teks-redup); font-size: var(--fs-13); padding-top: 10px; }
+  table.tl.hp-tabel:not(#_) > tbody > tr.tl-total > td { border-top: 1px solid var(--garis); background: color-mix(in srgb, var(--panel-3) 50%, transparent); }
+  table.tl.hp-tabel:not(#_) > tbody > tr.tl-hasil > td { border-top: 1px solid var(--garis); background: var(--panel-3); padding-top: 14px; padding-bottom: 14px; }
+  .tl-akun { flex-wrap: wrap; gap: 2px 14px; }
+  .tl-akun > .tl-nama { flex: 1 0 100%; }
+  .tl-akun > .tl-sumber-hp { display: inline-flex; order: 1; }
+  .tl-akun > .tl-no { flex: 0 0 auto; order: 2; font-size: var(--fs-12); }
+  .tl-akun > .tl-no:empty { display: none; }
+  .tl-akun .tl-sumber { font-size: var(--fs-12); }
 }
 
 /* ==================== UJI KECOCOKAN (PAKET 464) ==================== */
