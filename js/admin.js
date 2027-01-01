@@ -544,6 +544,9 @@ const Admin = (() => {
     stokDuaCabang = null;
     /* Panel yang masih bergerak keluar dibatalkan geraknya SEKARANG (ADR-0650): isi baru tidak menunggu,
        dan isi lama yang sedang keluar tidak menimpanya. */
+    /* PAKET 471: latar panel memudar masuk hanya dari layar yang terang. Bila tirai masih terlihat (pop-up atau
+       panel lain belum selesai keluar), latarnya tetap gelap — mengulang dari nol berarti layar terang sekejap. */
+    $('#tiraiUmum').classList.toggle('latar-tetap', $('#tiraiUmum').classList.contains('tampil') || !!$('#tiraiUmum')._tutupLaci);
     selesaiTutupLaci();
     /* Tanda keranjang stiker milik modal YANG SEDANG terbuka (bagian 255). Tanpa
        ini tanda itu menempel selamanya di #modalUmum, dan tiap stiker yang
@@ -20697,6 +20700,12 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     return [j ? j + ' jam' : '', s || !j ? s + ' mnt' : ''].filter(Boolean).join(' ');
   };
 
+  /** Rangka muat empat kotak ringkasan di kartu atas Absensi & Gaji (sapuan PAKET 471). Tanpa ini kotaknya baru lahir
+   *  saat data tiba dan seluruh isi di bawahnya meloncat 110-340 px. Susunannya sama dengan kotak aslinya. */
+  const rangkaRingkas = (kelas) => `<div class="petak-mini ${kelas} petak-stok-mini" style="margin-top:12px" aria-busy="true" aria-label="Memuat">` +
+    ['mini-label', 'mini-nilai', 'mini-ekor'].reduce((a, k, i) => a + (i ? '' : '<div class="mini-kepala">') +
+      `<div class="${k}">&nbsp;<span class="rangka" style="height:.75em;width:${[50, 70, 60][i]}%"></span></div>` + (i ? '' : '</div>'), '<div class="mini">').concat('</div>').repeat(4) + '</div>';
+
   async function muatAbsensi() {
     const w = $('#isiAbsen');
     if (!$('#hasilAbsen')) {
@@ -20732,7 +20741,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
     if (!dari || !sampai || !$('#hasilAbsen')) return;
     const tiket = naikTiket('absen');
     absenData = null;
-    $('#ringkasAbsen').innerHTML = '';
+    $('#ringkasAbsen').innerHTML = rangkaRingkas('');
     memuat('#hasilAbsen');
     try {
       const d = await API.daftarAbsensi({ dari, sampai });
@@ -20740,7 +20749,7 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
       absenData = d;
       gambarAbsensi();
     } catch (e) {
-      if (_tiketMuat.absen === tiket && $('#hasilAbsen')) galat('#hasilAbsen', e);
+      if (_tiketMuat.absen === tiket && $('#hasilAbsen')) { $('#ringkasAbsen').innerHTML = ''; galat('#hasilAbsen', e); }
     }
   }
 
@@ -21330,8 +21339,13 @@ AC-CS-010	Softcase Bening	25000	18000"></textarea>
        periode baru dimuat (atau gagal) dulu menggambarnya TANPA kunci, dan
        Ubah slip menulis balik angka lama (Workflow tinjau-rilis). */
     gajiData = null;
-    await muatTersimpan('#hasilGaji', 'gaji', 'gaji', { periode: per },
+    /* Ringkasannya ikut: total periode lama tidak boleh tertinggal di bawah nama periode baru, juga saat gagal dimuat. */
+    if ($('#ringkasGaji')) $('#ringkasGaji').innerHTML = rangkaRingkas('petak-uang');
+    const janji = muatTersimpan('#hasilGaji', 'gaji', 'gaji', { periode: per },
       () => API.daftarGaji({ periode: per }), (d) => { gajiData = d; _poinSlipIngat = {}; gambarGaji(); });
+    const tiket = _tiketMuat.gaji;   /* tiket milik panggilan ini: dinaikkan sebelum muatTersimpan menunggu */
+    await janji;
+    if (_tiketMuat.gaji === tiket && !gajiData && $('#ringkasGaji')) $('#ringkasGaji').innerHTML = '';
   }
 
   /* ==== PAKET 461 butir 12, 13: PPh 21 dan Absensi di slip gaji ==== */

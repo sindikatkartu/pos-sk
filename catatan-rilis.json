@@ -1,5 +1,14 @@
 [
   {
+    "versi": "1.452.0",
+    "tanggal": "2027-01-01",
+    "isi": [
+      "Absen dari HP lebih cepat dan jelas: layar menulis langkah yang sedang berjalan, yaitu memeriksa kode dan PIN lalu mencatat di server, lengkap dengan hitungan detik. Foto langsung diambil saat tombol ditekan.",
+      "Datang terlambat atau pulang lebih awal: pertanyaan siapa yang berjaga atau menggantikan langsung muncul, lalu absen dikirim satu kali saja.",
+      "Tampilan lebih tenang: latar di belakang panel dan menu samping tidak berkedip saat berhenti bergerak. Isi menu Absensi dan Gaji tidak lagi meloncat saat datanya tiba."
+    ]
+  },
+  {
     "versi": "1.451.0",
     "tanggal": "2026-12-31",
     "isi": [

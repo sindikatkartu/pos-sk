@@ -2165,8 +2165,19 @@ tr[data-asal-angka]:hover td, tr[data-asal-angka]:focus-visible td { background:
 /* Panel geser bertema terang di kedua tema (ADR-0642): tokennya dari blok warna
    :root; di sini kalender/menu bawaan peramban ikut terang dan latarnya buram 6 px
    dengan bayangan di tepi kiri panel — batas panel terlihat juga di atas halaman gelap. */
-.tirai.laci { backdrop-filter: blur(6px); }
-.tirai.laci > .modal { color-scheme: light; color: var(--teks); box-shadow: -12px 0 32px rgba(0,0,0,.35); }
+/* PAKET 471 (pemilik 1 Jan 2027, video tablet: latar atas berkedip ±30 ms tepat saat panel berhenti): gelap dan
+   blur ada di ::before, bukan di tirainya, dan hanya opacity yang bergerak. Dulu begitu laciMasuk habis peramban
+   membongkar empat lapisan gambar dan membuat satu baru, termasuk latar ber-blur ini. will-change menjaga lapisan
+   keduanya tetap ada. Panel memakai will-change opacity, JANGAN transform: kalender dan menu position:fixed di
+   dalamnya akan ikut panel. Klik pada ::before tetap klik pada tirai. */
+.tirai.laci { background: none; backdrop-filter: none; }
+.tirai.laci::before { content: ''; position: absolute; inset: 0; background: var(--tirai); backdrop-filter: blur(6px);
+  will-change: opacity; animation: laciLatarMasuk var(--gerak-panel) var(--gerak-panel-kurva); }
+/* Latar yang SUDAH gelap (pop-up atau panel sebelumnya masih terlihat) tidak mengulang gelapnya dari nol:
+   layar di belakang akan terang sekejap. Kelasnya dipasang bukaModal. */
+.tirai.laci.latar-tetap::before { animation: none; }
+.tirai.laci > .modal { position: relative; will-change: opacity;
+  color-scheme: light; color: var(--teks); box-shadow: -12px 0 32px rgba(0,0,0,.35); }
 .tirai.laci > .modal {
   height: 100vh; height: 100dvh; max-height: none; max-width: min(960px, 92vw); width: 100%;
   border-radius: 18px 0 0 18px; margin: 0; display: flex; flex-direction: column;
@@ -2177,11 +2188,12 @@ tr[data-asal-angka]:hover td, tr[data-asal-angka]:focus-visible td { background:
    kanan, latar gelap + blur memudar. Selama itu panel tidak bisa diketuk dan layar di belakangnya sudah bisa
    dipakai. Bayangan ikut hilang di bingkai terakhir. Satu angka untuk buka dan tutup. */
 :root { --gerak-panel: 320ms; --gerak-panel-kurva: cubic-bezier(.4,0,.2,1); }
-.tirai.laci.menutup { display: flex; pointer-events: none;
-  animation: laciLatarKeluar var(--gerak-panel) var(--gerak-panel-kurva) forwards; }
+.tirai.laci.menutup { display: flex; pointer-events: none; }
+.tirai.laci.menutup::before { animation: laciLatarKeluar var(--gerak-panel) var(--gerak-panel-kurva) forwards; }
 .tirai.laci.menutup > .modal { animation: laciKeluar var(--gerak-panel) var(--gerak-panel-kurva) forwards; }
 @keyframes laciKeluar { from { transform: none; } to { transform: translateX(100%); box-shadow: none; } }
-@keyframes laciLatarKeluar { to { background-color: transparent; backdrop-filter: blur(0); } }
+@keyframes laciLatarMasuk { from { opacity: 0; } to { opacity: 1; } }
+@keyframes laciLatarKeluar { from { opacity: 1; } to { opacity: 0; } }
 .tirai.laci > .modal > .aksi-modal { position: sticky; bottom: -22px; background: var(--panel);
   padding: 12px 0 14px; margin-top: auto; border-top: 1px solid var(--garis); z-index: 2; }
 /* Dokumen bergaya kertas berpadding 14 px, bukan 22 px: tanpa ini tombolnya
@@ -2209,7 +2221,7 @@ tr[data-asal-angka]:hover td, tr[data-asal-angka]:focus-visible td { background:
 #isiTabelDash td { vertical-align: top; }
 @keyframes laciMasuk { from { transform: translateX(100%); } to { transform: none; } }
 @media (max-width: 620px) { .tirai.laci > .modal { max-width: 100vw; border-radius: 0; } }
-@media (prefers-reduced-motion: reduce) { .tirai.laci > .modal { animation: none; } .tirai.laci.menutup { display: none; } }
+@media (prefers-reduced-motion: reduce) { .tirai.laci > .modal, .tirai.laci::before { animation: none; } .tirai.laci.menutup { display: none; } }
 
 /* ==================== LAYAR BAYAR ====================
    Kembalian dulu duduk di ujung isi modal, dan modal ini panjang: di HP
@@ -4729,10 +4741,12 @@ tr.baris-pindai > td { animation: sorot-pindai 1.2s ease-out; }
     margin: 0; height: auto; border-radius: 0 18px 18px 0;
   }
   .sisi-atas { border-radius: 0 18px 0 0; }
+  /* PAKET 471 (sapuan): sama dengan panel geser — begitu laci berhenti, peramban membongkar lapisan laci dan latar
+     selayar penuh sekaligus. will-change di latarnya (di bawah) cukup menjaga keduanya: laci bertumpuk di atasnya. */
   .sisi.buka { transform: translateX(0); }
   /* PAKET 13.10 D: laci TERTUTUP (x −102 %) tanpa bayangan — bayangan 24 px-nya bocor di tepi kiri semua layar. */
   .sisi:not(.buka) { box-shadow: none; }
-  .tirai-sisi.buka { opacity: 1; pointer-events: auto; }
+  .tirai-sisi.buka { opacity: 1; pointer-events: auto; will-change: opacity; }
   #btnLaci { display: flex; }
   #btnLipat { display: none; }
   /* PAKET 14.2 (ADR-0669): blok pemulih "#app.sisi-lipat" dibuang — keadaan lipat hanya berlaku

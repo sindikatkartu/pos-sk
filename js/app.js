@@ -3375,6 +3375,14 @@ const ketMasukAbsen = (r) => r.penjaga && r.status !== 'TERLAMBAT'
 const pesanAbsenGagal = (e) => ['TIMEOUT', 'HTTP', 'SERVER_HTML'].includes(e.kode)
   ? 'Belum ada jawaban. Absen mungkin sudah tercatat. Tekan Absen lagi untuk memastikan.' : e.message || 'Absen gagal.';
 
+/** Panggil `tulis(detik)` sekarang dan tiap detik; memulangkan penghentinya (PAKET 472.6). */
+function detikAbsen(tulis) {
+  const mulai = performance.now(), denyut = () => tulis(Math.floor((performance.now() - mulai) / 1000));
+  denyut();
+  const t = setInterval(denyut, 1000);
+  return () => clearInterval(t);
+}
+
 async function kirimAbsen(pengganti, penjaga) {
   if (_absenMenunggu) return;
   const b = $('#absKirim'), giliran = _absenGiliran;
@@ -3397,7 +3405,8 @@ async function kirimAbsen(pengganti, penjaga) {
   $('#absPilih').hidden = true;
   $('#absAksi').hidden = false;
   kunciAbsen(true);
-  b.textContent = 'Mencatat…';
+  /* Hitungan detik di tombolnya (PAKET 472.6): yang menunggu tahu layarnya masih bekerja. */
+  const henti = detikAbsen((n) => { if (giliran === _absenGiliran && b.isConnected) b.textContent = 'Mencatat… ' + n + ' detik'; });
   $('#absPesan').innerHTML = '<div class="pesan info">Foto sudah diambil — Anda boleh bergerak. Jam dicatat server…</div>';
   const lepas = () => { clearTimeout(lambat); if (giliran === _absenGiliran) kunciAbsen(false); };
   const lambat = setTimeout(() => {
@@ -3441,7 +3450,7 @@ async function kirimAbsen(pengganti, penjaga) {
     bekukanAbsen(false);
     pilihNamaAbsen(b.dataset.kode);
     $('#absPesan').innerHTML = `<div class="pesan galat">${esc(pesanAbsenGagal(e))}</div>`;
-  }
+  } finally { henti(); }
 }
 
 async function bukaAbsen() {
@@ -3453,7 +3462,7 @@ async function bukaAbsen() {
       <div class="abs-kamera"><video id="absVideo" autoplay playsinline muted></video>
         <span class="abs-nama-besar" id="absNama"></span><span class="abs-tanda" id="absTanda" hidden>✓ Foto sudah diambil</span></div>
       <div id="absPesan"></div>
-      <div id="absPilih" class="abs-grid-nama"><p class="petunjuk">Menyiapkan kamera…</p></div>
+      <div id="absPilih" class="abs-grid-nama"><p class="petunjuk" id="absSiapkan">Menyiapkan kamera dan daftar petugas… 0 detik</p></div>
       <div id="absAksi" class="abs-aksi" hidden>
         <button type="button" class="tombol" id="absGanti">← Ganti nama</button>
         <button type="button" class="tombol utama" id="absKirim"></button></div>
@@ -3474,10 +3483,13 @@ async function bukaAbsen() {
     $('#absPesan').innerHTML = `<div class="pesan galat">${esc(teks)}</div>`;
   };
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return tolak(pesanKameraAbsen(null));
+  const siapkan = $('#absSiapkan');
+  const henti = detikAbsen((n) => { siapkan.textContent = 'Menyiapkan kamera dan daftar petugas… ' + n + ' detik'; });
   const [kam, siap] = await Promise.allSettled([
     navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } }, audio: false }),
-    API.absenSiap({ id_perangkat: await idPerangkat() })
+    idPerangkat().then((id) => API.absenSiap({ id_perangkat: id }))
   ]);
+  henti();
   const video = $('#absVideo');
   if (giliran !== _absenGiliran || !video) {
     if (kam.status === 'fulfilled') kam.value.getTracks().forEach((t) => t.stop());
